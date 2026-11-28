@@ -808,6 +808,22 @@ Plan: [CRM prospect ownership](../architecture/plans/crm-prospect-ownership.md),
 - **Release approved (Maroine, 2026-11-28):** « Approve release », on the request that listed the reviewer verdict (READY FOR FINAL REVIEW), the green Verify run, the backup (privilege snapshot and full manual dump) and the Production steps in order. Released the same day: migration 143 at 20:08 UTC, PR #232 merged as `ff8fb55` and deployed ([release record](../architecture/plans/anon-privileges.md#release-record--2026-11-28)). The owner or the director still confirms a sign-in and the finance page's referral breakdown on screen.
 - **Kept on purpose:** `business_date`, `centre_utc_offset` and `centre_school_year` stay callable by `anon` (migration 125); `service_role` and `authenticated` are unchanged.
 
+## SaaS work queue — decisions (2026-11-28)
+
+Brief: [SaaS decisions brief](../saas-decisions-brief.md) (owner, 2026-11-28, saved verbatim); measurements: [SaaS readiness audit](../saas-audit.md); tracking: [coordinator ledger](SAAS_LEDGER.md). Recorded from the owner's messages to the coordinator session on 2026-11-28 (Maroine). **Nothing below is implemented; the item 2 plan is not yet written or approved.**
+
+- **Direction:** one separate database per center, same code, one repository, Morocco only; version 1 sells the Essentiel modules. Order of work and the keep / switch off / remove list are in the brief.
+- **Item 2 — remove four unused features entirely:** Premium leftovers (the five `premium_*` tables, their policies, triggers and functions, the Premium columns), payroll (the `teachers` table and directory stay), learning-style assessments, leave requests. Portfolios, dismissal and authorized adults stay. Two releases: (A) application and code with no database change; (B) database after a verified backup.
+- **`plan_type` (owner, verbatim):** « my 2026-10-08 decision stands for financial records. Do not write to settled charges or issued receipts. Remove Premium everywhere else. The plan may propose dropping plan_type from charges, receipts and charge_balances only if it proves no guarded row is written and nothing changes; otherwise the column stays, unused. » This keeps Q1 of the [Premium retirement decisions](#premium-retirement--decisions-2026-10-08-and-release-a-approvals) and narrows Q2 option A to the financial records.
+- **Permanent deletion (owner, verbatim):** « Permanent deletion of payroll, leave requests and learning-style assessments is approved. Export first only if any rows exist at release time. »
+- **Teacher pay columns:** kept for now; the plan gives a recommendation.
+- **Permissions:** Release A keeps the three capabilities (`manage_payroll`, `view_leave_requests`, `decide_leave_requests`) until Release B.
+- **Backup:** a full manual dump proved by a private restore, as for migration 143.
+- **Reviews:** for Tier 3 the owner launches the independent reviewer, as [AGENTS](../../AGENTS.md) says; the coordinator prepares the exact review request each time.
+- **Online test window:** none scheduled yet (2026-11-28).
+- **Roadmap:** the SaaS queue is recorded here as owner-directed work. Its relation to Director CRM & Growth Intelligence (stays the next major outcome and runs alongside, or is paused until the removals are done) is **not yet decided**.
+- **Each still needs the owner's separate explicit approval:** the item 2 architecture plan, every merge, every Production release, backup and data step, and the two clean-up data steps listed in the brief (listed only, not approved).
+
 ## Deferred backlog after RCC-r1
 
 Preserved, none approved or scheduled. Each needs its own architecture and owner approval.
