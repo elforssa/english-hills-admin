@@ -90,7 +90,7 @@ Restore: `scripts/rollback/143_anon_privileges_restore.sql` (before the 142 rest
 | after | Probes | Rolled-back SQL probe as `anon`: refused with 42501 on `students`, `profiles`, `receipts`, `charge_balances`, `pending_roles`, `get_referral_breakdown` and `get_my_role`; the clocks answer. REST with the publishable key and no login: `students`, `premium_groups`, `profiles` and `rpc/get_referral_breakdown` answer 42501. `/login` answers 200. |
 
 **Notes.**
-- `main` had moved by one commit between the review and the merge (`4cdfc89`, PR #231, a CRM hint text and its test; no migration, no file in common with PR #232). The reviewed head itself did not change; Verify on the merge commit was still running when this record was written.
+- `main` had moved by one commit between the review and the merge (`4cdfc89`, PR #231, a CRM hint text and its test; no migration, no file in common with PR #232). The reviewed head itself did not change; Verify on the merge commit (run 46184859233) finished green at 20:14:33 UTC, after the deployment.
 - The wrapper's first guard refused twice during the rehearsal on a rehearsal ledger row that did not match Production's; nothing was applied by those runs.
 - **Not checked by a person:** a real sign-in and the referral breakdown on the finance page. The owner or the director confirms both on screen.
 - Legacy API keys are disabled on the project, so the REST probe used the publishable key.
