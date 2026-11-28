@@ -101,11 +101,12 @@ Facts already established on main (`ad62fc3`):
 
 | Item | Session | Branch | PR | Head SHA | State |
 | --- | --- | --- | --- | --- | --- |
-| Brief, audit, decisions entry, ledger | Coordinator | `docs/saas-ledger` | #234 | `3184c9c` at opening; later ledger-only commits follow | Open. Needs the owner-launched review (Tier 2 docs), then the owner's merge decision |
+| Brief, audit, decisions entry, ledger | Coordinator | `docs/saas-ledger` | #234 | see the PR for the current head | Open. Needs the owner-launched review (Tier 2 docs), then the owner's merge decision |
 | Item 2 architecture | `saas-removals-arch` (Fable 5.2, started 2026-11-28) | its own worktree from `main` | — | — | Running; plan-only PR expected |
 
 ## Log
 
+- **2026-11-28** — The docs check refused the audit (the centre's e-mail addresses and phone number). With the owner's yes, those values were replaced by descriptions on 10 lines; paths and line numbers unchanged.
 - **2026-11-28** — Owner answered the roadmap question: Director CRM & Growth Intelligence is paused until the SaaS removals are done. Recorded in OWNER_DECISIONS.
 - **2026-11-28** — Owner pasted the brief and answered the open points. Brief and audit committed; OWNER_DECISIONS entry added; one read-only Production count run (facts above). Docs PR opened. Item 2 architecture session launched.
 - **2026-11-28** — Coordinator started. Read the rules and state on main. PR #232 found merged (`ff8fb55`), 143 applied and deployed, record PR #233 merged (`ad62fc3`); item 1 closed without any action by this session. The brief could not be read. Ledger created. Nothing launched, nothing changed in the application, the database or Production.
