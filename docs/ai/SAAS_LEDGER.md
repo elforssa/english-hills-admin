@@ -102,7 +102,8 @@ Facts already established on main (`ad62fc3`):
 
 | Item | Session | Branch | PR | Head SHA | State |
 | --- | --- | --- | --- | --- | --- |
-| Ledger | Coordinator | `docs/saas-ledger` | — | — | Created 2026-11-28 |
+| Brief, audit, decisions entry, ledger | Coordinator | `docs/saas-ledger` | #234 | `3184c9c` at opening; later ledger-only commits follow | Open. Needs the owner-launched review (Tier 2 docs), then the owner's merge decision |
+| Item 2 architecture | `saas-removals-arch` (Fable 5.2, started 2026-11-28) | its own worktree from `main` | — | — | Running; plan-only PR expected |
 
 ## Log
 
