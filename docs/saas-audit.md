@@ -253,7 +253,7 @@ The full list of function names is in the appendix.
 | src/components/layout/Sidebar.jsx:197,221 | Logo alt text; footer link to `https://english-hills.com` | small |
 | src/components/placement/AdmissionsCalendar.jsx:37 | "English Hills" in the header | small |
 | src/app/(admin)/settings/page.jsx:20-37,39 | `CENTER_INFO_DEFAULT` (name, tagline, e-mail, website, Facebook/Instagram `englishhills`); localStorage key `eh_center_info` | small |
-| src/lib/centerInfo.js:18 | Fallback e-mail `contact@english-hills.com` | small |
+| src/lib/centerInfo.js:18 | Fallback e-mail the centre's contact address | small |
 | src/app/(admin)/receipts/page.jsx:80; src/lib/receiptPdf.js:160 | PDF file names `recus-english-hills-…` / `recu-english-hills-…` | small |
 | src/lib/roleAccess.mjs:160-161; src/lib/navigation.mjs:1 | Dummy origin `https://english-hills.local` | small |
 | src/lib/studentImport.mjs:7 | UUID namespace `english-hills/student-import/v1` (changing it changes derived IDs) | small |
@@ -285,8 +285,8 @@ The full list of function names is in the appendix.
 |---|---|---|
 | privacy:32,89-91,111; ConfirmClient:51; inscription-compte:450; inscription:62; login:387; dashboard/page.jsx:165; certificates:62,153; ReportCardPrint:34; settings:26; 001:535 | Address "Almaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca" (×14 in 11 files) | small (medium for pages shown before login) |
 | receiptPdf.js:101; receipts/[id]/print:95 | "Centre Almaz, Casablanca" | small |
-| src/app/inscription/page.jsx:14-17,69 | Phone `+212 6 64 23 90 91`, `wa.me/212664239091`, opening hours "Lun–Dim : 9h – 20h" | small |
-| privacy:92; settings:23; centerInfo.js:18; certificates:154; ReportCardPrint:35; 001:531 | `contact@english-hills.com` (×6) | small |
+| src/app/inscription/page.jsx:14-17,69 | Phone the centre's mobile number, a `wa.me` link to the same number, opening hours "Lun–Dim : 9h – 20h" | small |
+| privacy:92; settings:23; centerInfo.js:18; certificates:154; ReportCardPrint:35; 001:531 | the centre's contact address (×6) | small |
 | settings:24-25; 001:534 | Placeholder phones `+212 5XX…` | small |
 | settings:27-29 | Website, Facebook and Instagram URLs | small |
 | supabase/templates/*.html:7 (×4); sendReceiptEmail/index.ts:56 | Signature "…, Casablanca" | small |
@@ -370,11 +370,11 @@ Keeping the layout in 3 places (PDF, print page, e-mail) is itself a large item 
 #### 3j) E-mail sender and Supabase auth e-mail
 | Where | What | Effort |
 |---|---|---|
-| src/lib/email.js:12-14 | One `RESEND_API_KEY`; fallback sender 'English Hills <onboarding@resend.dev>' | medium |
+| src/lib/email.js:12-14 | One `RESEND_API_KEY`; fallback sender 'English Hills <the Resend test sender>' | medium |
 | api/email/send/route.js:61-68,119 | One `RESEND_FROM_ADDRESS`; Reply-To read from `center_info` (already data) | medium |
 | emailSender.mjs:21-28 | Fixed "English Hills" display name for portal notices | small |
-| sendReceiptEmail/index.ts:51,58 | Edge function uses the same single key and sender, fallback 'English Hills Language Center <onboarding@resend.dev>' | medium |
-| 005_receipt_email_webhook.sql:15 | Deployment comment `RESEND_FROM_ADDRESS='English Hills <noreply@english-hills.com>'` | small |
+| sendReceiptEmail/index.ts:51,58 | Edge function uses the same single key and sender, fallback 'English Hills Language Center <the Resend test sender>' | medium |
+| 005_receipt_email_webhook.sql:15 | Deployment comment `RESEND_FROM_ADDRESS='English Hills <the centre's no-reply address>'` | small |
 | supabase/config.toml:250-264; supabase/templates/{invite,magic_link,confirmation,recovery}.html | Auth e-mail subjects and bodies say "English Hills" (one template set per Supabase project) | large (needs a send-email hook) |
 | config.toml:2,158,164 | `project_id`, local `site_url`; SMTP not set | small |
 
@@ -431,7 +431,7 @@ Nothing found for: seeded prices, VAT, legal identifiers on receipts (ICE, RC, I
 | `src/app/auth/confirm/ConfirmClient.jsx:105,128,137,154,200` | `verifyOtp({token_hash,type})`, then reads `profiles` and calls `apply_pending_role`. This is the landing page for every Auth e-mail. | medium |
 | `src/app/(auth)/login/page.jsx:88,102,136-145` | Password, magic link and reset. `redirectTo` is `window.location.origin/login/callback`. It calls `apply_pending_role`. | medium |
 | `src/app/(auth)/login/callback/route.js` `GET` | Exchanges the code for a session, calls `apply_pending_role`, reads `profiles.role`, then goes to `loginDestination`. | medium |
-| `src/app/privacy/page.jsx:92` | One fixed legal text, with `contact@english-hills.com` written in. | small |
+| `src/app/privacy/page.jsx:92` | One fixed legal text, with the centre's contact address written in. | small |
 | `src/app/page.jsx` | `/` always redirects to `/dashboard`. There is no landing page per center. | small |
 
 #### 4.2 API routes (`src/app/api`)
@@ -598,9 +598,9 @@ Effort for the whole group: **large** (spread over many files, but each change i
 #### 5.5 Tied to a specific person, e-mail or id
 | Where | What | Effort |
 |---|---|---|
-| `src/lib/centerInfo.js:18`, `settings/page.jsx:23`, `certificates/page.jsx:154`, `ReportCardPrint.jsx:35`, `privacy/page.jsx:92`, `migrations/001:531` | `contact@english-hills.com`, plus the name, address and tagline in `app_config` (`center_name`, `center_info`). | medium |
-| `migrations/005:15` | `noreply@english-hills.com` sender. | small |
-| `src/lib/email.js:14`, `functions/sendReceiptEmail/index.ts:58` | Fallback sender "English Hills <onboarding@resend.dev>". | small |
+| `src/lib/centerInfo.js:18`, `settings/page.jsx:23`, `certificates/page.jsx:154`, `ReportCardPrint.jsx:35`, `privacy/page.jsx:92`, `migrations/001:531` | the centre's contact address, plus the name, address and tagline in `app_config` (`center_name`, `center_info`). | medium |
+| `migrations/005:15` | the centre's no-reply address sender. | small |
+| `src/lib/email.js:14`, `functions/sendReceiptEmail/index.ts:58` | Fallback sender "English Hills <the Resend test sender>". | small |
 | `migrations/136:2188,244-250` `crm_security.reception_default_owner`, `crm_set_reception_default_owner` | One default CRM owner (a user id) stored in the global `app_config` key `crm_reception_default_owner`. | small |
 | `migrations/106:28` | Seeded lifecycle provider contract id `7cf9833e-…` named `eh_meta_crm_r4_v26_r1`. | small |
 | `migrations/098:125-126` `crm_lifecycle_scheduler_health` (singleton) | One health row for the scheduler, platform-wide. | small |
