@@ -13,8 +13,19 @@
 -- executable by authenticated, or either body is not the 142 one). Restore order: this
 -- file before scripts/rollback/140_catalogues_restore.sql, which refuses while 142 is
 -- applied; 141's restore does not depend on it (142 touches no 141 object, and 141 left
--- both bodies as 140 had them). The ledger row is removed by the operator wrapper, not here.
+-- both bodies as 140 had them). It refuses while migration 143 (anonymous privileges) is
+-- applied: run its restore first. The ledger row is removed by the operator wrapper, not here.
 begin;
+
+-- Rollback order (anonymous privileges 143, 2026-11-28): 143 leaves anon with no table
+-- privilege at all, and this file grants DELETE and TRUNCATE back; 143's restore runs first.
+do $$ begin
+  if not has_table_privilege('anon', 'public.students', 'select')
+     and not has_function_privilege('authenticated', 'public.crm_create_manual_lead(uuid,jsonb)', 'execute') then
+    raise exception 'Restore 142: migration 143 is applied; run scripts/rollback/143_anon_privileges_restore.sql first'
+      using errcode = '55000';
+  end if;
+end $$;
 
 do $$ begin
   if has_function_privilege('authenticated', 'public.crm_create_manual_lead(uuid,jsonb)', 'execute')

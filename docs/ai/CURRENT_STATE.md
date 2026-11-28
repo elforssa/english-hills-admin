@@ -485,6 +485,16 @@ Open items:
 - **Invariant:** 0 exceptions to one open next action per active prospect after every step (218 active at the last check).
 - **Known items:** Production's time-zone data puts Africa/Casablanca at UTC+1 against the fixed UTC+0 centre clock, affecting only the marketing cohort's 23:00–24:00 UTC hour (parked; 0 of 43 « Rattrapage EGC » rows affected); an e-mail for a real receipt after v20 not yet observed; desk work listed in the [closing record](../architecture/plans/receptionist-workflow.md#closing-record--2026-11-27).
 
+## Anonymous role privileges — implemented on a pull request, migration 143 not applied, not merged — 2026-11-28
+
+**IMPLEMENTED ON A PULL REQUEST; NOT APPLIED, NOT MERGED, NOT DEPLOYED.** Approved by the owner on 2026-11-28 (Tier 3). The Production ledger stays **001–142**. Full record, the approval verbatim, the proof and the read-only Production comparison: [plan and record](../architecture/plans/anon-privileges.md).
+
+- **Migration 143** (`143_anon_privileges.sql`): `anon` loses every privilege on the 29 tables, 2 views and 1 sequence of schema `public` that still granted it something; `get_referral_breakdown()` is no longer executable by `PUBLIC` or `anon`; a new table or sequence created by `postgres` in `public` grants nothing to `anon`. No function body, policy, trigger, row or application code changes; `authenticated` and `service_role` are untouched.
+- **Restore:** `scripts/rollback/143_anon_privileges_restore.sql`; the 142 restore refuses while 143 is applied.
+- **Tests:** `scripts/test-anon-privileges.sql` (permanent ratchets, including « `anon` cannot execute `get_my_role()` ») and `scripts/test-anon-privileges-143-upgrade.mjs` (142 → 143, restore, re-apply).
+- **Production comparison (read-only, 2026-11-28):** Production's grants equal the reviewed list exactly.
+- **Not done:** independent review, release approval, backup, Production apply, merge.
+
 ## Receptionist workflow follow-ups (RWR-r5) — implemented on a pull request, migration 142 not applied, not merged — 2026-11-26
 
 *Superseded: released on 2026-11-27, see the batched record above.*
