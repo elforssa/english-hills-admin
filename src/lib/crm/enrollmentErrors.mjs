@@ -40,7 +40,7 @@ export const ENROLLMENT_REASONS = {
   // converts the prospect first; no follow-up date is chosen in this dialog any more.
   followup_invalid: { message: 'Le suivi d’inscription n’a pas pu être planifié. Réessayez ; si le problème persiste, contactez la direction.', step: null, field: null, submit: true, recovery: 'correct' },
   followup_in_past: { message: 'Le suivi d’inscription n’a pas pu être planifié. Réessayez ; si le problème persiste, contactez la direction.', step: null, field: null, submit: true, recovery: 'correct' },
-  owner_not_operational: { message: 'Le responsable de ce prospect n’est plus un membre actif de l’équipe. Attribuez un responsable (Autres actions → Attribuer un responsable), puis réessayez.', step: null, field: null, submit: true, recovery: 'correct' },
+  owner_not_operational: { message: 'Le responsable de ce prospect n’est plus un membre actif de l’équipe. Attribuez un responsable (Autres actions → Changer de responsable), puis réessayez.', step: null, field: null, submit: true, recovery: 'correct' },
   followup_policy_unavailable: { message: 'Le calendrier de suivi ne permet pas de planifier ce suivi. Demandez à la direction de vérifier les horaires.', step: null, field: null, submit: false, recovery: 'escalate' },
   enrollment_in_progress: { message: 'Une inscription ou un paiement est en cours pour cet apprenant. Patientez puis réessayez.', step: null, field: null, submit: true, recovery: 'retry' },
   concurrent_change: { message: 'Ce prospect a changé pendant l’enregistrement. Les informations sont actualisées.', step: null, field: null, submit: true, recovery: 'refresh' },
