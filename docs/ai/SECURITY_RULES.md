@@ -142,9 +142,9 @@ Plan [RWR-r5](../architecture/plans/receptionist-workflow.md), [follow-ups recor
 - **`crm_create_manual_lead`.** Not executable by any API role (deviation 3 closed); screens and edge functions create through `crm_create_prospect`.
 - **Local stacks.** Scripts that reset or write to a local stack run `scripts/lib/local-stack.mjs` first: `HILLS_LOCAL_STACK` must name this checkout's `project_id`, and every hard-coded port and container must be that stack's. A reset goes only through `local-stack.mjs db-reset` (never `--linked`, `--db-url` or `--project-ref`). A database-only stack (no API gateway) passes only for a session's own `project_id` and non-default ports, and only for a script that needs no API; `hills-admin-next` and ports 54321 / 54322 always need the full stack.
 
-### Anonymous role (migration 143; implemented on a pull request, not applied, not merged as of 2026-11-28)
+### Anonymous role (migration 143; live since 2026-11-28)
 
-[Plan and record](../architecture/plans/anon-privileges.md). These rules hold once 143 is applied.
+[Plan and record](../architecture/plans/anon-privileges.md); [release record](../architecture/plans/anon-privileges.md#release-record--2026-11-28). These rules are in force.
 
 - **Tables.** `anon` holds no privilege on any table, view, sequence or column in schema `public`, and neither does `PUBLIC`. A new table or sequence created by a migration grants nothing to `anon` (default privileges of `postgres`). A screen that truly needs an anonymous read gets an explicit grant in its migration, with its reason, and the ratchet in `scripts/test-anon-privileges.sql` is updated in the same PR.
 - **Identity helpers.** `anon` must never be able to execute `get_my_role()`, `get_my_student_id()`, `get_my_teacher_id()`, `get_my_email()` or `get_visible_student_ids()`. 41 policies are written « to public » and apply to a caller with no login; they are closed to that caller because the helper call is refused. The same suite fails if such a grant appears, or if a permissive policy open to `PUBLIC` or `anon` is neither `false` nor gated by `get_my_role()`.
