@@ -81,15 +81,14 @@ Facts already established on main (`ad62fc3`):
 | C4 | Permissions in Release A | The three capabilities stay until Release B |
 | C5 | Backup | Full manual dump proved by a private restore, as for 143 |
 | C6 | Permanent deletion | Approved for payroll, leave requests and learning-style assessments; export first only if rows exist at release time |
-| C7 | Roadmap | The SaaS queue is recorded in OWNER_DECISIONS. **Open:** whether Director CRM & Growth Intelligence runs alongside or is paused (see W1) |
+| C7 | Roadmap | The SaaS queue is recorded in OWNER_DECISIONS. Director CRM & Growth Intelligence is paused until the SaaS removals are done (owner, 2026-11-28: « Paused for now ») |
 | C8 | Old numbering | The plan uses the next free number (144 today). PRs #121 and #124 are not this queue's |
 | C9 | Audit file | Committed with the brief |
 | C10 | Online test windows | None scheduled yet |
 
 ## Waiting on the owner
 
-- **W1** — roadmap: Director CRM & Growth Intelligence **stays the next major outcome and runs alongside**, or **is paused until the SaaS removals are done**. The owner's message left both options in brackets.
-- **W2** — the docs PR of this branch: launch its independent review (request prepared by the coordinator), then decide the merge.
+- **W1** — the docs PR of this branch: launch its independent review (request prepared by the coordinator), then decide the merge.
 
 ## Owner decisions recorded in this queue
 
@@ -107,5 +106,6 @@ Facts already established on main (`ad62fc3`):
 
 ## Log
 
+- **2026-11-28** — Owner answered the roadmap question: Director CRM & Growth Intelligence is paused until the SaaS removals are done. Recorded in OWNER_DECISIONS.
 - **2026-11-28** — Owner pasted the brief and answered the open points. Brief and audit committed; OWNER_DECISIONS entry added; one read-only Production count run (facts above). Docs PR opened. Item 2 architecture session launched.
 - **2026-11-28** — Coordinator started. Read the rules and state on main. PR #232 found merged (`ff8fb55`), 143 applied and deployed, record PR #233 merged (`ad62fc3`); item 1 closed without any action by this session. The brief could not be read. Ledger created. Nothing launched, nothing changed in the application, the database or Production.

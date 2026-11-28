@@ -821,7 +821,7 @@ Brief: [SaaS decisions brief](../saas-decisions-brief.md) (owner, 2026-11-28, sa
 - **Backup:** a full manual dump proved by a private restore, as for migration 143.
 - **Reviews:** for Tier 3 the owner launches the independent reviewer, as [AGENTS](../../AGENTS.md) says; the coordinator prepares the exact review request each time.
 - **Online test window:** none scheduled yet (2026-11-28).
-- **Roadmap:** the SaaS queue is recorded here as owner-directed work. Its relation to Director CRM & Growth Intelligence (stays the next major outcome and runs alongside, or is paused until the removals are done) is **not yet decided**.
+- **Roadmap (Maroine, 2026-11-28):** the SaaS queue is owner-directed work. Director CRM & Growth Intelligence **is paused until the SaaS removals are done** (the owner's answer: « Paused for now », to the question whether it runs alongside or is paused until the removals are done).
 - **Each still needs the owner's separate explicit approval:** the item 2 architecture plan, every merge, every Production release, backup and data step, and the two clean-up data steps listed in the brief (listed only, not approved).
 
 ## Deferred backlog after RCC-r1
@@ -836,7 +836,7 @@ Preserved, none approved or scheduled. Each needs its own architecture and owner
 
 ## Other roadmap decisions
 
-**Next major product outcome (owner roadmap, 2026-10-08): Director CRM & Growth Intelligence.** H3/H4 are not activated and are not moved ahead of this roadmap unless separately authorized.
+**Next major product outcome (owner roadmap, 2026-10-08): Director CRM & Growth Intelligence.** Paused on 2026-11-28 until the SaaS removals are done; see [SaaS work queue](#saas-work-queue--decisions-2026-11-28). H3/H4 are not activated and are not moved ahead of this roadmap unless separately authorized.
 
 | Item | State | Note |
 | --- | --- | --- |
