@@ -1,4 +1,4 @@
-> **Status: PROPOSED — NOT APPROVED. Architecture only.** Revision **UFR-r1** (2026-11-28). Owner: Maroine. Risk tier: **3** (finance records, permissions, a destructive migration on Production data). Baseline: `origin/main` `ad62fc309f727f8d96073cebdcd52ad0a60ffff8` (PR #233), latest migration 143, next free number **144** (re-verify at implementation). Nothing here is implemented, merged, deployed or run. This plan **supersedes the Release B design** (D4, D5, D7 and the provisional migration « 114 ») of [Premium retirement](premium-retirement.md) PR-r4, which stays the record of Release A. Planned, implemented, merged, deployed and Production-verified are distinct states.
+> **Status: APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-11-28, at head `16cd5cea185ad5ee8523797a18eac14fae223407`; see the [approval record](#approval-record)). Revision **UFR-r1** (2026-11-28). Owner: Maroine. Risk tier: **3** (finance records, permissions, a destructive migration on Production data). Baseline: `origin/main` `ad62fc309f727f8d96073cebdcd52ad0a60ffff8` (PR #233), latest migration 143, next free number **144** (re-verify at implementation). Nothing here is implemented, merged, deployed or run. This plan **supersedes the Release B design** (D4, D5, D7 and the provisional migration « 114 ») of [Premium retirement](premium-retirement.md) PR-r4, which stays the record of Release A. Planned, implemented, merged, deployed and Production-verified are distinct states.
 
 # Owner summary
 
@@ -483,7 +483,18 @@ Only decisions not already made. Each: options, consequence, recommendation, wha
 
 # Approval record
 
-Not approved. To be filled by the coordinator: approver, date, exact head SHA of this revision, the answers to D1–D5, and the scope of the approval (architecture only; each merge, read, backup, data step, deletion and release still needs its own approval).
+**APPROVED, ARCHITECTURE ONLY.** Recorded by the coordinator; this commit adds the record and the status lines only, the design is the reviewed text.
+
+- **Approver and date:** Maroine (owner), 2026-11-28.
+- **Revision and exact head:** UFR-r1 at `16cd5cea185ad5ee8523797a18eac14fae223407` (base `ad62fc309f727f8d96073cebdcd52ad0a60ffff8`; Verify run 46188546571 green).
+- **Independent review:** READY FOR FINAL REVIEW on that head (2026-11-28), launched by the owner; no blocking finding.
+- **Owner's words:** « Approve as recommended », in answer to the coordinator's question « Do you approve plan UFR-r1 at head 16cd5ce with the recommended answers to D1–D5? ».
+- **Answers:** **D1 = A** (drop `plan_type` from `charges`, `receipts` and `charge_balances` in migration 144); **D2 = A** (rehearse 144 on the private restored copy); **D3 = A** (Batch E release E-3 is withdrawn); **D4 = A** (past activity-log rows are kept); **D5 = A** (the full dump and the exports are kept until the 2026/2027 school-year closure, private, access limited to the owner).
+- **Review notes bound into the implementation of Release B** (the reviewer's notes; the plan text above is left as reviewed):
+  1. The sentence under « Not rebuilt, measured » that no function reading `charge_balances` uses a row type or `*` is wrong: `public.crm_reserve_without_payment` declares `public.charge_balances%rowtype` and selects `*` from the view. Release B corrects the inventory and adds to the 143 → 144 rehearsal a call of that function after 144, including from a session opened before it. This known difference does not by itself trigger the stop condition « the catalogue differs from this inventory ».
+  2. Migration 144 locks `charges`, `receipts`, `receipt_number_counters` and `financial_requests`, with a lock timeout, before it takes its starting finance digests, so that a payment committed in between cannot cause a spurious refusal.
+  3. `scripts/test-receptionist-browser.mjs` and `scripts/test-portal-readiness-browser.mjs` insert rows into removed tables; they are edited in Release B as well as in Release A.
+- **Scope of the approval:** architecture only. Implementation of Release A and Release B may start from this plan. Each merge, each Production read, the backup, the Premium student step, the deletion of homework files and the release of migration 144 still needs the owner's own explicit approval, as the release sequence says.
 
 ---
 
