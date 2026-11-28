@@ -47,6 +47,11 @@ for (const reason of ['birth_date_future','birth_date_invalid','learner_name_inv
 for (const reason of ['lead_unavailable','lead_already_enrolled','lead_not_qualified','linked_learner_unavailable','followup_policy_unavailable','initial_status_not_permitted']) assert.equal(ENROLLMENT_REASONS[reason].submit, false);
 for (const reason of Object.keys(ENROLLMENT_REASONS)) assert.notEqual(ENROLLMENT_REASONS[reason].field, 'due', `${reason}: no follow-up date field any more`);
 assert.doesNotMatch(JSON.stringify(ENROLLMENT_REASONS), /pré-inscription|essai/i, 'no retired wording');
+// The owner hint names the real « Autres actions » item (CPO-r2 removed « Attribuer un responsable »).
+const sheetSource = readFileSync(new URL('../src/components/crm/LeadDetailSheet.jsx', import.meta.url), 'utf8');
+assert.match(ENROLLMENT_REASONS.owner_not_operational.message, /Autres actions → Changer de responsable/);
+assert.match(sheetSource, /openFromMenu\('reassign'\)}>Changer de responsable</, 'the menu item the owner hint names exists');
+assert.doesNotMatch(JSON.stringify(ENROLLMENT_REASONS), /Attribuer un responsable/, 'no stale menu item');
 assert.equal(ENROLLMENT_REASONS.lead_already_enrolled.recovery, 'discovered');
 assert.equal(ENROLLMENT_REASONS.learner_already_linked.message, ENROLLMENT_REASONS.learner_link_mismatch.message);
 assert(!Object.values(ENROLLMENT_REASONS).some(r => /paiement/.test(r.message) && r !== ENROLLMENT_REASONS.enrollment_in_progress), 'only the intent-lock text mentions payment among crm_enrollment reasons');
