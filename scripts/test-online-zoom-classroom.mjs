@@ -121,7 +121,8 @@
 //   L4. the teacher with two raised hands listed above the room;
 //   L5. the learner and the phone inside a group, and the teacher meanwhile.
 // Two more, from the review of #210 (their rules are above the functions):
-//   L0. before joining, at 1280 × 720, 1366 × 768, 1440 × 900 and 390 × 844: « Rejoindre
+//   L0. before joining, at 1280 × 720, 1366 × 768, 1440 × 900, 390 × 844 and, on a phone in
+//       landscape, 844 × 390, 667 × 375, 800 × 360 and 915 × 412: « Rejoindre
 //       le cours » is wholly on the screen, inside the room, without any scroll;
 //   L6. inside a group on the phone: no technical session name in the toolkit's header,
 //       « Groupe n » instead, and its red leave button on the screen.
@@ -357,6 +358,8 @@ async function layoutNow(page) {
 // the three device choices are on the screen too, and the camera preview keeps a usable
 // size. Nobody joins: these pages never enter the Zoom session.
 const PREJOIN_SIZES = [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1440, height: 900 }];
+// Phones in landscape (UI/UX audit of 2026-11-29, P0-2): the two-column card.
+const PREJOIN_LANDSCAPE = [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 800, height: 360 }, { width: 915, height: 412 }];
 const PREJOIN_PREVIEW_MIN = 90;
 const prejoinOf = page => page.evaluate(() => {
   const box = el => { if (!el) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) } : null; };
@@ -395,6 +398,7 @@ async function prejoinCheck() {
   };
   await visit({ viewport: PREJOIN_SIZES[0] }, PREJOIN_SIZES);
   await visit(PHONE, [PHONE.viewport]);
+  await visit({ ...PHONE, viewport: PREJOIN_LANDSCAPE[0] }, PREJOIN_LANDSCAPE);
   report.layout.points['L0. before joining'] = seen;
   pass(`L0. before joining, at ${Object.keys(seen).join(', ')}: « Rejoindre le cours » is wholly on the screen and inside the room without any scroll; the locked name, the three device choices and the camera preview (≥ ${PREJOIN_PREVIEW_MIN} px) are on the screen`,
     Object.values(seen).every(entry => entry.ok), Object.fromEntries(Object.entries(seen).map(([key, entry]) => [key, { ok: entry.ok, room: entry.room, join: entry.join, joinReached: entry.joinReached, cardScrollTop: entry.cardScrollTop, preview: entry.preview, nameLocked: entry.nameLocked, devices: entry.devices.map(d => d && d.y + d.height) }])));

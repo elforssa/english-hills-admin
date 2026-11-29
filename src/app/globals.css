@@ -56,6 +56,14 @@
   body { @apply bg-background text-foreground font-inter antialiased; }
 }
 
+/* The online lesson room on a phone or a tablet (RoomFrame.jsx sets body[data-room]):
+   the app's top bar and its space give way to the room's own bar. Hooks, not routes:
+   Sidebar.jsx and the admin layout only carry data-shell. */
+@media not all and (min-width: 1024px) {
+  body[data-room='immersive'] [data-shell='top-bar'] { display: none; }
+  body[data-room='immersive'] [data-shell='top-bar-space'] { padding-top: 0; }
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }

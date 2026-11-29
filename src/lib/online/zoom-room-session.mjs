@@ -55,6 +55,13 @@
 //     host' are reported to the page as `closed: 'removed'`, 'ended by host' as `closed:
 //     'ended'`; any other reason or none as before (`onLeft({ closed: null })`);
 //   - the token-log wrapper is restored at teardown (zoom-toolkit-messages.mjs).
+// Phone room (UI/UX audit of 2026-11-29, step 1): the page is told whether this
+// participant's audio is joined (`onAudio(true|false)`), so its « Pas de son ? » hint
+// shows only until the sound is on, and when somebody else starts a screen share
+// (`onShare({ active })`), so a phone in portrait can be told to turn. The audio state is
+// read from the SDK's own `getCurrentUserInfo().audio` at each `Connected` and followed by
+// `current-audio-change` (`join` / `leave`; a mute is not a leave); a move into a group or
+// back is not reported, the state is read again once connected. Nothing is sent to Zoom.
 
 import { whiteboardCapability, cspBlockedDetail, WHITEBOARD_SIGNAL } from './zoom-whiteboard.mjs';
 import { correctGroupTimer } from './zoom-groups.mjs';
@@ -88,13 +95,13 @@ export function roomLog(event, detail) {
 }
 
 export function startZoomRoom({ loadToolkit, preloadMedia, container, config, language, resources, joinLabel, joinTimeoutMs = 60000,
-  boardAnswerMs = 2000, hands: handRole, onHands, onLeft, onError, onClosing, onWhiteboard, onJoined, onNewer,
+  boardAnswerMs = 2000, hands: handRole, onHands, onLeft, onError, onClosing, onWhiteboard, onJoined, onNewer, onAudio, onShare,
   log = roomLog, win = globalThis.window }) {
   const s = { stopped: false, silent: false, ended: false, joined: false, attempting: false, toolkit: null, watchdog: null,
     teardown: null, settle: null, people: new Map(), groupsTraced: false, stopCameraWatch: null,
     board: { own: false, peer: false, told: null, waiting: new Set(), presenting: false, open: false, readOnly: false, traced: false, answered: -Infinity, answer: null },
     blocked: new Set(), hands: null, closed: null, jwt: false,
-    newer: { afterChannel: false, sent: -Infinity, timer: null } };
+    newer: { afterChannel: false, sent: -Infinity, timer: null }, audio: null, moving: false, sharing: false };
   // Raise hand: 'teacher' for the host's page, 'learner' for everybody else; off without a role.
   if (handRole === 'teacher' || handRole === 'learner')
     s.hands = createHands({ teacher: handRole === 'teacher', win, log, onChange: state => { if (!s.silent && !s.stopped) onHands?.(state); } });
@@ -104,6 +111,31 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
   const settled = () => { s.attempting = false; stopWatchdog(); s.settle?.(); };
   const previewShown = () => !!joinLabel && [...(container?.querySelectorAll?.('button') || [])].some(button => button.textContent.trim() === joinLabel);
 
+  // The participant's own audio: joined or not, told to the page once per change.
+  const audio = joined => {
+    if (joined === s.audio) return;
+    s.audio = joined;
+    log('audio', { joined: joined ? 'yes' : 'no' });
+    if (!s.silent && !s.stopped) { try { onAudio?.(joined); } catch { /* the page's own business */ } }
+  };
+  const readAudio = () => {
+    let info = null;
+    try { info = win?.zmClient?.getCurrentUserInfo?.() || null; } catch { /* client gone */ }
+    if (info && typeof info.audio === 'string') audio(info.audio !== '');
+  };
+  const onAudioChange = payload => {
+    if (s.moving) return;
+    if (payload?.action === 'join') audio(true);
+    else if (payload?.action === 'leave') audio(false);
+  };
+  // Somebody else's screen share starting or stopping (a teacher's tab, a learner's screen).
+  const selfId = () => { try { return win?.zmClient?.getCurrentUserInfo?.()?.userId ?? null; } catch { return null; } };
+  const onActiveShare = payload => {
+    const active = payload?.state === 'Active' && String(payload?.userId) !== String(selfId());
+    if (active === s.sharing) return;
+    s.sharing = active;
+    if (!s.silent && !s.stopped) { try { onShare?.({ active }); } catch { /* the page's own business */ } }
+  };
   // A join is in flight from the click on the pre-join button (or from the start, without
   // the pre-join screen) until Zoom answers; our own timer replaces the toolkit's.
   const beginAttempt = () => {
@@ -121,7 +153,8 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     const state = payload?.state;
     log('connection', { state, code: payload?.errorCode, reason: payload?.reason });
     if (state === 'Connected') {
-      s.joined = true; settled();
+      s.joined = true; s.moving = false; settled();
+      readAudio();
       if (!s.board.traced) { s.board.traced = true; const { capable, source } = whiteboardCapability(win); log('whiteboard available', { available: capable ? 'yes' : 'no', source }); }
       stopCameraWatch();
       const corrected = correctGroupTimer(win, seconds => log('groups open', { timer: seconds ? `${seconds}s` : 'off' }));
@@ -133,7 +166,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     // A reconnection: a move into a group or back, or the network. Whatever the reason
     // says, the participant list starts again (Zoom rebuilds it with new ids), and what
     // the presenter's page said may be stale: forget it, and ask again once connected.
-    else if (state === 'Reconnecting') { s.people.clear(); log('room move', { reason: payload?.reason }); s.board.waiting.clear(); board({ told: null }); s.hands?.reconnecting(); }
+    else if (state === 'Reconnecting') { s.moving = true; s.people.clear(); log('room move', { reason: payload?.reason }); s.board.waiting.clear(); board({ told: null }); s.hands?.reconnecting(); }
     else if (state === 'Fail') { settled(); fail({ code: payload?.errorCode, reason: payload?.reason }); }
     else if (state === 'Closed') {
       settled(); s.board.waiting.clear(); stopAnswer(); board({ own: false, peer: false, told: null, presenting: false }); s.hands?.closed();
@@ -302,7 +335,8 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
       try { toolkit.off?.('connection-change', onConnection); toolkit.off?.('user-added', onAdded); toolkit.off?.('user-removed', onRemoved);
         toolkit.off?.('whiteboard-status-change', onBoardStatus); toolkit.off?.('peer-whiteboard-state-change', onBoardPeer);
         toolkit.off?.('command-channel-message', onCommand); toolkit.off?.('command-channel-status', onCommandStatus);
-        toolkit.off?.('user-updated', onUpdated); } catch { /* client gone */ }
+        toolkit.off?.('user-updated', onUpdated); toolkit.off?.('current-audio-change', onAudioChange);
+        toolkit.off?.('active-share-change', onActiveShare); } catch { /* client gone */ }
       try { await capped(toolkit.destroy(), 25000); } catch { /* already destroyed */ }
       s.toolkit = null;
       // The token-log wrapper goes with the room (section 4 of the reliability plan).
@@ -364,6 +398,8 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     toolkit.on('command-channel-message', onCommand);
     toolkit.on('command-channel-status', onCommandStatus);
     toolkit.on('user-updated', onUpdated);
+    toolkit.on('current-audio-change', onAudioChange);
+    toolkit.on('active-share-change', onActiveShare);
     container?.addEventListener?.('click', onClick, true);
     win?.addEventListener?.('pagehide', onPageHide);
     win?.addEventListener?.('pageshow', onPageShow);

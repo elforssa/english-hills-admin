@@ -17,9 +17,15 @@
 // The room is started once per pass: the effect depends on the embed only, the page's
 // callbacks are read through refs, and the lifecycle (serialised teardown, failures,
 // page exit, console trace) lives in zoom-room-session.mjs.
-// Raise hand (PR D, « Lever la main »): RoomHands.jsx above the room, outside the
-// toolkit: the button for a learner, « Mains levées (n) » for the teacher (the pass's
-// host). Who may lower another's hand is decided from Zoom's list, not from this role.
+// Raise hand (PR D, « Lever la main »): the state goes up to the page (`onHands`), which
+// draws RoomHands.jsx in its bar above the room, outside the toolkit: the button for a
+// learner, « Mains levées (n) » for the teacher (the pass's host); the page's buttons act
+// through `link.current.hands`. Who may lower another's hand is decided from Zoom's list,
+// not from this role.
+// Phone room (UI/UX audit of 2026-11-29, step 1): « Pas de son ? » only while the
+// participant is in the session with the sound off, and one short notice when a share
+// or a whiteboard starts (turn the phone; the whiteboard's read-only line), for 8 s
+// (room-notice.mjs). Laid over the room on a phone, so the room does not move.
 // Reliability (plan online-room-reliability.md, reliability PR): `onJoined` when Zoom has
 // let the participant in (the page then confirms its pass), `onNewer` when a newer
 // device's marker arrives, and `link.current.announceNewer()` for the page to send the
@@ -30,7 +36,7 @@ import '@zoom/videosdk-ui-toolkit/dist/videosdk-ui-toolkit.css';
 import { startZoomRoom } from '@/lib/online/zoom-room-session.mjs';
 import { preloadZoomMediaChunks } from '@/lib/online/zoom-media-chunks.mjs';
 import { WHITEBOARD_READ_ONLY_TEXT } from '@/lib/online/zoom-whiteboard.mjs';
-import RoomHands from '@/components/online/RoomHands';
+import { AUDIO_HINT_TEXT, ROTATE_TEXT, NOTICE_MS, showAudioHint, noticeFor, portraitPhone } from '@/lib/online/room-notice.mjs';
 import frFR from '@/lib/online/zoom-fr-FR.json';
 
 export const ROOM_LANGUAGE = 'fr-FR';
@@ -103,6 +109,9 @@ export const featuresFor = role => (role === 'host' ? FEATURES : Object.freeze({
 //  - the whiteboard: `height: 75%` of the video area, the rest for a strip of
 //    thumbnails above it that needs about 8.5rem; the whiteboard gets everything above
 //    that strip, never less than the toolkit's 75%.
+// A phone in landscape (a screen no taller than 32rem, UI/UX audit P0-2): the card is two
+// columns, the camera preview on the left and the title, the locked name, the device
+// choices and « Rejoindre le cours » on the right, so the button is on the screen.
 // Before joining (review of #210, N1 and N2). The toolkit's device screen is a card:
 // title, name, camera preview, the three device choices, « Rejoindre le cours ». The
 // preview is 16:9 across the card (423 px high in a computer's card; 190 × 253 px on a
@@ -135,6 +144,17 @@ ${PREVIEW}:has(> div[style*="width: 190px"]) { flex-basis: 253px !important; }
 ${PREVIEW} > div { width: auto !important; height: 100% !important; max-width: 100% !important; margin-bottom: 0 !important; }
 ${PREVIEW} video-player { width: 100% !important; }
 ${CARD} > div:has(#uikit-preview-join-button) { position: sticky !important; bottom: 0 !important; z-index: 1 !important; background: inherit !important; }
+@media (orientation: landscape) and (max-height: 32rem) {
+${SCREEN} { align-items: stretch !important; }
+${CARD} { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) auto auto auto auto minmax(0, 1fr) !important; column-gap: 1rem !important; height: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0.5rem 1rem !important; }
+${CARD} > * { grid-column: 2 !important; margin-bottom: 0.5rem !important; }
+${CARD} > #uikit-preview-title { grid-row: 2 !important; font-size: 1.125rem !important; line-height: 1.5rem !important; }
+${CARD} > div:has(#uikit-preview-name-input) { grid-row: 3 !important; }
+${CARD} > div:has(#uikit-preview-name-input) > div { width: 100% !important; }
+${CARD} > div:has(#uikit-preview-speaker-select) { grid-row: 4 !important; }
+${CARD} > div:has(#uikit-preview-join-button) { grid-row: 5 !important; padding: 0.25rem 0 !important; margin-bottom: 0 !important; }
+${PREVIEW} { grid-column: 1 !important; grid-row: 1 / -1 !important; min-height: 0 !important; margin: 0 !important; align-items: center !important; justify-content: center !important; overflow: hidden !important; }
+}
 [data-testid="zoom-room"] #uikit-whiteboard-container[style*="height: 75%"] { height: max(75%, calc(100% - 8.5rem)) !important; }
 ${HEADER} h1 { display: none !important; }
 ${GROUP_NAME} { max-width: none !important; font-size: 0 !important; }
@@ -145,20 +165,33 @@ ${Array.from({ length: GROUP_LABELS }, (_, i) => `${HEADER} div[title="Subsessio
 .zoom-ui-toolkit-root > div[style*="visibility: hidden"][style*="z-index: 1000"]:not([style*="top: 0px"]) { visibility: visible !important; }`;
 
 const loadToolkit = () => import('@zoom/videosdk-ui-toolkit');
+// Below `lg` the notice lies over the top of the room, under the page's bar and inside
+// the safe area, and lets every tap through; on a computer it is a line above the room.
+const NOTICE = 'pointer-events-none z-30 rounded-lg border bg-card p-3 text-sm shadow-md max-lg:fixed max-lg:left-[max(0.5rem,env(safe-area-inset-left))] max-lg:right-[max(0.5rem,env(safe-area-inset-right))] max-lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
 
-export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, link }) {
+export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, onHands, link }) {
   const container = useRef(null);
-  const callbacks = useRef({ onLeft, onError, onJoined, onNewer, link });
+  const callbacks = useRef({ onLeft, onError, onJoined, onNewer, onHands, link });
   const [closing, setClosing] = useState(false);
-  const [boardReadOnly, setBoardReadOnly] = useState(false);
+  const [audio, setAudio] = useState(null);
+  const [notice, setNotice] = useState(null);
   const [hands, setHands] = useState(null);
   const room = useRef(null);
-  useEffect(() => { callbacks.current = { onLeft, onError, onJoined, onNewer, link }; });
+  const boardOpen = useRef(false);
+  useEffect(() => { callbacks.current = { onLeft, onError, onJoined, onNewer, onHands, link }; });
   const { token, sessionName, displayName, role } = embed;
   useEffect(() => {
     setClosing(false);
-    setBoardReadOnly(false);
+    setAudio(null);
+    setNotice(null);
     setHands(null);
+    boardOpen.current = false;
+    // A share or a whiteboard starting: one notice; it goes when what it is about stops.
+    const tell = (about, active, readOnly) => {
+      if (!active) { setNotice(current => (current?.about === about ? null : current)); return; }
+      const next = noticeFor(about, { readOnly, portrait: portraitPhone(window) });
+      if (next) setNotice({ ...next, at: Date.now() });
+    };
     const started = startZoomRoom({
       loadToolkit,
       // The SDK's WebRTC and annotation chunks, loaded as plain scripts (see the module).
@@ -174,13 +207,20 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, li
       onError: detail => callbacks.current.onError?.(detail),
       // Take the toolkit's own (English) error dialog off the screen while the room closes.
       onClosing: () => setClosing(true),
-      onWhiteboard: board => setBoardReadOnly(board.readOnly === true),
+      onWhiteboard: board => {
+        const open = board.open === true;
+        if (open === boardOpen.current) return;
+        boardOpen.current = open;
+        tell('board', open, board.readOnly === true);
+      },
+      onShare: share => tell('share', share.active === true),
+      onAudio: setAudio,
       hands: role === 'host' ? 'teacher' : 'learner',
       onHands: setHands,
     });
     room.current = started;
     const link = callbacks.current.link;
-    const handle = { announceNewer: () => started.announceNewer() };
+    const handle = { announceNewer: () => started.announceNewer(), hands: started.hands };
     if (link) link.current = handle;
     return () => {
       if (room.current === started) room.current = null;
@@ -209,15 +249,27 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, li
     observer.observe(box);
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
+  // The hands go up to the page's bar; none while the room closes.
+  useEffect(() => { callbacks.current.onHands?.(closing ? null : hands); }, [hands, closing]);
+  useEffect(() => () => callbacks.current.onHands?.(null), []);
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
   return (
     <>
       <style href="online-zoom-room" precedence="default">{ROOM_STYLE}</style>
-      {boardReadOnly && !closing && <p className="rounded-lg border bg-card p-3 text-sm" role="status" data-testid="room-whiteboard-readonly">{WHITEBOARD_READ_ONLY_TEXT}</p>}
-      {!closing && <RoomHands state={hands} onRaise={() => room.current?.hands.raise()} onLower={() => room.current?.hands.lower()}
-        onLowerOf={id => room.current?.hands.lowerOf(id)} onLowerAll={() => room.current?.hands.lowerAll()} />}
+      {showAudioHint(audio) && !closing && <p className="rounded-lg border bg-card p-2 text-sm sm:hidden" data-testid="room-audio-hint">{AUDIO_HINT_TEXT}</p>}
+      {notice && !closing && (
+        <p role="status" data-testid="room-notice" className={NOTICE}>
+          {notice.rotate && <span data-testid="room-rotate">{ROTATE_TEXT}</span>}{notice.rotate && notice.readOnly && ' '}
+          {notice.readOnly && <span data-testid="room-whiteboard-readonly">{WHITEBOARD_READ_ONLY_TEXT}</span>}
+        </p>
+      )}
       {closing && <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">Fermeture de la salle…</p>}
       <div ref={container} data-testid="zoom-room" lang="fr" hidden={closing}
-        className="min-h-72 w-full flex-1 overflow-hidden rounded-xl border bg-black" />
+        className="min-h-40 w-full flex-1 overflow-hidden rounded-xl border bg-black lg:min-h-72" />
     </>
   );
 }

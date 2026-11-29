@@ -286,7 +286,7 @@ export default function Sidebar() {
 
   return (
     <>
-      <div className="lg:hidden fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b bg-background px-4"><button
+      <div className="lg:hidden fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b bg-background px-4" data-shell="top-bar"><button
         ref={triggerRef}
         onClick={() => setMobileOpen(true)}
         aria-label="Ouvrir le menu"

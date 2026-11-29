@@ -6,7 +6,8 @@
 // it cannot be wrong about where the participant is. Both ways out are plain anchors, so
 // leaving stays a full document navigation (A6). The question is forgotten when the
 // participant is no longer in the room (a failure, then « Réessayer »), so it cannot come
-// back by itself (review N3 of #195).
+// back by itself (review N3 of #195). In the phone room's bar (below `lg`) it reads
+// « Quitter » and is 44 px high (UI/UX audit of 2026-11-29); its name stays « Quitter le cours ».
 import { useEffect, useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,8 +18,8 @@ export default function RoomLeaveLink({ href, inRoom }) {
   useEffect(() => { if (!inRoom) setAsking(false); }, [inRoom]);
   return (
     <>
-      <Button asChild variant="outline" size="sm">
-        <a href={href} data-testid="room-leave" onClick={event => { if (inRoom) { event.preventDefault(); setAsking(true); } }}><LogOut /> Quitter le cours</a>
+      <Button asChild variant="outline" size="sm" className={inRoom ? 'ml-auto max-lg:h-11 max-lg:px-4 max-lg:text-sm' : undefined}>
+        <a href={href} data-testid="room-leave" aria-label="Quitter le cours" onClick={event => { if (inRoom) { event.preventDefault(); setAsking(true); } }}><LogOut /> Quitter{inRoom ? <span className="max-lg:hidden"> le cours</span> : ' le cours'}</a>
       </Button>
       <AlertDialog open={asking && inRoom} onOpenChange={setAsking}>
         <AlertDialogContent data-testid="room-leave-confirm">

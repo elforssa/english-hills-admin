@@ -20,6 +20,9 @@
 // only: #200 review N2). A removal by the teacher and the end of the lesson for all have
 // their own texts, with « Quitter » (also when Zoom refuses a removed browser, 3009: N3).
 // The pass watcher writes the room's trace (`[online room]` lines, states only: N6).
+// Phone room (UI/UX audit of 2026-11-29, step 1): in the room the page is immersive below
+// `lg` (RoomFrame.jsx), and its one bar carries the room's raise-hand state (`onHands`)
+// beside « Quitter »; the audio hint and the share / whiteboard notice are ZoomRoom's.
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -61,6 +64,7 @@ function Room() {
   const { role, user } = useAuth();
   const [state, setState] = useState({ phase: 'checking' });
   const [tookOver, setTookOver] = useState(null);
+  const [hands, setHands] = useState(null);
   const guard = useRef(null);
   const watcher = useRef(null);
   const roomLink = useRef(null);
@@ -163,11 +167,11 @@ function Room() {
   const room = state.phase === 'in_room' && (
     state.provider === 'fake' && state.embed?.kind === 'fake' ? <FakeRoom embed={state.embed} />
       : state.provider === 'zoom-video' && state.embed?.kind === 'zoom-video' ? <ZoomRoom embed={state.embed} onLeft={onLeft} onError={onError}
-        onJoined={onJoined} onNewer={onNewer} link={roomLink} />
+        onJoined={onJoined} onNewer={onNewer} onHands={setHands} link={roomLink} />
         : <p className="rounded-lg border bg-card p-6 text-sm">{ONLINE_REASON_TEXT.provider_invalid}</p>);
   return (
     <RoomFrame inRoom={state.phase === 'in_room'}>
-      <RoomHeader back={back} inRoom={state.phase === 'in_room'} />
+      <RoomHeader back={back} inRoom={state.phase === 'in_room'} hands={state.phase === 'in_room' ? hands : null} link={roomLink} />
       {!valid && <p className="rounded-lg border bg-card p-6 text-sm">{ONLINE_REASON_TEXT.not_found}</p>}
       {valid && (state.phase === 'joining' || state.phase === 'checking') && <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">Ouverture de la salle…</p>}
       {state.phase === 'other_tab' && (
@@ -200,9 +204,6 @@ function Room() {
       )}
       {state.phase === 'in_room' && tookOver && (
         <p className="rounded-lg border bg-card p-3 text-sm" role="status" data-testid="room-took-over">{tookOver}</p>
-      )}
-      {state.phase === 'in_room' && state.provider === 'zoom-video' && (
-        <p className="rounded-lg border bg-card p-3 text-sm sm:hidden" data-testid="room-audio-hint">Touchez l’icône casque pour activer le son, puis le micro et la caméra.</p>
       )}
       {room}
       {(state.phase === 'refused' || state.phase === 'left') && (

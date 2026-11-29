@@ -16,6 +16,7 @@ import { dropToolkitJwtLog, restoreToolkitJwtLog, TOOLKIT_JWT_LOG, CAMERA_REASON
 import { createHands, parseHandMessage, HAND_SIGNAL, HAND_PREFIX, HAND_TEXT, MAX_HANDS, MAX_WAITING, MAX_AGE_SECONDS, ANSWER_WINDOW_MS } from '../src/lib/online/zoom-hands.mjs';
 import { toolkitEnglish, TOOLKIT_BUNDLE, reachable, UNREACHABLE_PREFIXES } from './lib/zoom-toolkit-resources.mjs';
 import { shellDrift, jsxOutline } from './lib/online-room-harness.mjs';
+import { AUDIO_HINT_TEXT, ROTATE_TEXT, NOTICE_MS, PORTRAIT_PHONE, showAudioHint, noticeFor, portraitPhone } from '../src/lib/online/room-notice.mjs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
@@ -88,7 +89,7 @@ function open(toolkit, calls, logs, extra = {}) {
   await room.ready;
   assert.deepEqual(calls, ['join#1', 'resources:fr-FR', 'languageList:fr-FR', 'changeLanguage:fr-FR', 'setLanguage:fr-FR',
     'onSessionClosed#1', 'onSessionDestroyed#1', 'on:connection-change#1', 'on:user-added#1', 'on:user-removed#1',
-    'on:whiteboard-status-change#1', 'on:peer-whiteboard-state-change#1', 'on:command-channel-message#1', 'on:command-channel-status#1', 'on:user-updated#1'], 'registration order');
+    'on:whiteboard-status-change#1', 'on:peer-whiteboard-state-change#1', 'on:command-channel-message#1', 'on:command-channel-status#1', 'on:user-updated#1', 'on:current-audio-change#1', 'on:active-share-change#1'], 'registration order');
   assert.equal(toolkit.lastConfig.language, 'fr-FR');
   assert.deepEqual(toolkit.lastConfig.featuresOptions.preview, { enable: true, isAllowModifyName: false });
   assert.equal(win.count('pagehide'), 1, 'pagehide listener registered');
@@ -946,17 +947,24 @@ function fakeChannels() {
   assert.match(component, /LEARNER_WHITEBOARD = Object\.freeze\(\{ enable: true, enableExport: false, enableViewerUserExport: false \}\)/);
   assert.match(component, /featuresFor = role => \(role === 'host' \? FEATURES : Object\.freeze\(\{ \.\.\.FEATURES, whiteboard: LEARNER_WHITEBOARD \}\)\)/);
   assert.match(component, /featuresOptions: featuresFor\(role\), leaveOnPageUnload: true/);
-  assert.match(component, /\{boardReadOnly && !closing && <p [^\n]*data-testid="room-whiteboard-readonly">\{WHITEBOARD_READ_ONLY_TEXT\}<\/p>\}/);
+  // The read-only line is part of the room's short notice (phone room, step 1 of the UI/UX
+  // audit): same text, same marker logic, keyed on what the room says (readOnly), never on
+  // the width. Only the « turn your phone » part asks the window (room-notice.mjs).
+  assert.match(component, /\{notice\.readOnly && <span data-testid="room-whiteboard-readonly">\{WHITEBOARD_READ_ONLY_TEXT\}<\/span>\}/);
+  assert.match(component, /tell\('board', open, board\.readOnly === true\)/);
   assert.ok(!/innerWidth|matchMedia|sm:hidden[^\n]*whiteboard/.test(component), 'the read-only line is not keyed on the window width');
   // The room effect depends on the embed only; the page's callbacks are read through a ref.
   // The size observer (below) runs once, with no dependencies.
   const deps = [...component.matchAll(/\}, \[([^\]]*)\]\);/g)].map(m => m[1]);
-  assert.deepEqual(deps, ['token, sessionName, displayName, role', ''], 'one effect with dependencies, on the embed only, and the size observer');
+  assert.deepEqual(deps, ['token, sessionName, displayName, role', '', 'hands, closing', 'notice'], 'one effect on the embed only, the size observer, the hands going up to the page, the notice timer');
+  assert.match(component, /useEffect\(\(\) => \(\) => callbacks\.current\.onHands\?\.\(null\), \[\]\);/, 'no hands left on the page once the room is gone');
   // Room size (the squeezed whiteboard, owner, Production, 2026-11-22). The room box fills
   // what the page frame leaves (a definite height for the toolkit's h-full), never a
   // minimum height alone; the toolkit's window-sized boxes fill the room instead; the
   // toolkit hears a window resize whenever the room box changes size.
-  assert.match(component, /data-testid="zoom-room" lang="fr" hidden=\{closing\}\n\s+className="min-h-72 w-full flex-1 overflow-hidden rounded-xl border bg-black" \/>/);
+  // A phone in landscape has about 300 px for the room: the room's own minimum is lower
+  // below `lg` (a computer keeps 18rem), so the page never scrolls (UI/UX audit P0-2).
+  assert.match(component, /data-testid="zoom-room" lang="fr" hidden=\{closing\}\n\s+className="min-h-40 w-full flex-1 overflow-hidden rounded-xl border bg-black lg:min-h-72" \/>/);
   assert.ok(!/min-h-\[70vh\]/.test(component), 'no minimum height alone');
   for (const rule of ['[data-testid="zoom-room"] div[style*="height: 100svh"] { height: 100% !important; }', '[data-testid="zoom-room"] div[style*="width: 100vw"] { width: 100% !important; }',
     '[data-testid="zoom-room"] #uikit-whiteboard-container[style*="height: 75%"] { height: max(75%, calc(100% - 8.5rem)) !important; }'])
@@ -996,12 +1004,18 @@ function fakeChannels() {
   assert.match(component, /requestAnimationFrame\(\(\) => window\.dispatchEvent\(new Event\('resize'\)\)\)/);
   assert.match(component, /if \(first\) return;/, 'no resize event for the first measurement');
   const frame = read('src/components/online/RoomFrame.jsx');
-  for (const piece of ['h-[max(32rem,calc(100vh-3.5rem))]', 'supports-[height:100dvh]:h-[max(32rem,calc(100dvh-3.5rem))]', 'lg:h-[max(32rem,100vh)]', 'lg:supports-[height:100dvh]:h-[max(32rem,100dvh)]', '[&>*]:shrink-0', 'max-w-standard'])
+  // In the room the frame is the screen's height, never more (no 32rem floor any more:
+  // max(min(32rem, 100dvh), 100dvh) is 100dvh), with the app's top bar gone below `lg`.
+  for (const piece of ['h-screen', 'supports-[height:100dvh]:h-dvh', '[&>*]:shrink-0', 'max-w-standard', 'gap-2 sm:gap-3'])
     assert.ok(frame.includes(piece), `room frame in the room: ${piece}`);
+  assert.ok(!/32rem|3\.5rem\)\)/.test(frame.slice(frame.indexOf('const IN_ROOM'), frame.indexOf('const ELSEWHERE'))), 'no fixed minimum and no top-bar space in the room');
+  for (const side of ['top', 'right', 'bottom', 'left'])
+    for (const [prefix, size] of [['', '0.5rem'], ['sm:', '0.75rem']])
+      assert.ok(frame.includes(`${prefix}p${side[0]}-[max(${size},env(safe-area-inset-${side}))]`), `the room keeps its ${side} edge in the safe area (${prefix || 'base'})`);
   assert.match(frame, /\$\{inRoom \? IN_ROOM : ELSEWHERE\}/);
   const roomPage = read('src/app/(admin)/online/room/[id]/page.jsx');
   assert.match(roomPage, /<RoomFrame inRoom=\{state\.phase === 'in_room'\}>/);
-  assert.match(roomPage, /<RoomHeader back=\{back\} inRoom=\{state\.phase === 'in_room'\} \/>/);
+  assert.match(roomPage, /<RoomHeader back=\{back\} inRoom=\{state\.phase === 'in_room'\} hands=\{state\.phase === 'in_room' \? hands : null\} link=\{roomLink\} \/>/);
   const harnessSource = read('scripts/lib/online-room-harness.mjs');
   assert.match(harnessSource, /<AdminShell><RoomFrame inRoom=\{state\.phase === 'in_room'\}>/, 'the harness uses the page frame');
   assert.ok(!/height: 78vh|harness\.css/.test(harnessSource), 'the harness gives the room no size of its own');
@@ -1012,14 +1026,20 @@ function fakeChannels() {
   const layoutPath = 'src/app/(admin)/layout.jsx', sidebarPath = 'src/components/layout/Sidebar.jsx', pagePath = 'src/app/(admin)/online/room/[id]/page.jsx';
   const changed = (path, from, to) => { const text = read(path); assert.ok(text.includes(from), `${path} has « ${from} »`); return shellDrift({ [path]: text.replace(from, to) }); };
   assert.match(changed(layoutPath, '<Sidebar />', '<Sidebar />\n        <div className="h-10 w-full">Annonce</div>').join('\n'), /layout\.jsx has « div\.h-10 w-full », which the room harness does not copy/, 'a box added to the admin layout');
-  assert.match(changed(layoutPath, 'pt-14 lg:pt-0', 'pt-16 lg:pt-0').join('\n'), /layout\.jsx no longer has « div\.pt-14 lg:pt-0 »/, 'a class changed in the admin layout');
+  assert.match(changed(layoutPath, 'pt-14 lg:pt-0', 'pt-16 lg:pt-0').join('\n'), /layout\.jsx no longer has « div\.pt-14 lg:pt-0\[data-shell=top-bar-space\] »/, 'a class changed in the admin layout');
+  // The immersive room's hooks are part of the boxes (phone room, step 1 of the UI/UX audit).
+  assert.match(changed(layoutPath, ' data-shell="top-bar-space"', '').join('\n'), /layout\.jsx no longer has « div\.pt-14 lg:pt-0\[data-shell=top-bar-space\] »/, 'the top-bar space hook removed');
+  assert.match(changed(sidebarPath, ' data-shell="top-bar"', '').join('\n'), /Sidebar\.jsx no longer has « div\.lg:hidden fixed[^»]*\[data-shell=top-bar\] »/, 'the top bar hook removed');
+  assert.match(shellDrift({ harness: harnessSource.replace(' data-shell="top-bar" ', ' ') }).join('\n'), /the room harness page no longer has « div\.lg:hidden fixed[^»]*\[data-shell=top-bar\] »/, 'the hook missing from the harness');
   assert.match(changed(sidebarPath, '<>\n      <div className="lg:hidden fixed', '<>\n      <div className="h-8" />\n      <div className="lg:hidden fixed').join('\n'), /Sidebar\.jsx has « div\.h-8 »/, 'a box added beside the sidebar');
   assert.match(changed(pagePath, '      {room}\n', '      <p className="rounded-lg border p-3">Nouveau</p>\n      {room}\n').join('\n'), /page\.jsx has « p\.rounded-lg border p-3 », which the room harness does not copy/, 'an element added above the room');
-  assert.match(changed(pagePath, "{state.phase === 'in_room' && state.provider === 'zoom-video' && (\n        <p className=\"rounded-lg border bg-card p-3 text-sm sm:hidden\" data-testid=\"room-audio-hint\">", "{state.phase === 'in_room' && state.provider === 'zoom-video' && (\n        <p className=\"rounded-lg border bg-card p-4 text-sm sm:hidden\" data-testid=\"room-audio-hint\">").join('\n'), /page\.jsx no longer has « \{state\.phase === 'in_room' && state\.provider === 'zoom-video'\} p\.rounded-lg border bg-card p-3 text-sm sm:hidden »/, 'the audio hint changed');
+  assert.match(changed(pagePath, '<p className="rounded-lg border bg-card p-3 text-sm" role="status" data-testid="room-took-over">', '<p className="rounded-lg border bg-card p-4 text-sm" role="status" data-testid="room-took-over">').join('\n'), /page\.jsx no longer has « \{state\.phase === 'in_room' && tookOver\} p\.rounded-lg border bg-card p-3 text-sm »/, 'the took-over notice changed');
   assert.match(changed(pagePath, '      {room}\n', '').join('\n'), /page\.jsx no longer has « \{room\} »/, 'the room removed');
   assert.deepEqual(changed(pagePath, "{state.phase === 'displaced' && (", "{state.phase === 'displaced' && state.extra && ("), [], 'another phase\'s card is not the room\'s layout');
-  // The harness's own page is read the same way: the audio hint must be in it.
-  assert.match(shellDrift({ harness: harnessSource.replace(/\n[^\n]*data-testid="room-audio-hint"[^\n]*\n/, '\n') }).join('\n'), /the room harness page no longer has « \{state\.phase === 'in_room'\} p\.rounded-lg border bg-card p-3 text-sm sm:hidden »/, 'the hint missing from the harness');
+  // The harness's own page is read the same way: the took-over notice must be in it.
+  assert.match(shellDrift({ harness: harnessSource.replace(/\n[^\n]*data-testid="room-took-over"[^\n]*\n/, '\n') }).join('\n'), /the room harness page no longer has « \{state\.phase === 'in_room' && tookOver\} p\.rounded-lg border bg-card p-3 text-sm »/, 'the notice missing from the harness');
+  // The audio hint is ZoomRoom's now (shown only while the sound is off), not the page's.
+  assert.ok(!/room-audio-hint/.test(roomPage) && !/room-audio-hint/.test(harnessSource), 'no audio hint in the page or the harness');
   assert.deepEqual(jsxOutline('<a className="x" onClick={() => go(a > b ? "}" : 1)}><b /><>{ok && (<i className="y">t</i>)}{/* note */}{label}</></a>', '<a', 3), ['a.x', '  b', '  <>', '    {ok} i.y', '    {label}'], 'the outline reader: arrows, quoted braces, fragments, comments');
   assert.ok(!/onLeft, onError\]/.test(component));
   assert.match(component, /callbacks\.current\.onLeft/);
@@ -1041,16 +1061,19 @@ function fakeChannels() {
   const page = read('src/app/(admin)/online/room/[id]/page.jsx');
   assert.match(page, /Vous êtes déjà connecté à ce cours dans un autre onglet\./);
   assert.match(page, /Utiliser cet onglet/);
-  assert.match(page, /Touchez l’icône casque pour activer le son, puis le micro et la caméra\./);
+  assert.ok(!/Touchez l’icône casque/.test(page + component), 'the old hint is gone');
+  assert.match(component, /\{showAudioHint\(audio\) && !closing && <p className="rounded-lg border bg-card p-2 text-sm sm:hidden" data-testid="room-audio-hint">\{AUDIO_HINT_TEXT\}<\/p>\}/);
   assert.match(page, /await roomSettled\(\);\n\s+if \(displaced\.current\) return;\n\s+const result = await onlinePost\('\/api\/online\/join'/, 'a retry waits for the previous room before asking for a pass');
   assert.ok(!/next\/link|useRouter/.test(page), 'the room page keeps full document navigation (A6)');
   // « Quitter le cours » (PR B): asks first whenever the participant is in the room, and
   // reads nothing from Zoom to decide; both ways out are plain anchors.
   // The link sits in the page frame's header (RoomFrame.jsx, shared with the room harness).
-  assert.match(page, /<RoomHeader back=\{back\} inRoom=\{state\.phase === 'in_room'\} \/>/);
+  assert.match(page, /<RoomHeader back=\{back\} inRoom=\{state\.phase === 'in_room'\} hands=\{state\.phase === 'in_room' \? hands : null\} link=\{roomLink\} \/>/);
   assert.match(read('src/components/online/RoomFrame.jsx'), /<RoomLeaveLink href=\{back\} inRoom=\{inRoom\} \/>/);
   const leave = read('src/components/online/RoomLeaveLink.jsx');
-  assert.match(leave, /<a href=\{href\} data-testid="room-leave" onClick=\{event => \{ if \(inRoom\) \{ event\.preventDefault\(\); setAsking\(true\); \} \}\}><LogOut \/> Quitter le cours<\/a>/);
+  // In the phone room's bar the word is « Quitter »; the name stays « Quitter le cours », and
+  // a computer still reads « Quitter le cours ».
+  assert.match(leave, /<a href=\{href\} data-testid="room-leave" aria-label="Quitter le cours" onClick=\{event => \{ if \(inRoom\) \{ event\.preventDefault\(\); setAsking\(true\); \} \}\}><LogOut \/> Quitter\{inRoom \? <span className="max-lg:hidden"> le cours<\/span> : ' le cours'\}<\/a>/);
   assert.match(leave, /<AlertDialogTitle>Quitter le cours \?<\/AlertDialogTitle>/);
   assert.match(leave, /<AlertDialogDescription>Vous sortirez de la salle pour tout le cours\.<\/AlertDialogDescription>/);
   assert.match(leave, /<AlertDialogAction asChild><a href=\{href\} data-testid="room-leave-yes">Quitter le cours<\/a><\/AlertDialogAction>/);
@@ -1421,7 +1444,13 @@ function fakeChannels() {
     // The component: the learner's role from the pass; the actions go through the room.
     const component = read('src/components/online/ZoomRoom.jsx');
     assert.match(component, /hands: role === 'host' \? 'teacher' : 'learner',\n\s+onHands: setHands,/);
-    assert.match(component, /\{!closing && <RoomHands state=\{hands\} onRaise=\{\(\) => room\.current\?\.hands\.raise\(\)\}/);
+    // Phone room (UI/UX audit, step 1): the state goes up to the page, which draws the button
+    // in its bar; the page's buttons act through the room's handle, never on Zoom.
+    assert.match(component, /const handle = \{ announceNewer: \(\) => started\.announceNewer\(\), hands: started\.hands \};/);
+    assert.match(component, /useEffect\(\(\) => \{ callbacks\.current\.onHands\?\.\(closing \? null : hands\); \}, \[hands, closing\]\);/);
+    const bar = read('src/components/online/RoomFrame.jsx');
+    assert.match(bar, /const act = name => \(\.\.\.args\) => link\?\.current\?\.hands\?\.\[name\]\?\.\(\.\.\.args\);/);
+    assert.match(bar, /\{inRoom && hands\?\.available && \(\n\s+<div className="min-w-0 max-lg:flex-1 lg:order-last lg:basis-full" data-testid="room-bar-hands">\n\s+<RoomHands state=\{hands\} onRaise=\{act\('raise'\)\} onLower=\{act\('lower'\)\} onLowerOf=\{act\('lowerOf'\)\} onLowerAll=\{act\('lowerAll'\)\} \/>/);
     const panel = read('src/components/online/RoomHands.jsx');
     assert.ok(!/zmClient|getCommandClient|eh-hand:/.test(panel), 'the button and the panel never talk to Zoom');
     assert.match(panel, /<Button type="button" size="lg" variant=\{up \? 'default' : 'outline'\} aria-pressed=\{up\} data-testid="room-hand"\n\s+className=\{`min-h-11 /, 'the learner\'s button is at least 44 px high (a finger on a phone)');
@@ -1743,6 +1772,126 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   assert.ok(text.includes('Après une coupure de votre appareil, pour terminer le cours pour tous, choisissez d’abord « Reprendre le rôle d’animateur ».'));
   assert.equal(JSON.parse(read('src/lib/online/zoom-fr-FR.json'))['leave.button_reclaim_host'], 'Reprendre le rôle d’animateur', 'the guide names the room\'s own label');
   assert.ok(!/n’est pas une exclusion|peut revenir avec « Rejoindre »/.test(text), 'the « not a ban » sentence is gone');
+}
+
+// 14. Phone room (UI/UX audit of 2026-11-29, step 1: P0-1, P0-2, the hint part of P1-1,
+// the notice of P0-5).
+{
+  // The session tells the page whether the participant's audio is joined: read from the
+  // SDK at each Connected, followed by current-audio-change; a mute is not a leave; a move
+  // into a group or back is not reported and the state is read again once connected.
+  const calls = [], logs = [], toolkit = fakeToolkit(calls), audio = [], shares = [];
+  const { room, win } = open(toolkit, calls, logs, { onAudio: joined => audio.push(joined), onShare: share => shares.push(share.active) });
+  let me = { userId: 5, audio: '' };
+  win.zmClient = { getCurrentUserInfo: () => me, getAllUser: () => [me] };
+  await room.ready;
+  assert.deepEqual(audio, [], 'nothing before the participant is in the session (the pre-join screen)');
+  toolkit.connect();
+  assert.deepEqual(audio, [false], 'in the session without sound');
+  toolkit.emit('current-audio-change', { action: 'join', type: 'computer' });
+  toolkit.emit('current-audio-change', { action: 'muted', source: 'active' });
+  toolkit.emit('current-audio-change', { action: 'unmuted', source: 'active' });
+  assert.deepEqual(audio, [false, true], 'joined; a mute or an unmute changes nothing');
+  toolkit.emit('connection-change', { state: 'Reconnecting', reason: 'move to subsession' });
+  toolkit.emit('current-audio-change', { action: 'leave' });
+  assert.deepEqual(audio, [false, true], 'a move into a group is not reported');
+  me = { userId: 9, audio: 'computer' };
+  toolkit.emit('connection-change', { state: 'Connected' });
+  assert.deepEqual(audio, [false, true], 'read again once connected: still joined');
+  toolkit.emit('current-audio-change', { action: 'leave' });
+  assert.deepEqual(audio, [false, true, false], '« Quitter l’audio » brings the hint back');
+  assert.ok(logs.some(([event, d]) => event === 'audio' && d.joined === 'no') && logs.some(([event, d]) => event === 'audio' && d.joined === 'yes'));
+  // Somebody else's share: started and stopped; the participant's own share is not reported.
+  toolkit.emit('active-share-change', { state: 'Active', userId: 9 });
+  assert.deepEqual(shares, [], 'its own share');
+  toolkit.emit('active-share-change', { state: 'Active', userId: 7 });
+  toolkit.emit('active-share-change', { state: 'Active', userId: 7 });
+  toolkit.emit('active-share-change', { state: 'Inactive', userId: 7 });
+  assert.deepEqual(shares, [true, false], 'started once, then stopped');
+  assert.ok(!calls.some(c => /send|startAudio|muteAudio/.test(c)), 'nothing is sent to Zoom');
+  await room.stop();
+  toolkit.emit('current-audio-change', { action: 'join' });
+  toolkit.emit('active-share-change', { state: 'Active', userId: 7 });
+  assert.deepEqual([audio.length, shares.length], [3, 2], 'nothing after the room stopped');
+  // Without the SDK client (or an older one) the state stays unknown: no hint.
+  const calls2 = [], toolkit2 = fakeToolkit(calls2), audio2 = [];
+  const r2 = open(toolkit2, calls2, [], { onAudio: joined => audio2.push(joined) });
+  await r2.room.ready;
+  toolkit2.connect();
+  assert.deepEqual(audio2, []);
+  await r2.room.stop();
+
+  // The texts and rules (room-notice.mjs).
+  assert.equal(AUDIO_HINT_TEXT, 'Pas de son ? Touchez le casque en bas à gauche.');
+  assert.equal(ROTATE_TEXT, 'Tournez votre téléphone pour voir en grand.');
+  assert.equal(NOTICE_MS, 8000);
+  assert.equal(PORTRAIT_PHONE, '(orientation: portrait) and (max-width: 639.98px)');
+  assert.deepEqual([showAudioHint(null), showAudioHint(true), showAudioHint(false)], [false, false, true], 'the hint only while in the session with the sound off');
+  assert.equal(noticeFor('share', { portrait: false }), null, 'a share on a computer or a phone in landscape: nothing');
+  assert.deepEqual(noticeFor('share', { portrait: true, readOnly: true }), { about: 'share', rotate: true, readOnly: false });
+  assert.deepEqual(noticeFor('board', { portrait: true, readOnly: true }), { about: 'board', rotate: true, readOnly: true }, 'one line for both');
+  assert.deepEqual(noticeFor('board', { portrait: false, readOnly: true }), { about: 'board', rotate: false, readOnly: true }, 'the read-only line in landscape or on a tablet');
+  assert.equal(noticeFor('board', { portrait: false, readOnly: false }), null);
+  assert.equal(portraitPhone({ matchMedia: query => ({ matches: query === PORTRAIT_PHONE }) }), true);
+  assert.equal(portraitPhone({ matchMedia: () => { throw new Error('no'); } }), false);
+  assert.equal(portraitPhone({}), false);
+
+  // The audio question in French (P1-1): « Activer le son », « Plus tard ».
+  const french = JSON.parse(read('src/lib/online/zoom-fr-FR.json'));
+  assert.equal(french['notification.enable_audio_title'], 'Activer le son');
+  assert.equal(french['notification.enable_audio_content'], 'Pour entendre l’enseignant, activez le son.');
+  assert.equal(french['notification.enable_audio_button'], 'Activer le son');
+  assert.equal(french['notification.not_now'], 'Plus tard');
+  // « notification.not_now » is used by the audio question only (both of its variants).
+  const bundle = readFileSync(TOOLKIT_BUNDLE, 'utf8');
+  assert.equal((bundle.match(/\w\("notification\.not_now"\)/g) || []).length, 2);
+  assert.equal((bundle.match(/id: "uikit-join-audio-consent-not-now",\s*children: \w\("notification\.not_now"\)/g) || []).length, 2);
+  // The SDK events the room follows are in the bundle.
+  for (const event of ['"current-audio-change"', '"active-share-change"']) assert.ok(bundle.includes(event), event);
+
+  // The component: the hint and the notice belong to the room; the notice lets taps through
+  // and stays in the safe area on a phone.
+  const component = read('src/components/online/ZoomRoom.jsx');
+  assert.match(component, /onShare: share => tell\('share', share\.active === true\),\n\s+onAudio: setAudio,/);
+  assert.match(component, /const next = noticeFor\(about, \{ readOnly, portrait: portraitPhone\(window\) \}\);/);
+  assert.match(component, /const timer = setTimeout\(\(\) => setNotice\(null\), NOTICE_MS\);/);
+  assert.match(component, /if \(!active\) \{ setNotice\(current => \(current\?\.about === about \? null : current\)\); return; \}/, 'it goes when what it is about stops');
+  for (const piece of ['pointer-events-none', 'max-lg:fixed', 'max-lg:left-[max(0.5rem,env(safe-area-inset-left))]', 'max-lg:right-[max(0.5rem,env(safe-area-inset-right))]', 'max-lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]'])
+    assert.ok(component.includes(piece), `notice: ${piece}`);
+  // Landscape pre-join (P0-2): two columns in a screen no taller than 32rem; every rule !important.
+  const styleSource = component.slice(component.indexOf('const SCREEN = '), component.indexOf('const loadToolkit'));
+  const style = new Function(`${styleSource.replace('export const', 'const')}; return ROOM_STYLE;`)();
+  const landscape = style.slice(style.indexOf('@media (orientation: landscape) and (max-height: 32rem) {'), style.indexOf('\n}\n', style.indexOf('@media (orientation: landscape)')));
+  for (const rule of ['[data-testid="zoom-room"] div:has(> #uikit-preview-title) { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;',
+    '[data-testid="zoom-room"] div:has(> #uikit-preview-title) > * { grid-column: 2 !important;',
+    '[data-testid="zoom-room"] div:has(> #uikit-preview-title) > div:has(video-player-container) { grid-column: 1 !important; grid-row: 1 / -1 !important;',
+    '[data-testid="zoom-room"] div:has(> #uikit-preview-title) > div:has(#uikit-preview-join-button) { grid-row: 5 !important;'])
+    assert.ok(landscape.includes(rule), `landscape pre-join: ${rule}`);
+
+  // Immersive mode: the frame marks <body>, globals.css hides the app's top bar and its
+  // space below lg through hooks; neither the sidebar nor the admin layout knows the room.
+  const frame = read('src/components/online/RoomFrame.jsx');
+  assert.match(frame, /document\.body\.dataset\.room = IMMERSIVE;\n\s+return \(\) => \{ if \(document\.body\.dataset\.room === IMMERSIVE\) delete document\.body\.dataset\.room; \};/);
+  assert.match(frame, /export const IMMERSIVE = 'immersive';/);
+  assert.match(frame, /export function RoomFrame\(\{ inRoom, children \}\) \{\n\s+useImmersiveRoom\(inRoom\);/);
+  const css = read('src/app/globals.css');
+  assert.ok(css.includes(`@media not all and (min-width: 1024px) {
+  body[data-room='immersive'] [data-shell='top-bar'] { display: none; }
+  body[data-room='immersive'] [data-shell='top-bar-space'] { padding-top: 0; }
+}`), 'globals.css: the immersive rules, below lg only');
+  const sidebar = read('src/components/layout/Sidebar.jsx'), admin = read('src/app/(admin)/layout.jsx');
+  assert.equal((sidebar.match(/data-shell="top-bar"/g) || []).length, 1);
+  assert.equal((admin.match(/data-shell="top-bar-space"/g) || []).length, 1);
+  assert.ok(!/online|room|usePathname\(\)[^\n]*room/i.test(admin), 'the admin layout has no route check');
+  assert.ok(!/\/online\/room|data-room|immersive/.test(sidebar), 'the sidebar has no route check');
+  // viewport-fit=cover on the room route only; the root layout keeps Next.js's default viewport.
+  const roomLayout = read('src/app/(admin)/online/room/[id]/layout.jsx');
+  assert.match(roomLayout, /export const viewport = \{ width: 'device-width', initialScale: 1, viewportFit: 'cover' \};/);
+  assert.ok(!/use client/.test(roomLayout), 'a server layout (viewport is a server export)');
+  assert.ok(!/viewport/.test(read('src/app/layout.jsx')), 'the root layout is unchanged');
+  // The bar: « Quitter » on the right, 44 px; the title on a computer only.
+  assert.match(frame, /<h1 className=\{inRoom \? 'text-lg font-bold sm:text-xl max-lg:hidden' : 'text-lg font-bold sm:text-xl'\}>Cours en ligne<\/h1>/);
+  assert.match(read('src/components/online/RoomLeaveLink.jsx'), /className=\{inRoom \? 'ml-auto max-lg:h-11 max-lg:px-4 max-lg:text-sm' : undefined\}/);
 }
 
 console.log('online room unit regressions passed');

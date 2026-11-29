@@ -1,8 +1,9 @@
 'use client';
 
 // Raise hand « Lever la main » (plan online-classroom-tools.md, PR D; owner decisions of
-// 2026-11-17). Drawn by ZoomRoom.jsx above the room, outside the toolkit, so it never
-// covers a toolkit control, on a computer and on a phone. Nothing here talks to Zoom:
+// 2026-11-17). Drawn in the room page's bar (RoomFrame.jsx RoomHeader) above the room,
+// outside the toolkit, so it never covers a toolkit control: on a computer under the
+// title, at the right; on a phone at the left of the one 44 px bar, beside « Quitter ». Nothing here talks to Zoom:
 // the state comes from zoom-hands.mjs through the room session, and the actions go back
 // the same way.
 //  - A learner: one button, « Lever la main » / « Baisser la main », shown only in the
@@ -27,7 +28,7 @@ function LearnerHand({ up, loweredAt, onRaise, onLower }) {
     return () => clearTimeout(timer);
   }, [loweredAt]);
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2" data-testid="room-hands">
+    <div className="flex flex-wrap items-center justify-start gap-2 lg:justify-end" data-testid="room-hands">
       {notice && !up && <p role="status" className="text-sm text-muted-foreground" data-testid="room-hand-lowered">{HAND_TEXT.loweredByTeacher}</p>}
       <Button type="button" size="lg" variant={up ? 'default' : 'outline'} aria-pressed={up} data-testid="room-hand"
         className={`min-h-11 ${up ? 'bg-amber-500 text-white hover:bg-amber-600' : ''}`} onClick={up ? onLower : onRaise}>
