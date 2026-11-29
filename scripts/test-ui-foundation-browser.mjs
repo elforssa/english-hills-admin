@@ -10,6 +10,7 @@ import { chromium, webkit } from '@playwright/test';
 import { assertLocalFeatureBranch } from './lib/assert-local-feature-branch.mjs';
 import { cancelledFetches, ORIGIN_REFUSED } from './lib/webkit-cancelled-fetch.mjs';
 import { assertLocalStack } from './lib/local-stack.mjs';
+import { printSignInDiagnostics, recordSignInDiagnostics } from './lib/browser-signin-diagnostics.mjs';
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 assertLocalFeatureBranch();
 const env=Object.fromEntries(readFileSync('.env.local','utf8').split('\n').flatMap(line=>{const m=line.match(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$/);return m?[[m[1],m[2].trim().replace(/^['"]|['"]$/g,'')]]:[];}));
@@ -80,7 +81,7 @@ try {
   const response=await fetch(base+'/auth/v1/admin/users',{method:'POST',headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password,email_confirm:true})});assert.equal(response.status,200);const user=await response.json();users.push({id:user.id,email,role});sql(`update public.profiles set role=${quote(role)},full_name='UIF synthetic' where id='${user.id}'`);
  }
  for(const engine of (process.argv.includes('--webkit-only')?[webkit]:[chromium,webkit])) {
-  browser=await engine.launch({headless:true});const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  browser=recordSignInDiagnostics(await engine.launch({headless:true}));const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],external=[],requests=[];let fetches;let crmMode='ready',studentMode='ready',detailMode='ready',placementMode='ready',financeMode='ready',monthlyMode='ready',rejectDashboard=false;hold=null;
 // Batch H (H2, H4): single-line programme pills, the editable programme select drawn as a
 // pill, and « — » in the Groupe column for files that do not await a group.
@@ -277,6 +278,7 @@ const studentPills=async role=>{
   await ctx.close();await browser.close();browser=null;console.log(`PASS ${engine.name()} UIF ${process.argv.includes('--responsive-only') ? 'focused responsive/zoom/contrast/keyboard/44×44 touch targets plus Dashboard/Placement read truth' : 'CRM/Students/Dashboard/Placement read states, answers/destinations, reset, responsive widths, focus, touch, return context'}`);
  }
 } catch(error) {
+ await printSignInDiagnostics();
  console.error(phase,error.message);if(page&&!page.isClosed())await page.screenshot({path:join(tmpdir(),'uif-failure.png'),fullPage:true});throw error;
 } finally {
  if(browser)await browser.close();

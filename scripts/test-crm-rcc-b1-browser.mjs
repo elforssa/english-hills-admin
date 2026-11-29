@@ -15,6 +15,7 @@ import { BAND_QUERIES, COMMAND_LABELS, historySummary, resolveBand, EVENTS } fro
 import { enrollmentSchoolYear } from '../src/lib/crm/enrollment.mjs';
 import { formatPhoneFr } from '../src/lib/phone.mjs';
 import { assertLocalStack } from './lib/local-stack.mjs';
+import { printSignInDiagnostics, recordSignInDiagnostics } from './lib/browser-signin-diagnostics.mjs';
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 assertLocalFeatureBranch();
 process.on('unhandledRejection',error=>{console.error('unhandled',error?.message);});
@@ -196,7 +197,7 @@ try {
   console.log(`HEIGHTS ${label}: ordinary ${ordinary.before}px (without name ${ordinary.without}px), take ${take.h}px`);};
  // B1_ENGINES narrows a local iteration; the acceptance run uses both engines.
  for(const engine of (process.env.B1_ENGINES||'chromium,webkit').split(',').map(name=>({chromium,webkit})[name])){
-  const E=engine.name();browser=await engine.launch({headless:true});await newContext(engine);
+  const E=engine.name();browser=recordSignInDiagnostics(await engine.launch({headless:true}));await newContext(engine);
   const startCalls=[];page.on('request',r=>{if(r.url().endsWith('/rpc/crm_enroll_and_collect'))startCalls.push(r.postDataJSON());});
   let opportunities=null;page.on('response',async r=>{if(r.url().endsWith('/rpc/crm_get_opportunities')&&r.ok()){const args=r.request().postDataJSON();if(!args.p_cursor&&!(args.p_layout==='board'&&args.p_stage)){const data=await r.json().catch(()=>null);if(data)opportunities={args,data};}}});
 
@@ -608,6 +609,7 @@ try {
  assert.deepEqual(external,[],'no external requests');assert.deepEqual(pageErrors,[],'no browser errors');assert.deepEqual(consoleErrors.filter(text=>ORIGIN_REFUSED.test(text)),[],'no origin refused by CORS (console)');const uncancelled=fetchChecks.flatMap(f=>f.uncancelled()),reportedFetches=fetchChecks.reduce((n,f)=>n+f.count,0);assert.deepEqual(uncancelled,[],'every access-control fetch error is a request the navigation cancelled');if(reportedFetches)console.log(`cancelled fetches reported by WebKit: ${reportedFetches}`);
  console.log(PHASES||process.env.B1_ENGINES?`PARTIAL local iteration only (engines ${process.env.B1_ENGINES||'all'}, phases ${PHASES||'all'})`:'PASS RCC-B1 responsive Opportunities acceptance in Chromium and WebKit');
 } catch(error){
+ await printSignInDiagnostics();
  console.error(phase,error.message);if(pageErrors.length)console.error('page errors',pageErrors);{const left=fetchChecks.flatMap(f=>f.uncancelled());if(left.length)console.error('unexplained WebKit fetch errors',left);}if(consoleErrors.length)console.error('console errors',consoleErrors.slice(-6));
  if(page&&!page.isClosed()){await page.screenshot({path:join(tmpdir(),'b1-failure.png'),fullPage:true}).catch(()=>{});console.error('screenshot',join(tmpdir(),'b1-failure.png'));}
  throw error;

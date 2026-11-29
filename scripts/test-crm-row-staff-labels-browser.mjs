@@ -7,6 +7,7 @@ import { chromium, webkit } from '@playwright/test';
 import { assertLocalFeatureBranch } from './lib/assert-local-feature-branch.mjs';
 import { cancelledFetches } from './lib/webkit-cancelled-fetch.mjs';
 import { assertLocalStack } from './lib/local-stack.mjs';
+import { printSignInDiagnostics, recordSignInDiagnostics } from './lib/browser-signin-diagnostics.mjs';
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 assertLocalFeatureBranch();
 const env = Object.fromEntries(readFileSync('.env.local','utf8').split('\n').flatMap(line => {
@@ -71,7 +72,7 @@ try {
   assert.equal(sql("select has_function_privilege('authenticated','crm_security.staff_display_label(uuid)','execute') or has_function_privilege('anon','crm_security.staff_display_label(uuid)','execute') or has_function_privilege('service_role','crm_security.staff_display_label(uuid)','execute')"),'f');
   console.log('PASS 54-staff fixture, exact 109 SQL oracle, drawer/open-task labels and private helper denial');
   for (const engine of [chromium,webkit]) {
-    browser = await engine.launch({headless:true});
+    browser = recordSignInDiagnostics(await engine.launch({headless:true}));
     const ctx = await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
     const external = [], errors = [], requests = [], payloads = [], pending = new Set();
     await ctx.route(url=>!['localhost','127.0.0.1'].includes(url.hostname),route=>{external.push(new URL(route.request().url()).hostname);return route.abort();});
@@ -150,6 +151,8 @@ try {
     await ctx.close();await browser.close();browser=null;
     console.log('PASS '+engine.name()+' 54-staff Board/List, task assignee ≠ owner, drawer/current selection, initial outside-page-1 identity, stable 1→2→1 pages, 109 duplicate/reference rule, bounded picker and fixed safe fields');
   }
+} catch(error) {
+ await printSignInDiagnostics();throw error;
 } finally {
  if(browser)await browser.close();
  if(users.length){const ids=users.map(u=>quote(u.id)).join(',');sql(`begin;

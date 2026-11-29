@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { chromium, expect } from '@playwright/test';
 import { assertLocalStack } from './lib/local-stack.mjs';
+import { printSignInDiagnostics, recordSignInDiagnostics } from './lib/browser-signin-diagnostics.mjs';
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 // LIR-r1 P1-B/P1-D in the browser: the director publishes, retires (including a
 // partial stop finished later) and retries through the real RPCs, with the exact
@@ -48,7 +49,7 @@ try {
    ('${jobs.dead}','${connection}','${page_id}:97102','leadgen','{"page_id":"${page_id}","leadgen_id":"97102","form_id":"${formX}","created_time":1700000000}',repeat('b',64),'dead',8,'attempts_exhausted','${iso(-60)}');
   commit;`);
   const mappingIds = form => sql(`select string_agg(id::text,',' order by version) from crm_form_mappings where form_key='${form}' and connection_id='${connection}'`).split(',');
-  browser = await chromium.launch({ headless: true });
+  browser = recordSignInDiagnostics(await chromium.launch({ headless: true }));
   for (const user of users) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); await context.route('**/*', r => ['localhost', '127.0.0.1'].includes(new URL(r.request().url()).hostname) ? r.continue() : r.abort());
     const page = await context.newPage(); page.setDefaultTimeout(60000); const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -166,6 +167,8 @@ try {
     await context.close();
   }
   console.log('PASS director intake panel: status line, publish with the exact allowed payload and −30-day default, retire every version, PT409 partial stop finished later, retry/dead rows, ratio guard and partial note; admin/receptionist never reach it');
+} catch(error) {
+ await printSignInDiagnostics();throw error;
 } finally {
   await browser?.close();
   // Published mappings are immutable by trigger; this local cleanup bypasses triggers for synthetic rows only.

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { chromium, expect } from '@playwright/test';
 import { assertLocalStack } from './lib/local-stack.mjs';
+import { printSignInDiagnostics, recordSignInDiagnostics } from './lib/browser-signin-diagnostics.mjs';
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 // Same guard as the Phase 12 matrix: a local codex/ or claude/ branch, or a GitHub Actions pull request.
 const branch=execFileSync('git',['branch','--show-current'],{encoding:'utf8'}).trim();
@@ -32,7 +33,7 @@ try {
  insert into crm_meta_sync_runs(id,connection_id,request_key,date_from,date_to,config_snapshot,status,error_code,attempt_count) values('${failedRun}','${live}',gen_random_uuid(),'2026-01-05','2026-01-06','${liveSettings}','failed','provider_auth',1);
  insert into crm_meta_objects(connection_id,account_id,object_type,external_id,current_name,objective) values('${live}','119800','campaign','119801','Rentrée USD','OUTCOME_LEADS');
  insert into crm_meta_daily_insights(connection_id,sync_run_id,insight_date,account_id,account_timezone,currency,campaign_id,adset_id,ad_id,query_version,spend) values('${live}','${liveRun}','2026-01-01','119800','Africa/Casablanca','USD','119801','119802','119803','ad-daily-v1',300);commit;`);
- browser=await chromium.launch({headless:true});
+ browser=recordSignInDiagnostics(await chromium.launch({headless:true}));
  for(const user of users){
   const context=await browser.newContext({viewport:{width:1440,height:1000}});await context.route('**/*',r=>['localhost','127.0.0.1'].includes(new URL(r.request().url()).hostname)?r.continue():r.abort());
   const page=await context.newPage();page.setDefaultTimeout(60000);const errors=[];page.on('pageerror',e=>errors.push(e.message));let analyticsQueries=0;const cohortBodies=[];page.on('request',r=>{if(/crm_get_marketing_cohort|crm_insights_diagnostics/.test(r.url()))analyticsQueries++;if(/rpc\/crm_get_marketing_cohort/.test(r.url())&&r.method()==='POST')cohortBodies.push(JSON.parse(r.postData()||'{}'));});
@@ -138,6 +139,8 @@ try {
   assert.deepEqual(errors,[]);await context.close();
  }
  console.log('PASS Phase11 director desktop/mobile analytics, DGI-B B2 funnel block, Contactés column, Programme grouping/filter, suppression line and call shape, drilldown, no unavailable-as-zero, admin/receptionist route/query/API denial and origin protection; DGI-A live state, ROAS replacement, failure label, retry, refresh, backfill blocks, live 202, configuration switch and scheduler 401 for every role');
+} catch(error) {
+ await printSignInDiagnostics();throw error;
 }finally{
  await browser?.close();sql(`begin;delete from crm_meta_daily_insights where connection_id in ('${connection}','${live}');delete from crm_meta_objects where connection_id in ('${connection}','${live}');delete from crm_meta_sync_runs where connection_id in ('${connection}','${live}');delete from crm_integration_connections where id in ('${connection}','${live}');commit;`);
  for(const u of users){
