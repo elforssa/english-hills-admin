@@ -17,7 +17,7 @@ const TEXT_LIMIT = 300;
 const BODY_LIMIT = 200;
 const recorded = new Set();
 
-const SIGNIN_PATH = /^\/(rest\/v1\/profiles|auth\/v1\/)/;
+const SIGNIN_PATH = /^\/(rest\/v1\/profiles\/?$|auth\/v1\/)/;
 const ERROR_FIELDS = ['code', 'error_code', 'error', 'error_description', 'msg', 'message', 'hint', 'details'];
 
 // Path plus query keys only: « /rest/v1/profiles?select=…&id=… ».
@@ -116,7 +116,7 @@ function recordContext(context, label) {
   return context;
 }
 
-const within = (promise, ms) => Promise.race([promise, new Promise(resolve => setTimeout(() => resolve(undefined), ms))]);
+const within = (promise, ms) => Promise.race([promise, new Promise(resolve => setTimeout(() => resolve(undefined), ms).unref())]);
 
 async function screenState(page) {
   return within(page.evaluate(() => {
