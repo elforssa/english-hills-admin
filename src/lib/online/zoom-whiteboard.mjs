@@ -26,21 +26,38 @@
 //     only roles Zoom lets start a whiteboard.
 export const WHITEBOARD_SIGNAL = Object.freeze({ open: 'eh-whiteboard:open', closed: 'eh-whiteboard:closed', ask: 'eh-whiteboard:ask' });
 
-// The two whiteboard sources of the room path's Content-Security-Policy, repeated here
-// for the one refusal that is expected (scripts/test-online-room-unit.mjs fails if this
-// list and next.config.mjs differ).
-export const WHITEBOARD_SOURCES = Object.freeze(['https://us04st1.zoom.us/web_client_whiteboard/', 'https://us05st1.zoom.us/web_client_whiteboard/']);
+// The whiteboard source of the room path's Content-Security-Policy, repeated here for
+// the one refusal that is expected (scripts/test-online-room-unit.mjs fails if this list
+// and next.config.mjs differ). Owner decision of 2026-11-29 (D2 amendment): Zoom picks
+// the whiteboard host per session, so the source is any Zoom subdomain, under the
+// whiteboard path only.
+export const WHITEBOARD_SOURCES = Object.freeze(['https://*.zoom.us/web_client_whiteboard/']);
+// Is this address under the whiteboard source, the way the browser matches it (CSP 3,
+// « Does url match expression in origin with redirect count? »): https, the default
+// port, a host that ends in « .zoom.us » (a subdomain: never zoom.us itself, never a
+// look-alike such as zoom.us.evil.example), and a path under /web_client_whiteboard/.
+// The address is parsed, never searched: a query, a fragment or a user name cannot fake it.
+const WHITEBOARD_SOURCE_PARTS = WHITEBOARD_SOURCES.map(source => {
+  const [, scheme, hostSuffix, path] = source.match(/^(https:)\/\/\*(\.[a-z0-9.-]+)(\/[a-z0-9_/-]*\/)$/);
+  return { scheme, hostSuffix, path };
+});
+export function underWhiteboardSource(address) {
+  let url;
+  try { url = new URL(String(address || '')); } catch { return false; }
+  return WHITEBOARD_SOURCE_PARTS.some(({ scheme, hostSuffix, path }) => url.protocol === scheme && url.port === ''
+    && url.hostname.length > hostSuffix.length && url.hostname.endsWith(hostSuffix) && url.pathname.startsWith(path));
+}
 // Owner decision of 2026-11-16 (OWNER_DECISIONS, S1/B1): Zoom's whiteboard program probes
 // whether it may compile code (`Function("")` inside a try, in the validation library it
 // bundles) and carries on without it when the browser refuses. The room does not allow
 // eval, so the browser reports exactly one kind of refusal while a whiteboard loads:
-// directive script-src, blocked value « eval », raised by a script under an approved
-// whiteboard source. That one is named; any other refusal is not expected.
+// directive script-src, blocked value « eval », raised by a script under the approved
+// whiteboard source (any Zoom subdomain since the decision of 2026-11-29, because the
+// host changes per session). That one is named; any other refusal is not expected.
 export const EXPECTED_CSP_REFUSAL = 'whiteboard-eval-probe';
 export function expectedCspRefusal(event) {
-  const source = String(event?.sourceFile || '');
   return String(event?.effectiveDirective || event?.violatedDirective || '').trim().split(/\s+/)[0] === 'script-src'
-    && String(event?.blockedURI || '') === 'eval' && WHITEBOARD_SOURCES.some(prefix => source.startsWith(prefix));
+    && String(event?.blockedURI || '') === 'eval' && underWhiteboardSource(event?.sourceFile);
 }
 
 export const WHITEBOARD_READ_ONLY_TEXT = 'Le tableau blanc s’affiche en lecture seule sur cet appareil. Pour écrire au tableau, utilisez un ordinateur.';

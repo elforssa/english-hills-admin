@@ -142,7 +142,7 @@ import { execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { buildRoomHarness, serveRoomHarness } from './lib/online-room-harness.mjs';
 import { createZoomVideoProvider } from '../src/lib/online/provider/zoom-video.mjs';
-import { WHITEBOARD_READ_ONLY_TEXT, WHITEBOARD_SOURCES, EXPECTED_CSP_REFUSAL } from '../src/lib/online/zoom-whiteboard.mjs';
+import { WHITEBOARD_READ_ONLY_TEXT, WHITEBOARD_SOURCES, EXPECTED_CSP_REFUSAL, underWhiteboardSource } from '../src/lib/online/zoom-whiteboard.mjs';
 
 // The Production policy: next.config.mjs adds 'unsafe-eval' and the local Supabase hosts
 // outside Production, so the configuration is evaluated the way the Production build does.
@@ -203,7 +203,7 @@ const everyone = [...people, 'phone2'];
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
   userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36' };
 // The one named refusal: script-src, « eval », from a script under an approved whiteboard source.
-const underWhiteboard = url => WHITEBOARD_SOURCES.some(prefix => String(url || '').startsWith(prefix));
+const underWhiteboard = url => underWhiteboardSource(url);
 
 async function enter(page) {
   const join = page.getByRole('button', { name: 'Rejoindre le cours' });
@@ -231,7 +231,7 @@ async function open(label, role, options, { from = role === 'host' ? teacherBrow
       const state = line.match(/^connection state=(\w+)(?: code=(\S+))?(?: reason=(.*))?/);
       if (state) seen.connection.push({ state: state[1], reason: state[3] });
       if (/^(whiteboard|csp blocked|room (left|failed|closed|move)|groups (open|timer)|(camera|devices) message|hands? )/.test(line)) seen.trace.push(line);
-      if (line.startsWith('csp blocked')) refused({ via: 'trace', line, expected: /^csp blocked directive=script-src host=eval source=us0[45]st1\.zoom\.us expected=whiteboard-eval-probe$/.test(line) && line.endsWith(`expected=${EXPECTED_CSP_REFUSAL}`) });
+      if (line.startsWith('csp blocked')) refused({ via: 'trace', line, expected: /^csp blocked directive=script-src host=eval source=[a-z0-9-]+(\.[a-z0-9-]+)*\.zoom\.us expected=whiteboard-eval-probe$/.test(line) && line.endsWith(`expected=${EXPECTED_CSP_REFUSAL}`) });
     } else if (text.startsWith('[JWT]')) {
       seen.jwtLines++;
     } else if (/Content Security Policy/.test(text)) {
@@ -466,7 +466,7 @@ async function whiteboardHalf(pages) {
   pass('2. the teacher starts the whiteboard with the toolkit button; in progress for teacher and learner', started.teacher && started.learner,
     { started, button: 'Ouvrir le tableau blanc', hostsLoaded: Object.fromEntries(people.map(p => [p, report.people[p].whiteboardHosts])), builds: [...new Set(people.flatMap(p => report.people[p].whiteboardBuilds))] });
   const hosts = [...new Set(people.flatMap(p => report.people[p].whiteboardHosts))];
-  pass('the whiteboard program came from a source the shipped header lists', hosts.length > 0 && hosts.every(host => ZOOM_WHITEBOARD_SOURCES.includes(`https://${host}/web_client_whiteboard/`)), { hosts });
+  pass('the whiteboard program came from a source the shipped header lists', hosts.length > 0 && hosts.every(host => underWhiteboardSource(`https://${host}/web_client_whiteboard/`)) && JSON.stringify(ZOOM_WHITEBOARD_SOURCES) === JSON.stringify([...WHITEBOARD_SOURCES]), { hosts, sources: ZOOM_WHITEBOARD_SOURCES });
   await teacher.waitForTimeout(4000);
   await clearOverlays(teacher); await clearOverlays(learner);
   await layoutCheck('L2. the whiteboard is open', { teacher, learner, phone }, { teacher: 'board', learner: 'board' });

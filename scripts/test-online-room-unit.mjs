@@ -10,7 +10,7 @@ import { createPassWatcher, passOutcome, closedOutcome, tookOverNotice, ROOM_PAS
 import { createTabGuard, roomGuardKey } from '../src/lib/online/room-tab-guard.mjs';
 import { roomErrorFor, roomErrorKey, passExpired, ROOM_ERRORS } from '../src/lib/online/zoom-room-errors.mjs';
 import { preloadZoomMediaChunks, ZOOM_MEDIA_LIB, ZOOM_MEDIA_CHUNKS } from '../src/lib/online/zoom-media-chunks.mjs';
-import { whiteboardCapability, whiteboardDeviceRule, cspBlockedDetail, expectedCspRefusal, EXPECTED_CSP_REFUSAL, WHITEBOARD_SOURCES, WHITEBOARD_SIGNAL, WHITEBOARD_READ_ONLY_TEXT } from '../src/lib/online/zoom-whiteboard.mjs';
+import { whiteboardCapability, whiteboardDeviceRule, cspBlockedDetail, expectedCspRefusal, underWhiteboardSource, EXPECTED_CSP_REFUSAL, WHITEBOARD_SOURCES, WHITEBOARD_SIGNAL, WHITEBOARD_READ_ONLY_TEXT } from '../src/lib/online/zoom-whiteboard.mjs';
 import { groupOpenOptions, groupTimerSeconds, correctGroupTimer, GROUP_TIMER_DEFAULT_SECONDS } from '../src/lib/online/zoom-groups.mjs';
 import { dropToolkitJwtLog, restoreToolkitJwtLog, TOOLKIT_JWT_LOG, CAMERA_REASON, DEVICES_REASON, cameraReasonFromText, cameraReasonFromDevice, devicesReasonFromText, devicesReasonFromDevice, DEVICE_MESSAGES } from '../src/lib/online/zoom-toolkit-messages.mjs';
 import { createHands, parseHandMessage, HAND_SIGNAL, HAND_PREFIX, HAND_TEXT, MAX_HANDS, MAX_WAITING, MAX_AGE_SECONDS, ANSWER_WINDOW_MS } from '../src/lib/online/zoom-hands.mjs';
@@ -508,21 +508,41 @@ function open(toolkit, calls, logs, extra = {}) {
     assert.deepEqual(cspBlockedDetail({ effectiveDirective: 'frame-src', blockedURI: 'https://docs.zoomdev.us', sourceFile: 'https://admin.example/online/room/24040756?x=1' }), D('frame-src', 'docs.zoomdev.us', 'admin.example'));
 
     // The one named refusal (owner decision of 2026-11-16): script-src, « eval », raised by
-    // a script under an approved whiteboard source. Everything else is unexpected: the
-    // same refusal from the page's own script, from the Zoom library host, from another
-    // Zoom host, from a look-alike path or host, and any other directive or value.
-    assert.deepEqual([...WHITEBOARD_SOURCES], ['https://us04st1.zoom.us/web_client_whiteboard/', 'https://us05st1.zoom.us/web_client_whiteboard/']);
-    assert.ok(read('next.config.mjs').includes(`ZOOM_WHITEBOARD_SOURCES = [${WHITEBOARD_SOURCES.map(source => `'${source}'`).join(', ')}];`), 'the same two sources as the header');
+    // a script under the approved whiteboard source. Since the owner's D2 amendment of
+    // 2026-11-29 that source is any Zoom subdomain under the whiteboard path, because
+    // Zoom picks the host per session. Everything else is unexpected: the same refusal
+    // from the page's own script, from a Zoom host outside the whiteboard path (the
+    // library host included), from zoom.us itself, from a look-alike host or path, over
+    // http or another port, and any other directive or value.
+    assert.deepEqual([...WHITEBOARD_SOURCES], ['https://*.zoom.us/web_client_whiteboard/']);
+    assert.ok(read('next.config.mjs').includes(`ZOOM_WHITEBOARD_SOURCES = [${WHITEBOARD_SOURCES.map(source => `'${source}'`).join(', ')}];`), 'the same source as the header');
     assert.equal(EXPECTED_CSP_REFUSAL, 'whiteboard-eval-probe');
     const evalFrom = (sourceFile, extra = {}) => ({ effectiveDirective: 'script-src', blockedURI: 'eval', sourceFile, ...extra });
-    for (const host of ['us04st1', 'us05st1']) {
-      const event = evalFrom(`https://${host}.zoom.us/web_client_whiteboard/mwfe40q7/dist/es/pwa-Dj0eFPfC.js`);
+    // The hosts the #194 review found serving the whiteboard, and the Production evidence
+    // of 2026-11-29 (us06st1, build mwo75s4m).
+    for (const host of ['us02st1', 'us04st1', 'us05st1', 'us06st1', 'us07st1', 'eu01st1', 'a.b', 'US06ST1']) {
+      const event = evalFrom(`https://${host}.zoom.us/web_client_whiteboard/mwo75s4m/dist/es/pwa-Dj0eFPfC.js`);
+      assert.equal(underWhiteboardSource(event.sourceFile), true, host);
       assert.equal(expectedCspRefusal(event), true, host);
-      assert.deepEqual(cspBlockedDetail(event), D('script-src', 'eval', `${host}.zoom.us`, 'whiteboard-eval-probe'));
+      assert.deepEqual(cspBlockedDetail(event), D('script-src', 'eval', `${host.toLowerCase()}.zoom.us`, 'whiteboard-eval-probe'));
     }
-    for (const sourceFile of ['https://admin.english-hills.com/_next/static/chunks/app.js', 'https://source.zoom.us/videosdk/2.5.0/lib/js_media.min.js', 'https://us06st1.zoom.us/web_client_whiteboard/x/pwa.js',
-      'https://us05st1.zoom.us/other/pwa.js', 'https://us05st1.zoom.us/web_client_whiteboard', 'https://us05st1.zoom.us.evil.example/web_client_whiteboard/pwa.js', 'http://us05st1.zoom.us/web_client_whiteboard/pwa.js',
-      'https://evil.example/?https://us05st1.zoom.us/web_client_whiteboard/', '', undefined]) {
+    assert.equal(underWhiteboardSource('https://us06st1.zoom.us/web_client_whiteboard/mwo75s4m/dist/css/whiteboard-sdk.css?v=1#x'), true, 'a query and a fragment do not matter');
+    assert.equal(underWhiteboardSource('https://us06st1.zoom.us:443/web_client_whiteboard/x.js'), true, 'the default port, written out');
+    for (const sourceFile of ['https://admin.english-hills.com/_next/static/chunks/app.js', 'https://source.zoom.us/videosdk/2.5.0/lib/js_media.min.js',
+      // Other paths on a Zoom host, and the path without its final slash.
+      'https://us05st1.zoom.us/other/pwa.js', 'https://us05st1.zoom.us/web_client_whiteboard', 'https://us05st1.zoom.us/web_client_whiteboard_evil/pwa.js', 'https://us05st1.zoom.us/x/web_client_whiteboard/pwa.js',
+      'https://us05st1.zoom.us/web_client_whiteboard/../other/pwa.js', 'https://us05st1.zoom.us/web_client_whiteboard/%2e%2e/other/pwa.js', 'https://us05st1.zoom.us/WEB_CLIENT_WHITEBOARD/pwa.js', 'https://us05st1.zoom.us//web_client_whiteboard/pwa.js',
+      // Look-alike hosts: zoom.us itself (a wildcard needs a subdomain), a longer domain, a
+      // suffix without the dot, another top-level domain, a trailing dot, an address in
+      // the user-name part, the query or the fragment.
+      'https://zoom.us/web_client_whiteboard/pwa.js', 'https://us05st1.zoom.us.evil.com/web_client_whiteboard/pwa.js', 'https://zoom.us.evil.com/web_client_whiteboard/pwa.js', 'https://us05st1.zoom.us.evil.example/web_client_whiteboard/pwa.js',
+      'https://evilzoom.us/web_client_whiteboard/pwa.js', 'https://us05st1.notzoom.us/web_client_whiteboard/pwa.js', 'https://us05st1.zoom.com/web_client_whiteboard/pwa.js', 'https://us05st1.zoom.us./web_client_whiteboard/pwa.js',
+      'https://us05st1.zoom.us@evil.example/web_client_whiteboard/pwa.js', 'https://evil.example/?https://us05st1.zoom.us/web_client_whiteboard/', 'https://evil.example/#https://us05st1.zoom.us/web_client_whiteboard/',
+      'https://evil.example/https://us05st1.zoom.us/web_client_whiteboard/pwa.js', 'https://evil.example\\@us05st1.zoom.us.evil.example/web_client_whiteboard/pwa.js',
+      // Another scheme or port.
+      'http://us05st1.zoom.us/web_client_whiteboard/pwa.js', 'wss://us05st1.zoom.us/web_client_whiteboard/pwa.js', 'https://us05st1.zoom.us:8443/web_client_whiteboard/pwa.js', 'blob:https://us05st1.zoom.us/web_client_whiteboard/6117af9a',
+      'data:text/javascript,https://us05st1.zoom.us/web_client_whiteboard/', 'us05st1.zoom.us/web_client_whiteboard/pwa.js', '//us05st1.zoom.us/web_client_whiteboard/pwa.js', 'not a url', '', undefined, null]) {
+      assert.equal(underWhiteboardSource(sourceFile), false, String(sourceFile));
       assert.equal(expectedCspRefusal(evalFrom(sourceFile)), false, String(sourceFile));
       assert.equal(cspBlockedDetail(evalFrom(sourceFile)).expected, undefined);
     }
@@ -1005,7 +1025,7 @@ function fakeChannels() {
   assert.match(component, /callbacks\.current\.onLeft/);
   // French resources are inline: no language file is fetched from any host.
   assert.match(component, /import frFR from '@\/lib\/online\/zoom-fr-FR\.json'/);
-  assert.ok(!/https?:\/\//.test(component) && !/https?:\/\//.test(read('src/lib/online/zoom-room-session.mjs')) && !/https?:\/\//.test(read('src/lib/online/zoom-groups.mjs')) && read('src/lib/online/zoom-whiteboard.mjs').match(/https?:\/\/[^\s'"`]+/g).every(url => WHITEBOARD_SOURCES.includes(url)), 'no URL in the room code but the two whiteboard sources');
+  assert.ok(!/https?:\/\//.test(component) && !/https?:\/\//.test(read('src/lib/online/zoom-room-session.mjs')) && !/https?:\/\//.test(read('src/lib/online/zoom-groups.mjs')) && read('src/lib/online/zoom-whiteboard.mjs').match(/https?:\/\/[^\s'"`]+/g).every(url => WHITEBOARD_SOURCES.includes(url)), 'no URL in the room code but the whiteboard source');
   // The one URL the room adds is the Zoom library host, in zoom-media-chunks.mjs (checked above).
   assert.deepEqual(read('src/lib/online/zoom-media-chunks.mjs').match(/https?:\/\/[^\s'"`$)]+/g).filter(url => !url.startsWith('https://source.zoom.us/videosdk/')), []);
   // The empty-gallery pager rule is scoped to the room container.
