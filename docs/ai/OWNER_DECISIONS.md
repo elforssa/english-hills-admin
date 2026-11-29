@@ -810,7 +810,7 @@ Plan: [CRM prospect ownership](../architecture/plans/crm-prospect-ownership.md),
 
 ## SaaS work queue — decisions (2026-11-28)
 
-Brief: [SaaS decisions brief](../saas-decisions-brief.md) (owner, 2026-11-28, saved verbatim); measurements: [SaaS readiness audit](../saas-audit.md); tracking: [coordinator ledger](SAAS_LEDGER.md). Recorded from the owner's messages to the coordinator session on 2026-11-28 (Maroine). **Nothing below is implemented; the item 2 plan is not yet written or approved.**
+Brief: [SaaS decisions brief](../saas-decisions-brief.md) (owner, 2026-11-28, saved verbatim); measurements: [SaaS readiness audit](../saas-audit.md); tracking: [coordinator ledger](SAAS_LEDGER.md). Recorded from the owner's messages to the coordinator session on 2026-11-28 (Maroine). **A decision recorded here is not implemented behaviour;** [CURRENT_STATE](CURRENT_STATE.md) and the plan's own records hold what is implemented, merged or released.
 
 - **Direction:** one separate database per center, same code, one repository, Morocco only; version 1 sells the Essentiel modules. Order of work and the keep / switch off / remove list are in the brief.
 - **Item 2 — remove four unused features entirely:** Premium leftovers (the five `premium_*` tables, their policies, triggers and functions, the Premium columns), payroll (the `teachers` table and directory stay), learning-style assessments, leave requests. Portfolios, dismissal and authorized adults stay. Two releases: (A) application and code with no database change; (B) database after a verified backup.
