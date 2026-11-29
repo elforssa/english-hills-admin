@@ -71,9 +71,9 @@ export const ZOOM_MEDIA_HOSTS = ['https://st1.zoom.us'];
 // redirect the browser compares the host alone, so a redirect can end on another path
 // of a Zoom subdomain, never on another site). This is the only wildcard in script-src
 // or style-src; widening the host, the path or the directives needs a new owner
-// decision. The
-// whiteboard also fetches a blob: URL it created in the page, so connect-src gains blob:
-// and nothing else. script-src never gets blob: or 'unsafe-eval'; worker-src is unchanged.
+// decision. The whiteboard also fetches a blob: URL it created in the page, so
+// connect-src gains blob: and nothing else. script-src never gets blob: or
+// 'unsafe-eval'; worker-src is unchanged.
 export const ZOOM_WHITEBOARD_SOURCES = ['https://*.zoom.us/web_client_whiteboard/'];
 const roomCsp = csp.split('; ').map(directive => {
   if (directive.startsWith('script-src ')) return `${directive} 'wasm-unsafe-eval' ${ZOOM_SCRIPT_HOSTS.join(' ')} ${ZOOM_WHITEBOARD_SOURCES.join(' ')}`;
