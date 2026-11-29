@@ -12,8 +12,8 @@ export default function GuideContent() {
 <h1>Guide Accueil</h1>
 <p className="lead">Tout ce qu’il faut savoir pour travailler dans votre espace de la plateforme&nbsp;: suivre les prospects jusqu’à l’inscription, puis gérer au quotidien les apprenants, les paiements, les groupes, les présences et les enseignants.</p>
 <ul className="chips">
-<li>Version 2.7</li>
-<li>28 novembre 2026</li>
+<li>Version 2.8</li>
+<li>29 novembre 2026</li>
 <li>Heures de Casablanca</li>
 <li>Captures sur données fictives</li>
 </ul>
@@ -273,7 +273,7 @@ export default function GuideContent() {
 </table>
 </div>
 <h3 id="invisible">Ce que vous ne verrez pas</h3>
-<p>Votre espace est limité aux opérations du quotidien. Ces éléments existent dans la plateforme mais ne sont pas pour vous&nbsp;: l’analyse marketing, le suivi Meta, le tableau de bord financier et les chiffres d’encaissement, la paie et les salaires des enseignants, la décision sur les congés, les conversations entre la direction et les enseignants ou entre les familles et les enseignants, la gestion des utilisateurs et les paramètres du centre. Dans «&nbsp;Messages &amp; Annonces&nbsp;», vous voyez les messages entre le bureau et les familles, et ceux que vous avez envoyés ou reçus.</p>
+<p>Votre espace est limité aux opérations du quotidien. Ces éléments existent dans la plateforme mais ne sont pas pour vous&nbsp;: l’analyse marketing, le suivi Meta, le tableau de bord financier et les chiffres d’encaissement, les salaires des enseignants, les conversations entre la direction et les enseignants ou entre les familles et les enseignants, la gestion des utilisateurs et les paramètres du centre. Dans «&nbsp;Messages &amp; Annonces&nbsp;», vous voyez les messages entre le bureau et les familles, et ceux que vous avez envoyés ou reçus.</p>
 <div className="callout info">
 <strong>Une page vous ramène à «&nbsp;Opportunités&nbsp;» sans rien dire&nbsp;?</strong><p>C’est normal. Quand vous ouvrez une adresse qui ne fait pas partie de votre espace (un ancien lien, une page de la direction), la plateforme vous renvoie à votre page d’accueil sans message d’erreur.</p>
 </div>
@@ -1360,7 +1360,7 @@ export default function GuideContent() {
 </ol>
 </figure>
 <div className="callout warn">
-<strong>Ajouter un enseignant</strong><p><span className="menu">Enseignants</span> › <span className="ui">Ajouter</span>&nbsp;: nom, téléphone, e-mail (obligatoire), niveaux, certifications et notes. Le contrat et la rémunération sont complétés par la direction&nbsp;; la liste affiche «&nbsp;Contrat à compléter&nbsp;» en attendant. L’enseignant apparaît ensuite dans la liste <span className="ui">Enseignant</span> d’un groupe, et vous pouvez le <b>lier à un groupe</b> comme dans <a href="#q8">Q8</a>. Son e-mail se modifie tant qu’aucun compte enseignant ni invitation ne l’utilise. Les congés sont visibles dans <span className="menu">Congés &amp; absences</span>, en lecture seule.</p>
+<strong>Ajouter un enseignant</strong><p><span className="menu">Enseignants</span> › <span className="ui">Ajouter</span>&nbsp;: nom, téléphone, e-mail (obligatoire), niveaux, certifications et notes. Le contrat et la rémunération sont complétés par la direction&nbsp;; la liste affiche «&nbsp;Contrat à compléter&nbsp;» en attendant. L’enseignant apparaît ensuite dans la liste <span className="ui">Enseignant</span> d’un groupe, et vous pouvez le <b>lier à un groupe</b> comme dans <a href="#q8">Q8</a>. Son e-mail se modifie tant qu’aucun compte enseignant ni invitation ne l’utilise.</p>
 </div>
 <p>Pour voir les groupes d’un enseignant, ouvrez l’<span className="menu">Emploi du temps</span> (<a href="#q13">Q13</a>)&nbsp;: chaque groupe porte le nom de son enseignant.</p>
 </article>
@@ -1387,7 +1387,7 @@ export default function GuideContent() {
 <div className="callout info">
 <strong>En lecture seule</strong><p>L’emploi du temps ne se modifie pas ici. Un groupe apparaît les jours cochés dans ses <span className="ui">Jours de cours</span>&nbsp;; pour changer un horaire, modifiez le groupe (<a href="#q8">Q8</a>). Un groupe sans jours n’apparaît pas dans la grille.</p>
 </div>
-<p><span className="menu">Notes &amp; bulletins</span>&nbsp;: vous saisissez et corrigez les notes (apprenant, terme, oral, écrit, finale). La suppression d’une note et l’export CSV restent à la direction. Portfolios et profils d’apprentissage&nbsp;: vous les créez, sans les supprimer. Les certificats sont en lecture seule.</p>
+<p><span className="menu">Notes &amp; bulletins</span>&nbsp;: vous saisissez et corrigez les notes (apprenant, terme, oral, écrit, finale). La suppression d’une note et l’export CSV restent à la direction. Portfolios&nbsp;: vous les créez, sans les supprimer. Les certificats sont en lecture seule.</p>
 </article>
 <article className="scn" id="q14">
 <header className="scn-head">
@@ -2029,7 +2029,7 @@ export default function GuideContent() {
 <tbody>
 <tr>
 <td>Finance</td>
-<td>Annuler un paiement ou un engagement, supprimer un reçu, voir le tableau de bord financier et la paie.</td>
+<td>Annuler un paiement ou un engagement, supprimer un reçu, voir le tableau de bord financier.</td>
 </tr>
 <tr>
 <td>Inscriptions</td>
@@ -2045,7 +2045,7 @@ export default function GuideContent() {
 </tr>
 <tr>
 <td>Enseignants</td>
-<td>Contrats, salaires, décision sur les congés, archivage d’un enseignant, email d’un enseignant qui a un compte ou une invitation en attente.</td>
+<td>Contrats, salaires, archivage d’un enseignant, email d’un enseignant qui a un compte ou une invitation en attente.</td>
 </tr>
 <tr>
 <td>Prospects</td>
@@ -2148,7 +2148,7 @@ export default function GuideContent() {
 </div>
 </div>
 </section>
-<footer className="foot"><p>Guide Accueil, version 2.7, 28 novembre 2026. Il décrit la plateforme à cette date. Les captures montrent des données fictives. Signalez à la direction tout écart entre ce guide et l’écran.</p>
+<footer className="foot"><p>Guide Accueil, version 2.8, 29 novembre 2026. Il décrit la plateforme à cette date. Les captures montrent des données fictives. Signalez à la direction tout écart entre ce guide et l’écran.</p>
 <a className="backtop" href="#prise-en-main">Retour en haut</a></footer>
     </>
   );

@@ -47,7 +47,8 @@ const nextYearGroup = randomUUID();
 const reasonStudent = randomUUID(), levelStudent = randomUUID(), levelEnrollment = randomUUID();
 const fullGroup = randomUUID(), occupantStudent = randomUUID();
 // RPW-r2 stage 3: a placed young learner (pick-up adults, « Sortie des jeunes », a grade), a
-// leaver, a certificate and a leave request to view, a learner placed at creation, a new teacher.
+// leaver, a certificate to view, a leave request (its page is removed by plan UFR-r1 Release A;
+// the row stays until Release B drops the table), a learner placed at creation, a new teacher.
 const youngStudent = randomUUID(), leaverStudent = randomUUID(), leaverEnrollment = randomUUID();
 const certificate = randomUUID(), leaveRequest = randomUUID();
 const teacher = randomUUID(), teacherName = run + ' teacher';
@@ -165,11 +166,12 @@ try {
   const links = await page.locator('nav a').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')));
   for (const path of ['/crm/today','/crm/leads','/students','/students/new','/groups','/attendance','/timetable','/assessments','/placement-tests','/placement-tests?view=calendar','/receipts','/receipts/new','/teachers','/settings',
     // RPW-r2 stage 3.
-    '/teachers/new','/dismissal','/portfolios','/learning-assessments','/certificates','/leave-requests',
+    '/teachers/new','/dismissal','/portfolios','/certificates',
     // RPW-r2 stage 4.
     '/dashboard','/reports','/notifications','/communications']) assert(links.includes(path), `Missing navigation: ${path}`);
-  // EAP: the pre-registration page is retired.
-  for (const path of ['/finance','/payroll','/integrations','/settings/users','/enrollments','/activity-log']) assert(!links.includes(path), `Forbidden navigation: ${path}`);
+  // EAP: the pre-registration page is retired. UFR-r1 Release A: leave requests and learning styles are removed.
+  for (const path of ['/finance','/payroll','/integrations','/settings/users','/enrollments','/activity-log',
+    '/leave-requests','/learning-assessments']) assert(!links.includes(path), `Forbidden navigation: ${path}`);
   console.log('PASS stored receptionist role, real login, forged metadata ignored and permitted sidebar');
 
   // O3-r2 changes the default home, while saved Today links remain usable.
@@ -691,8 +693,9 @@ try {
   await gradeDialog.waitFor({ state: 'hidden' });
   assert.equal(sql(`select note_oral::int from public.assessments where student_id='${youngStudent}'`), '15');
   assert.equal(await page.getByRole('button', { name: 'Supprimer la note' }).count(), 0, 'item 16: no delete');
-  // Items 17 and 17c, L: create-only learning records, view-only certificates and leave requests.
-  for (const path of ['/portfolios', '/learning-assessments']) {
+  // Items 17 and 17c: create-only portfolios, view-only certificates. Item L (leave requests) and
+  // the learning-style page are removed by plan UFR-r1 Release A (locked list below).
+  for (const path of ['/portfolios']) {
     await page.goto(app + path);
     await page.waitForLoadState('networkidle');
     assert.equal(await page.getByRole('button', { name: /^Supprimer/ }).count(), 0, `${path}: no delete`);
@@ -702,11 +705,6 @@ try {
   await page.getByText(youngName).locator('visible=true').first().waitFor();
   assert.equal(await page.getByRole('button', { name: 'Nouveau certificat' }).count(), 0, 'item 17c: no issue');
   assert.equal(await page.getByRole('button', { name: 'Supprimer le certificat' }).count(), 0, 'item 17c: no delete');
-  await page.goto(app + '/leave-requests');
-  await page.getByText(teacherName).locator('visible=true').first().waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Nouvelle demande' }).count(), 0, 'L: no new request');
-  assert.equal(await page.getByRole('button', { name: 'Supprimer la demande' }).count(), 0, 'L: no delete');
-  assert.equal(await page.getByRole('button', { name: /^Demande du/ }).count(), 0, 'L: no edit dialog');
   // Items 6 and 14: « Ancien apprenant » with its reason, then reopen.
   await page.goto(app + `/students/${leaverStudent}`);
   await page.getByRole('heading', { name: leaverName, exact: true }).waitFor();
@@ -738,7 +736,7 @@ try {
   await page.waitForURL(app + `/teachers/${teacher}`);
   assert.equal(sql(`select email||':'||notes||':'||iban||':'||taux_horaire::int from public.teachers where id='${teacher}'`),
     `${run}-teacher2@example.invalid:RPW note réception:PRIVATE-BANK:900`, 'item 19: e-mail and notes saved, pay untouched');
-  console.log('PASS stage 3: group at creation, programme/source/e-mail (logged), pick-up adults, « Sortie des jeunes », grades, learning records, certificates and leave requests (view), « Ancien apprenant » and reopen, teacher record without pay, teacher e-mail and notes');
+  console.log('PASS stage 3: group at creation, programme/source/e-mail (logged), pick-up adults, « Sortie des jeunes », grades, portfolios, certificates (view), « Ancien apprenant » and reopen, teacher record without pay, teacher e-mail and notes');
 
   // RPW-r2 stage 4, item 23: messages to a family, a teacher and the staff list; no free address,
   // no delete. Her rows are « office ».
@@ -873,14 +871,14 @@ try {
   for (const path of ['/students/new',`/students/${student}/edit`,'/groups',`/groups/${group}`,
     '/timetable','/attendance','/assessments','/receipts','/receipts/new',
     `/receipts/${student}/print`,'/teachers',`/teachers/${student}`,`/teachers/${student}/edit`,
-    '/teachers/new','/dismissal','/portfolios','/learning-assessments','/certificates','/leave-requests',
+    '/teachers/new','/dismissal','/portfolios','/certificates',
     '/dashboard','/reports','/notifications','/communications']) {
     const allowed = await page.request.get(app + path, { maxRedirects: 0 });
     assert.equal(allowed.status(), 200, `Server access for ${path}`);
   }
   // RPW-r2 locked list (plan « Routes »): every typed URL returns to /crm/leads.
   for (const path of ['/finance','/crm/analytics','/activity-log',
-    '/receipts/deletions','/payroll','/students/import','/settings/users','/integrations',
+    '/receipts/deletions','/payroll','/leave-requests','/learning-assessments','/students/import','/settings/users','/integrations',
     `/finance/charges/${student}/edit`,`/receipts/${student}/edit`,`/receipts/${student}/delete`,'/crm/integrations/lifecycle',
     '/teacher-portal','/teacher-portal/online',`/teacher-portal/online/${student}`,'/parent-portal','/parent-portal/online',
     '/student-portal','/student-portal/online','/settings?section=centre']) {
@@ -893,10 +891,12 @@ try {
     assert(!pageRequests.slice(requestsBeforeRedirect).some(requestPath => forbiddenPageData.test(requestPath)),
       `Restricted data preloaded before redirect from ${path}`);
   }
-  for (const path of ['/api/admin/invite','/api/admin/update-role','/api/admin/payroll']) {
+  for (const path of ['/api/admin/invite','/api/admin/update-role']) {
     const result = await page.request.post(app + path, { data: { role: 'director', userId: user, email } });
     assert.equal(result.status(), 403, path);
   }
+  // UFR-r1 Release A: the payroll API route is deleted.
+  assert.equal((await page.request.post(app + '/api/admin/payroll', { data: {} })).status(), 404, '/api/admin/payroll');
   // RPW-r2 item 15: she sends staff e-mails, to known addresses only.
   const malformedEmail = await page.request.post(app + '/api/email/send', { headers: sameOrigin, data: { role: 'director', userId: user, email } });
   assert.equal(malformedEmail.status(), 400, '/api/email/send malformed payload');

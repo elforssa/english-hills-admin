@@ -28,7 +28,7 @@ const PUBLIC_PATHS = new Set([
 // src/components/ProtectedRoute.jsx.
 const TEACHER_ROUTES = [
   '/teacher-portal', '/attendance', '/assessments', '/portfolios',
-  '/learning-assessments', '/groups', '/timetable', '/dashboard',
+  '/groups', '/timetable', '/dashboard',
   '/', '/settings',
 ];
 

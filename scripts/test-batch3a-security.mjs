@@ -78,7 +78,10 @@ async function app(actor,path,body) {
   const res=await fetch('http://127.0.0.1:3101'+path,{method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
     // Same-origin browser request: the routes refuse any other Origin (PRF-r2 D10).
     headers:{'Content-Type':'application/json',Origin:'http://127.0.0.1:3101',Cookie:[...cookies].map(([k,v])=>k+'='+v).join('; ')},body:JSON.stringify(body)});
-  return {ok:res.ok,status:res.status,data:await res.json()};
+  const text=await res.text();
+  // A removed route answers Next's HTML not-found page, not JSON.
+  let data; try { data=JSON.parse(text); } catch { data=text; }
+  return {ok:res.ok,status:res.status,data};
 }
 try {
   for(const role of roles) await makeUser(role);
@@ -301,19 +304,16 @@ try {
     const { error: reusedLinkError }=await magicClient.auth.verifyOtp({token_hash:magic.properties.hashed_token,type:'magiclink'});
     assert.ok(reusedLinkError); checks++;
     console.log('PASS local invite authorization, one-shot activation, expired queue and magic-link verification');
+    // Plan UFR-r1 Release A: the payroll API route is deleted. Every role, admin and
+    // director included, gets not-found and nothing is written to the (still present) table.
+    const payrollBefore=sql(`select count(*) from public.payroll where teacher_id='${t1.id}'`);
     for(const actor of users.filter(u=>roles.includes(u.role))) {
-      const r=await app(actor,'/api/admin/payroll',{teacher_id:t1.id,mois:actor.role==='director'?'Mars':'Février',annee:'2026',heures:20});
-      // Batch E (PCR-r2, Q9): payslip creation is off until the accountant validates
-      // the rules. Admin and director pass authorization and get 409; nothing is written.
-      if(['admin','director'].includes(actor.role)) {
-        assert.equal(r.status,409);
-        assert.deepEqual(r.data,{error:'Paie désactivée : barème à valider par le comptable.'});
-        const month=actor.role==='director'?'Mars':'Février';
-        assert.deepEqual(ok(await request(service,`/rest/v1/payroll?teacher_id=eq.${t1.id}&mois=eq.${encodeURIComponent(month)}&select=id`)),[]);
-      } else assert.equal(r.status,403);
+      const r=await app(actor,'/api/admin/payroll',{teacher_id:t1.id,mois:'Mars',annee:'2026',heures:20});
+      assert.equal(r.status,404,actor.role);
       checks++;
     }
-    console.log('PASS payroll API authorization and interim creation stop (409, no write)');
+    assert.equal(sql(`select count(*) from public.payroll where teacher_id='${t1.id}'`),payrollBefore);
+    console.log('PASS payroll API removed (404 for every role, no write)');
   }
   console.log(`PASS Batch 3A: ${checks} checks`);
   if(process.argv.includes('--ui')) {

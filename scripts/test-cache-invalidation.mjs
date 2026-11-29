@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { FINANCE_KEYS, LEARNER_KEYS, invalidateAfterFinance, invalidateAfterLearnerSave } from '../src/lib/cacheInvalidation.mjs';
 
 const FINANCE = ["'create_charge_payment'", "'void_financial_receipt'", "'void_financial_charge'", "'delete_mistaken_receipt'",
-  "'retry_receipt_email'", 'Payroll.update(', 'Payroll.delete(', "'/api/admin/payroll'"];
+  "'retry_receipt_email'"];
 const LEARNER = ["'save_receptionist_student'", "'save_receptionist_enrollment'", "'assign_receptionist_student_group'",
   "'save_receptionist_group'", "'soft_delete_student'", "'append_receptionist_enrollment_document'",
   "'save_receptionist_teacher_operations'", "'soft_delete_teacher'", "'save_attendance'", 'placeLearnerInGroup(',
@@ -72,10 +72,9 @@ for (const file of files('src')) {
 for (const [file, component] of [['src/app/(admin)/students/page.jsx', 'EnrollmentModal'],
   ['src/app/(admin)/students/page.jsx', 'ArchivedStudentsDialog'], ['src/app/(admin)/students/[id]/page.jsx', 'LeaverDialog'],
   ['src/app/(admin)/students/[id]/page.jsx', 'EnrollmentModal'], ['src/app/(admin)/students/page.jsx', 'YearCloseDialog'],
-  ['src/app/(admin)/groups/page.jsx', 'GroupModal'], ['src/app/(admin)/payroll/page.jsx', 'PayrollModal']]) {
+  ['src/app/(admin)/groups/page.jsx', 'GroupModal']]) {
   const text = readFileSync(file, 'utf8');
   const uses = [...text.matchAll(new RegExp(`<${component}\\b[\\s\\S]*?/>`, 'g'))].map(m => m[0]);
-  if (!uses.length && component === 'PayrollModal') continue;
   assert.ok(uses.length, `${file}: <${component}> not found`);
   for (const use of uses) {
     const handler = use.match(/on(Save|Done|Restored)=\{[\s\S]*?\}\s*(?=\w+=|\/>)/)?.[0] || '';
@@ -85,7 +84,7 @@ for (const [file, component] of [['src/app/(admin)/students/page.jsx', 'Enrollme
 }
 // The list reaches the known screens (a renamed call would otherwise pass silently).
 for (const file of ['src/app/(admin)/receipts/new/page.jsx', 'src/app/(admin)/receipts/[id]/edit/page.jsx',
-  'src/app/(admin)/finance/charges/[id]/edit/page.jsx', 'src/app/(admin)/payroll/page.jsx']) assert.ok(found.finance.has(file), file);
+  'src/app/(admin)/finance/charges/[id]/edit/page.jsx']) assert.ok(found.finance.has(file), file);
 for (const file of ['src/app/(admin)/students/page.jsx', 'src/app/(admin)/students/[id]/page.jsx',
   'src/app/(admin)/groups/page.jsx', 'src/app/(admin)/groups/[id]/page.jsx', 'src/app/(admin)/attendance/page.jsx',
   'src/app/(admin)/teacher-portal/page.jsx',
@@ -115,5 +114,7 @@ assert.deepEqual(calls.splice(0), FINANCE_KEYS.map(key => [key]));
 await invalidateAfterLearnerSave(client);
 assert.deepEqual(calls.splice(0), LEARNER_KEYS.map(key => [key]));
 for (const key of ['Receipt', 'Student', 'Enrollment', 'report']) assert.ok(FINANCE_KEYS.includes(key));
+// Plan UFR-r1 Release A: payroll is removed, so no cache key names it.
+assert.ok(!FINANCE_KEYS.includes('Payroll'));
 for (const key of ['Student', 'Enrollment', 'Group', 'Attendance', 'report']) assert.ok(LEARNER_KEYS.includes(key));
 console.log(`PASS cache refresh after every finance command and learner save (${checks} call sites and callbacks; ${found.finance.size} finance, ${found.learner.size} learner modules)`);

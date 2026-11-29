@@ -23,7 +23,7 @@ const app = 'http://127.0.0.1:3241';
 const key = 'middleware-local-test';
 let checks = 0;
 const roles = ['anonymous', 'missing', 'pending', 'unknown', 'teacher', 'parent', 'student', 'admin', 'director', 'receptionist'];
-const teacherPaths = ['/teacher-portal', '/attendance', '/assessments', '/portfolios', '/learning-assessments', '/groups', '/timetable', '/dashboard', '/', '/settings'];
+const teacherPaths = ['/teacher-portal', '/attendance', '/assessments', '/portfolios', '/groups', '/timetable', '/dashboard', '/', '/settings'];
 // Online learning (plan OL-r4 D13): one exact room form for every operational role, a
 // portal online section for parents and students; nothing else is widened.
 const onlineRoom = /^\/online\/room\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,6 +42,8 @@ function pages(dir) {
 }
 const routes = pages(new URL('src/app/(admin)/', root)).map(p => p.split('/src/app/(admin)')[1].replace('/page.jsx', '').replace('[id]', '00000000-0000-4000-8000-000000000001'));
 assert.ok(routes.length >= 36, 'Expected protected admin routes to be present');
+const retiredRoutes = ['/premium-sessions', '/enrollments', '/payroll', '/leave-requests', '/learning-assessments'];
+for (const retired of retiredRoutes) assert.ok(!routes.includes(retired), retired + ' must have no page');
 assert.equal(existsSync(new URL('middleware.js', root)), false);
 const mockEnv = {
   PATH: process.env.PATH,
@@ -239,9 +241,10 @@ try {
       checks++;
     }
     // Retired routes with no page and no allowlist entry: Premium retirement Release A (the
-    // workshop route) and Enrollment at payment D6 (the pre-enrollment page). Teachers and
+    // workshop route), Enrollment at payment D6 (the pre-enrollment page) and plan UFR-r1
+    // Release A (payroll, leave requests, learning-style assessments). Teachers and
     // receptionists are sent home; admin/director get not-found.
-    for (const retired of ['/premium-sessions', '/enrollments']) {
+    for (const retired of retiredRoutes) {
       const r = await fetch(app + retired, { headers: { Cookie }, redirect: 'manual' });
       const target = expected(role, retired);
       if (role === 'teacher') assert.equal(target, '/teacher-portal');
@@ -294,7 +297,12 @@ try {
         await r.arrayBuffer(); checks++;
       }
     }
-    if (!['admin', 'director'].includes(role)) for (const path of ['/api/admin/invite', '/api/admin/update-role', '/api/admin/payroll']) {
+    {
+      // Plan UFR-r1 Release A: the payroll API route is deleted; no role reaches a handler.
+      const r = await fetch(app + '/api/admin/payroll', { method: 'POST', headers: { Cookie, 'Content-Type': 'application/json', Origin: app }, body: '{}', redirect: 'manual' });
+      assert.equal(r.status, 404, '/api/admin/payroll ' + role); await r.arrayBuffer(); checks++;
+    }
+    if (!['admin', 'director'].includes(role)) for (const path of ['/api/admin/invite', '/api/admin/update-role']) {
       // Same-origin browser request (the routes refuse any other Origin, PRF-r2 D10).
       // RPW-r2 item 7: reception reaches the invite route for a family role only; any other role is 403.
       const payload = role === 'receptionist' && path === '/api/admin/invite' ? JSON.stringify({ email: 'rpw-teacher@example.invalid', role: 'teacher' }) : '{}';
@@ -355,7 +363,7 @@ try {
     const page = await context.newPage();
     await page.setContent('<div id="root"></div>');
     await page.addScriptTag({ content: browserBundle.outputFiles[0].text });
-    const results = await page.evaluate(({ roles, routes }) => window.runProtectedRouteCases(roles, routes), { roles, routes });
+    const results = await page.evaluate(({ roles, routes }) => window.runProtectedRouteCases(roles, routes), { roles, routes: [...routes, ...retiredRoutes] });
     for (const row of results) {
       const target = row.loading ? null : row.explicit ? '/unauthorized' : expected(row.role, row.path);
       if (row.loading) {

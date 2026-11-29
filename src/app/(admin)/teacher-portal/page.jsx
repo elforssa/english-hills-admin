@@ -229,183 +229,6 @@ function NotesTab({ groups, students, assessments: initialAssessments, setAssess
   );
 }
 
-const KOLB_COLORS = {
-  Diverging: 'bg-purple-50 text-purple-700', Assimilating: 'bg-blue-50 text-blue-700',
-  Converging: 'bg-green-50 text-green-700', Accommodating: 'bg-orange-50 text-orange-700',
-};
-
-function LearningTab({ groups, students, enrollments = [], scoped }) {
-  const [assessments, setLearning] = useState([]);
-  const [filterGroup, setFilterGroup] = useState('');
-  const [learningError, setLearningError] = useState(false);
-  const [learningAttempt, setLearningAttempt] = useState(0);
-  // A teacher reads their learners' rows; a director viewing the portal reads all.
-  useEffect(() => {
-    setLearningError(false);
-    (scoped ? readByIds(entities.LearningAssessment, 'student_id', students.map(s => s.id), '-created_date')
-      : entities.LearningAssessment.listAll('-created_date'))
-      .then(setLearning).catch(() => setLearningError(true));
-  }, [scoped, students, learningAttempt]);
-
-  const groupStudentIds = filterGroup ? [...groupMemberIds(students, enrollments, filterGroup)] : null;
-  const filtered = assessments.filter(a => !groupStudentIds || groupStudentIds.includes(a.student_id));
-
-  if (learningError) return <ReadState state="error" onRetry={() => setLearningAttempt(value => value + 1)} />;
-
-  return (
-    <div className="space-y-4">
-      <div className="max-w-xs">
-        <select className="w-full border border-border rounded-md px-3 py-2 text-sm bg-white" value={filterGroup} onChange={e => setFilterGroup(e.target.value)}>
-          <option value="">Tous mes groupes</option>
-          {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-        </select>
-      </div>
-      {filtered.length === 0 ? (
-        <div className="p-8 text-center text-muted-foreground text-sm bg-card border border-border rounded-lg">Aucune évaluation disponible.</div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {filtered.map(a => (
-            <div key={a.id} className="bg-card border border-border rounded-xl p-4">
-              <p className="font-semibold text-sm">{a.student_name}</p>
-              <p className="text-xs text-muted-foreground mb-2">{a.date_assessment}</p>
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {a.kolb_style && <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${KOLB_COLORS[a.kolb_style] || 'bg-gray-50 text-gray-600'}`}>{a.kolb_style}</span>}
-                {a.dominant_intelligence && <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">{a.dominant_intelligence}</span>}
-              </div>
-              {a.intelligences && (
-                <div className="space-y-1 mt-2">
-                  {Object.entries(a.intelligences).sort((x,y) => y[1]-x[1]).slice(0,3).map(([k,v]) => (
-                    <div key={k} className="flex items-center gap-2">
-                      <span className="text-xs text-muted-foreground w-36 flex-shrink-0 truncate">{k}</span>
-                      <div className="flex-1 bg-muted rounded-full h-1.5 overflow-hidden">
-                        <div className="h-1.5 rounded-full bg-primary" style={{ width: `${Math.min(100, v*10)}%` }} />
-                      </div>
-                      <span className="text-xs font-bold w-3">{v}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-const LEAVE_STATUS_COLORS = {
-  'En attente': 'bg-yellow-100 text-yellow-700',
-  'Approuvé': 'bg-green-100 text-green-700',
-  'Refusé': 'bg-red-100 text-red-700',
-};
-
-function LeaveTab({ teacher }) {
-  const [leaves, setLeaves] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ date_debut: '', date_fin: '', type_conge: 'Congé annuel', notes: '' });
-  const [saving, setSaving] = useState(false);
-
-  const load = () => {
-    if (!teacher) { setLoading(false); return; }
-    entities.LeaveRequest.filter({ teacher_id: teacher.id }, '-created_date')
-      .then(setLeaves)
-      .catch(() => { /* entities.js already toasted */ })
-      .finally(() => setLoading(false));
-  };
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [teacher]);
-
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!teacher) return;
-    if (!form.date_debut || !form.date_fin) { toast.error('Veuillez renseigner les dates.'); return; }
-    if (form.date_fin < form.date_debut) { toast.error('La date de fin doit être après la date de début.'); return; }
-    setSaving(true);
-    try {
-      await entities.LeaveRequest.create({
-        teacher_id:   teacher.id,
-        teacher_name: teacher.full_name,
-        date_debut:   form.date_debut,
-        date_fin:     form.date_fin,
-        type_conge:   form.type_conge,
-        status:       'En attente',
-        notes:        form.notes || null,
-      });
-      toast.success('Demande de congé envoyée');
-      setForm({ date_debut: '', date_fin: '', type_conge: 'Congé annuel', notes: '' });
-      load();
-    } catch {
-      // entities.js already toasted — keep the form filled for retry.
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (!teacher) {
-    return (
-      <div className="p-8 text-center text-muted-foreground text-sm bg-card border border-border rounded-lg">
-        Aucune fiche enseignant n&apos;est liée à votre compte.
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      <form onSubmit={submit} className="bg-card border border-border rounded-xl p-5 space-y-4 max-w-lg">
-        <h2 className="font-semibold text-sm">Nouvelle demande de congé</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className={labelClass}>Du *</label>
-            <input type="date" className={inputClass} value={form.date_debut} onChange={e => set('date_debut', e.target.value)} required />
-          </div>
-          <div>
-            <label className={labelClass}>Au *</label>
-            <input type="date" className={inputClass} value={form.date_fin} onChange={e => set('date_fin', e.target.value)} required />
-          </div>
-        </div>
-        <div>
-          <label className={labelClass}>Type de congé</label>
-          <select className={inputClass} value={form.type_conge} onChange={e => set('type_conge', e.target.value)}>
-            {['Congé annuel','Maladie','Personnel','Formation'].map(t => <option key={t}>{t}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className={labelClass}>Notes</label>
-          <textarea className={`${inputClass} h-16 resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} />
-        </div>
-        <button type="submit" disabled={saving} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-md bg-primary hover:opacity-90 disabled:opacity-50">
-          <Plus size={14} /> {saving ? 'Envoi...' : 'Envoyer la demande'}
-        </button>
-      </form>
-
-      <div className="bg-card border border-border rounded-lg overflow-hidden">
-        <div className="px-4 py-3 border-b border-border"><p className="font-semibold text-sm">Mes demandes</p></div>
-        {loading ? (
-          <div className="p-8 text-center text-muted-foreground text-sm">Chargement...</div>
-        ) : leaves.length === 0 ? (
-          <div className="p-8 text-center text-muted-foreground text-sm">Aucune demande de congé.</div>
-        ) : (
-          <div className="divide-y divide-border">
-            {leaves.map(l => (
-              <div key={l.id} className="flex items-center justify-between px-4 py-3">
-                <div>
-                  <p className="text-sm font-medium">{l.type_conge}</p>
-                  <p className="text-xs text-muted-foreground">{l.date_debut} → {l.date_fin}{l.remplacant ? ` · Remplaçant: ${l.remplacant}` : ''}</p>
-                </div>
-                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${LEAVE_STATUS_COLORS[l.status] || 'bg-gray-100 text-gray-500'}`}>{l.status}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 const STATUS_CONFIG = {
   'Présent': 'bg-green-100 text-green-700',
   'Absent': 'bg-red-100 text-red-700',
@@ -558,8 +381,6 @@ export default function TeacherPortal() {
     { id: 'groups', label: 'Mes groupes' },
     { id: 'attendance', label: 'Présences' },
     { id: 'notes', label: 'Notes' },
-    { id: 'learning', label: "Styles d'apprentissage" },
-    { id: 'leave', label: 'Congés' },
     { id: 'notifications', label: 'Notifications', badge: notifications.filter(n => !n.read_at).length },
     { id: 'messages', label: 'Messages', badge: unreadMessages },
   ];
@@ -698,14 +519,6 @@ export default function TeacherPortal() {
       {tab === 'notes' && (
         <NotesTab groups={groups} students={students} assessments={assessments} setAssessments={setAssessments}
           canDelete={hasCapability(user?.role, 'canDeleteAcademicRecords')} />
-      )}
-
-      {tab === 'learning' && (
-        <LearningTab groups={groups} students={students} enrollments={enrollments} scoped={Boolean(teacher)} />
-      )}
-
-      {tab === 'leave' && (
-        <LeaveTab teacher={teacher} />
       )}
 
       {tab === 'notifications' && (

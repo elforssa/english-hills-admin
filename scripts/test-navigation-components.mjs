@@ -56,8 +56,9 @@ for (const source of ['/attendance?group=morning', '/assessments?term=Sept%E2%80
   const destination = href(PersonLink, { id }, url.pathname, url.search.slice(1));
   assert.equal(new URL(destination, 'https://english-hills.local').searchParams.get('returnTo'), source);
 }
-const teacher = href(PersonLink, { kind: 'teacher', id }, '/payroll', 'year=2026');
-assert.equal(new URL(teacher, 'https://english-hills.local').searchParams.get('returnTo'), '/payroll?year=2026');
+// Plan UFR-r1 Release A: the payroll page is gone; a teacher link keeps the teacher list as its return.
+const teacher = href(PersonLink, { kind: 'teacher', id }, '/teachers', 'q=Karim');
+assert.equal(new URL(teacher, 'https://english-hills.local').searchParams.get('returnTo'), '/teachers?q=Karim');
 const group = href(ContextLink, { href: `/groups/${id}` }, '/timetable', 'term=Et%C3%A9');
 assert.equal(new URL(group, 'https://english-hills.local').searchParams.get('returnTo'), '/timetable?term=Et%C3%A9');
 const filteredGroup = href(ContextLink, { href: `/groups/${id}` }, '/groups', 'session=Yearly&level=A1&term=Et%C3%A9');

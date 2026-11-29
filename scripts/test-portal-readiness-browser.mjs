@@ -2,8 +2,8 @@
 // app on 127.0.0.1:3101 (npm run build && npm run start). Seeds a linked teacher, a
 // linked parent, a self-linked adult learner and the office login, then checks in
 // Chromium: the teacher portal, group list and page (no phone column), attendance,
-// assessments, portfolios and learning assessments render from the class list,
-// with no delete for a teacher; the parent and student portals render
+// assessments and portfolios render from the class list, with no delete for a
+// teacher; the learning-style and leave tabs and page are gone (plan UFR-r1 Release A); the parent and student portals render
 // from the projections; every message composer lists names, never an address; no
 // Supabase response received by the teacher's or the parent's browser carries
 // another person's address or phone; a Notifications send that fails part-way is
@@ -53,7 +53,8 @@ async function signIn(key, home) {
   // Only the local app and the local stack; everything else is refused.
   await context.route('**/*', route => ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   const page = await context.newPage(); page.setDefaultTimeout(30000);
-  const bodies = [];
+  const bodies = [], requests = [];
+  page.on('request', request => { if (request.url().startsWith(base)) requests.push(request.url()); });
   page.on('response', async response => {
     if (!response.url().startsWith(base)) return;
     try { bodies.push(await response.text()); } catch { /* navigation discarded the body */ }
@@ -63,7 +64,7 @@ async function signIn(key, home) {
     await page.getByLabel('Adresse email', { exact: true }).fill(users[key].email);
     await page.getByLabel('Mot de passe', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
-    try { await page.waitForURL(app + home, { timeout: 15000 }); return { page, bodies, context }; } catch { /* cold build */ }
+    try { await page.waitForURL(app + home, { timeout: 15000 }); return { page, bodies, requests, context }; } catch { /* cold build */ }
   }
   throw new Error('Login failed for ' + key);
 }
@@ -136,19 +137,22 @@ try {
   await teacher.page.getByRole('link', { name: 'Groupe ' + run }).first().waitFor();
   assert.equal(await teacher.page.getByRole('link', { name: 'Groupe ' + run + ' autre' }).count(), 0, 'another teacher\'s group is not listed');
   assert.equal(await teacher.page.getByRole('button', { name: /Nouveau groupe/ }).count(), 0);
-  // Portfolios and learning assessments: the class list feeds the forms; no delete for a teacher (Q2 = A).
+  // Portfolios: the class list feeds the forms; no delete for a teacher (Q2 = A).
   await teacher.page.goto(app + '/portfolios');
   await teacher.page.getByRole('heading', { level: 1 }).waitFor();
   await teacher.page.getByText('T1 portfolio ' + run).waitFor();
   assert.equal(await teacher.page.getByRole('button', { name: /^Supprimer le projet/ }).count(), 0, 'no portfolio delete for a teacher');
+  // Plan UFR-r1 Release A: even with a learning-style row on file, the removed page sends
+  // the teacher to the portal, and the portal has no learning-style or leave tab.
   await teacher.page.goto(app + '/learning-assessments');
-  await teacher.page.getByRole('heading', { level: 1 }).waitFor();
-  await teacher.page.getByText('Sara ' + run).first().waitFor();
-  assert.equal(await teacher.page.getByRole('button', { name: /^Supprimer l’évaluation/ }).count(), 0, 'no learning-assessment delete for a teacher');
+  await teacher.page.waitForURL(app + '/teacher-portal');
+  await teacher.page.getByRole('button', { name: 'Mes groupes' }).waitFor();
+  assert.equal(await teacher.page.getByRole('button', { name: /apprentissage|^Congés$/ }).count(), 0, 'no learning-style or leave tab');
   await teacher.page.waitForLoadState('networkidle');
+  assert.deepEqual(teacher.requests.filter(u => /\/rest\/v1\/(?:learning_assessments|leave_requests)\b/.test(u)), [], 'no read of a removed table');
   assertNoContacts(teacher.bodies, 'teacher');
   await teacher.context.close();
-  console.log('PASS teacher portal, group list and page (no phone column), attendance, assessments, portfolios and learning assessments from the class list; no delete; names-only composer');
+  console.log('PASS teacher portal, group list and page (no phone column), attendance, assessments and portfolios from the class list; no delete; names-only composer; no learning-style or leave screen');
 
   // Parent: linked child, payments tab, names-only composer.
   const parent = await signIn('parent', '/parent-portal');
@@ -165,6 +169,8 @@ try {
   const parentOptions = await composerOptions(parent.page);
   assert.deepEqual(parentOptions.sort(), ['Accueil English Hills', `Prof ${run} — enseignant`].sort());
   await parent.page.waitForLoadState('networkidle');
+  assert.equal(await parent.page.getByRole('tab', { name: /apprentissage/ }).count(), 0, 'no learning-style tab (UFR-r1)');
+  assert.deepEqual(parent.requests.filter(u => /\/rest\/v1\/learning_assessments\b/.test(u)), [], 'no read of a removed table');
   assertNoContacts(parent.bodies, 'parent');
   await parent.context.close();
   console.log('PASS parent portal from the projections: linked child only, re-enrollment through the office, payments, names-only composer, no contact value received');
@@ -173,6 +179,8 @@ try {
   const student = await signIn('student', '/student-portal');
   await student.page.getByText('Karim ' + run).first().waitFor();
   await student.page.waitForLoadState('networkidle');
+  assert.equal(await student.page.getByText(/apprentissage/).count(), 0, 'no learning-style tab (UFR-r1)');
+  assert.deepEqual(student.requests.filter(u => /\/rest\/v1\/learning_assessments\b/.test(u)), [], 'no read of a removed table');
   assertNoContacts(student.bodies, 'student');
   await student.context.close();
   console.log('PASS student portal from the self link');
