@@ -38,6 +38,8 @@ export function redact(value, limit = TEXT_LIMIT) {
   text = text.replace(/\b(bearer|basic)\s+[^\s"',;]+/gi, '$1 [redacted]');
   text = text.replace(/\b(access_token|refresh_token|provider_token|token|apikey|api_key|password|authorization|cookie)(["']?\s*[:=]\s*["']?)[^\s"'&,;}]+/gi, '$1$2[redacted]');
   text = text.replace(/\bsb-[A-Za-z0-9-]*-auth-token[^\s;,]*/g, '[auth-cookie]');
+  // Personal fields an app log line may echo from a response body (« full_name: … »).
+  text = text.replace(/\b(full_name|display_name|first_name|last_name|learner_name|email|phone|phone_number)(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^,;}\]\n]*)/gi, '$1$2[redacted]');
   text = text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]');
   text = text.replace(/\b[A-Za-z0-9_-]{40,}\b/g, '[opaque]');
   text = text.replace(/\s+/g, ' ').trim();
@@ -75,8 +77,8 @@ export function recordSignInDiagnostics(target, label) {
 
 function recordContext(context, label) {
   const entry = { label, context, started: Date.now(), events: [], dropped: 0, statuses: {}, pending: new Set() };
-  const push = (kind, text) => {
-    entry.events.push(`+${Date.now() - entry.started}ms ${kind} ${text}`);
+  const push = (kind, text, at = Date.now() - entry.started) => {
+    entry.events.push({ at, text: `+${at}ms ${kind} ${text}` });
     if (entry.events.length > MAX_EVENTS) { entry.events.shift(); entry.dropped++; }
   };
   const guard = handler => (...args) => { try { handler(...args); } catch (error) { push('diagnostics-error', redact(error?.message)); } };
@@ -103,10 +105,9 @@ function recordContext(context, label) {
     entry.statuses[key] = (entry.statuses[key] || 0) + 1;
     if (status >= 200 && status < 300) return;
     const at = Date.now() - entry.started;
-    const work = response.text().then(bodyExcerpt, () => '[body unavailable]').then(excerpt => {
-      entry.events.push(`+${at}ms response ${response.request().method()} ${safeUrl(response.url())} ${status} ${excerpt}`);
-      if (entry.events.length > MAX_EVENTS) { entry.events.shift(); entry.dropped++; }
-    });
+    const method = response.request().method();
+    const work = response.text().then(bodyExcerpt, () => '[body unavailable]')
+      .then(excerpt => push('response', `${method} ${safeUrl(response.url())} ${status} ${excerpt}`, at));
     entry.pending.add(work);
     work.finally(() => entry.pending.delete(work));
   }));
@@ -124,7 +125,7 @@ async function screenState(page) {
     return {
       connection: connection ? (connection.includes('nouvel essai') ? 'middleware retry page' : '« Connexion impossible » screen') : null,
       loginForm: Boolean(document.querySelector('input[type="password"]')),
-      alerts: [...document.querySelectorAll('[role="alert"]')].map(node => node.textContent.trim()).filter(Boolean),
+      alerts: [...document.querySelectorAll('[role="alert"]')].map(node => node.innerText.trim()).filter(Boolean),
     };
   }).catch(error => ({ error: error?.message })), 3000);
 }
@@ -144,7 +145,7 @@ export async function printSignInDiagnostics() {
         else if (state.error) lines.push('  page: screen state unavailable: ' + redact(state.error));
         else lines.push(`  page: connection screen: ${state.connection || 'no'}; login form: ${state.loginForm ? 'yes' : 'no'}${state.alerts.length ? '; alerts: ' + state.alerts.map(text => redact(text, 160)).join(' | ') : ''}`);
       }
-      for (const event of entry.events) lines.push('  ' + event);
+      for (const event of [...entry.events].sort((a, b) => a.at - b.at)) lines.push('  ' + event.text);
       console.error(lines.join('\n'));
     }
   } catch (error) {
