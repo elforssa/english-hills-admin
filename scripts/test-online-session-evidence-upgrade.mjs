@@ -17,6 +17,7 @@
 //      applied first, after the 130 proofs (RWR-r5 C2: 141 changes the online-group rules).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { assertLocalStack } from './lib/local-stack.mjs';
 
@@ -54,8 +55,13 @@ const catalog = () => JSON.parse(sql(`select jsonb_build_object(
 const tables = sql("select tablename from pg_tables where schemaname='public' order by tablename").split('\n');
 // RWR-r5 C2 (141): a later migration applied for the acceptance adds groups.class_days, NULL on
 // existing rows; it is left out of the groups hash and checked empty on the old group.
+// UFR-r1 Release B (144), applied for the acceptance, drops eight tables. Each must have been
+// empty here: once gone it reads as an empty table, so a row it held before fails the comparison.
+const DROPPED_BY_144 = ['learning_assessments', 'leave_requests', 'payroll', 'premium_attendance', 'premium_group_memberships',
+  'premium_groups', 'premium_homework_submissions', 'premium_sessions'];
 const data = () => Object.fromEntries(tables.map(table => {
   assert(/^[a-z_0-9]+$/.test(table));
+  if (DROPPED_BY_144.includes(table) && sql(`select to_regclass('public.${table}') is null`) === 't') return [table, `0:${createHash('md5').update('').digest('hex')}`];
   const row = table === 'groups' ? `(to_jsonb(t) - 'class_days')` : 'to_jsonb(t)';
   return [table, sql(`select count(*)||':'||md5(coalesce(string_agg(${row}::text,'' order by ${row}::text),'')) from public.${table} t`)];
 }));

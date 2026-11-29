@@ -14,7 +14,7 @@ cleanup() {
 trap cleanup EXIT
 cleanup
 
-psql "$db_url" -v ON_ERROR_STOP=1 -q -c "insert into auth.users(id,email,aud,role,created_at,updated_at) values('$actor','concurrency@example.test','authenticated','authenticated',now(),now()) on conflict(id) do nothing; update public.profiles set role='director' where id='$actor'; insert into public.students(id,full_name,status) values('$student','Concurrent Synthetic','Prospect'); insert into public.charges(id,student_id,session_type,service_description,plan_type,gross_amount,created_by) values('$charge','$student','Yearly','Concurrency','Standard',100,'$actor'),('$retry_charge','$student','Yearly','Idempotency','Standard',20,'$actor');"
+psql "$db_url" -v ON_ERROR_STOP=1 -q -c "insert into auth.users(id,email,aud,role,created_at,updated_at) values('$actor','concurrency@example.test','authenticated','authenticated',now(),now()) on conflict(id) do nothing; update public.profiles set role='director' where id='$actor'; insert into public.students(id,full_name,status) values('$student','Concurrent Synthetic','Prospect'); insert into public.charges(id,student_id,session_type,service_description,gross_amount,created_by) values('$charge','$student','Yearly','Concurrency',100,'$actor'),('$retry_charge','$student','Yearly','Idempotency',20,'$actor');"
 
 call_payment() {
   local target_charge="$1" amount="$2" request_key="$3" output_file="$4"
