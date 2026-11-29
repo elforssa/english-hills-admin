@@ -1,4 +1,5 @@
 -- Restore for migration 143 (anonymous role privileges, owner approval of 2026-11-28).
+-- Not applicable once migration 144 is applied (plan UFR-r1 Release B): 144 drops tables, columns and functions this file would restore or name; recovery after 144 is a forward fix or the pre-144 dump.
 -- Run only with its own owner approval. It puts back exactly what 143 removed, which is
 -- a weaker state on purpose:
 --  * anon: SELECT, INSERT, UPDATE, REFERENCES, TRIGGER and MAINTAIN on the 23 tables and

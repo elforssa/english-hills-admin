@@ -101,9 +101,6 @@ try {
   // EAP (127): the attempted insert is a Confirmed row (Submitted is retired); RLS must refuse
   // it for every portal role, before the programme check (a constraint) would.
   const enrollment={student_id:children[0].id,status:'Confirmed',date_inscription:'2026-09-08',notes:'Synthetic request'};
-  const leave={teacher_id:t1.id,teacher_name:t1.full_name,date_debut:'2026-10-01',date_fin:'2026-10-02',type_conge:'Personnel',status:'En attente',notes:'Synthetic request'};
-  const l1=await create('leave_requests',leave,teacher);
-  const l2=await create('leave_requests',{...leave,teacher_id:t2.id,teacher_name:t2.full_name},otherTeacher);
   for(const actor of [null,...users]) {
     const staff=['admin','director'].includes(actor?.role);
     const e=anonymousOrOk(actor,await request(actor,'enrollments','GET',undefined,'?id=in.('+enrollments.map(x=>x.id).join(',')+')&select=id'));
@@ -121,17 +118,13 @@ try {
     const scope=actor===teacher?enrollments:actor===parent?enrollments.slice(0,2):actor===otherParent?enrollments.slice(2)
       :actor===byRole('student')?enrollments.slice(0,1):[];
     assert.deepEqual(projected.sort(),scope.map(x=>x.id).sort()); checks++;
-    const l=anonymousOrOk(actor,await request(actor,'leave_requests','GET',undefined,`?id=in.(${l1.id},${l2.id})&select=id`));
-    const own=staff?[l1,l2]:actor===teacher?[l1]:actor===otherTeacher?[l2]:[];
-    assert.deepEqual(l.map(x=>x.id).sort(),own.map(x=>x.id).sort()); checks++;
+    // Plan UFR-r1 Release B (144): leave requests are dropped; no role, staff included, reaches the table.
+    { const l=await request(actor,'leave_requests','GET',undefined,'?select=id'); assert.equal(l.status,404,JSON.stringify(l)); checks++; }
     if(!staff) {
       for(const patch of [{status:'Validated'},{group_id:group.id},{student_id:children[2].id},{notes:'overwrite'}]) await denyMutation(actor,'enrollments',enrollments[0].id,'PATCH',patch);
       await denyMutation(actor,'enrollments',enrollments[0].id,'DELETE');
-      for(const patch of [{status:'Approuvé'},{status:'Refusé'},{remplacant:'forged'},{teacher_id:t2.id},{notes:'overwrite'}]) await denyMutation(actor,'leave_requests',l1.id,'PATCH',patch);
-      await denyMutation(actor,'leave_requests',l1.id,'DELETE');
       // No portal role inserts an enrollment directly; parents use portal_request_reenrollment.
       await denyInsert(actor,'enrollments',enrollment);
-      if(actor!==teacher) await denyInsert(actor,'leave_requests',leave);
     }
   }
   // EAP (127): the re-enrollment request is retired (« contactez l'accueil »): refused for a
@@ -156,8 +149,6 @@ try {
   // The column default is still Submitted: an insert without a status meets the guard.
   const {status: _enrollmentStatus,...defaultEnrollment}=enrollment;
   await denyRetired(parent,'enrollments',defaultEnrollment);
-  const {status: _leaveStatus,...defaultLeave}=leave;
-  assert.equal((await create('leave_requests',defaultLeave,teacher)).status,'En attente'); checks++;
   // Migrations 070/072 added a BEFORE trigger that rejects (23514) an active
   // status without a group and a missing student for every role, before RLS
   // runs. Active statuses therefore carry a valid group so the denial must come
@@ -171,10 +162,7 @@ try {
     assert.equal(r.status,400,JSON.stringify(r)); assert.equal(r.data?.code,'23514',JSON.stringify(r));
     assert.equal(count('enrollments'),before); checks++;
   }
-  for(const patch of [{teacher_id:t2.id},{teacher_id:null},{teacher_name:'forged'},{status:'Approuvé'},{status:'Refusé'},{status:null},
-    {remplacant:t2.full_name},{date_fin:'2026-09-01'},{created_at:'2000-01-01'},{updated_at:'2000-01-01'}])
-    await denyInsert(teacher,'leave_requests',{...leave,...patch});
-  for(const [actor,table,body,id] of [[parent,'enrollments',enrollment,enrollments[0].id],[teacher,'leave_requests',leave,l1.id]]) {
+  for(const [actor,table,body,id] of [[parent,'enrollments',enrollment,enrollments[0].id]]) {
     const before=row(table,id);
     await denyInsert(actor,table,{...body,id},'?on_conflict=id','resolution=merge-duplicates,return=representation');
     assert.equal(row(table,id),before);
@@ -182,7 +170,7 @@ try {
     const ignored=await request(actor,table,'POST',{...body,id},'?on_conflict=id','resolution=ignore-duplicates,return=representation');
     if(ignored.ok) assert.deepEqual(ignored.data,[]); else assert.ok([401,403].includes(ignored.status));
     assert.equal(row(table,id),before); checks++;
-    await denyInsert(actor,table,[body,{...body,...(table==='enrollments'?{student_id:children[2].id}:{teacher_id:t2.id})}]);
+    await denyInsert(actor,table,[body,{...body,student_id:children[2].id}]);
   }
   console.log('PASS ownership, multi-child reads, constrained submissions, mutations, upserts and atomic bulk rejection');
   for(const staff of [admin,director]) {
@@ -208,20 +196,12 @@ try {
       assert.equal(r.status,400,JSON.stringify(r)); assert.equal(r.data?.hint,'eap.status_retired'); checks++;
       sql(`begin;set local eh.membership_sync=on;set local eh.enrollment_command=on;update public.enrollments set status='Rejected' where id='${e.id}';commit;`);
     }
-    const l=await create('leave_requests',{...leave,status:'Approuvé',remplacant:t2.full_name},staff);
-    for(const status of ['Refusé','Approuvé']) {
-      assert.equal(ok(await request(staff,'leave_requests','PATCH',{status,remplacant:'Staff replacement'},'?id=eq.'+l.id))[0].status,status); checks++;
-    }
     // Follow-ups 142 (item 10): no screen deletes an enrollment, so the API DELETE grant is
     // revoked: staff get 42501 and the closed row stays (the clean-up below removes it).
     { const r=await request(staff,'enrollments','DELETE',undefined,'?id=eq.'+e.id); assert.equal(r.status,403,JSON.stringify(r)); assert.equal(r.data?.code,'42501'); }
     assert.equal(sql(`select count(*) from public.enrollments where id='${e.id}'`).trim(),'1');
-    assert.equal(ok(await request(staff,'leave_requests','DELETE',undefined,'?id=eq.'+l.id)).length,1); checks+=2;
+    checks++;
   }
-  // A teacher can still read a decided request, but cannot edit it afterward.
-  ok(await request(admin,'leave_requests','PATCH',{status:'Approuvé',remplacant:t2.full_name},'?id=eq.'+l1.id));
-  assert.equal(ok(await request(teacher,'leave_requests','GET',undefined,'?id=eq.'+l1.id))[0].status,'Approuvé');
-  await denyMutation(teacher,'leave_requests',l1.id,'PATCH',{status:'En attente'});
   console.log(`PASS Batch 3B: ${checks} checks`);
   if(process.argv.includes('--ui')) {
     console.log('SYNTHETIC LOCAL UI FIXTURES '+JSON.stringify({password,users:users.slice(0,6).map(({email,role})=>({email,role})),childName:children[0].full_name,teacherName:t1.full_name}));
@@ -235,9 +215,8 @@ try {
   // Also remove UI-created requests and notifications scoped to these fixtures.
   if(records.students?.length) cleanup+=`set local eh.enrollment_command = on; delete from public.enrollments where student_id in (${quoted(records.students)});
     delete from public.family_links where student_id in (${quoted(records.students)});`;
-  if(records.teachers?.length) cleanup+=`delete from public.leave_requests where teacher_id in (${quoted(records.teachers)});`;
   if(users.length) cleanup+=`delete from public.notifications where recipient_email in (${users.map(u=>"'"+u.email+"'").join(',')});`;
-  for(const table of ['enrollments','leave_requests','students','groups','teachers']) if(records[table]?.length)
+  for(const table of ['enrollments','students','groups','teachers']) if(records[table]?.length)
     cleanup+=`delete from public.${table} where id in (${quoted(records[table])});`;
   if(users.length) cleanup+=`alter table public.profiles disable trigger role_security_guard;
     delete from auth.users where id in (${quoted(userIds)}); alter table public.profiles enable trigger role_security_guard;

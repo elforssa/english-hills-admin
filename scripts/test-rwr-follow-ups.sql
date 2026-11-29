@@ -54,9 +54,10 @@ rollback to savepoint api;
 -- ===== Item 10: DELETE and TRUNCATE, one decision per table.
 do $$
 declare
- keep text[]:=array['announcements','assessments','authorized_adults','certificates','groups','learning_assessments','leave_requests','messages','payroll','portfolios','placement_tests'];
- revoked text[]:=array['activity_log','anon_rate_limits','app_config','attendance','dismissal_logs','enrollments','notifications','premium_attendance',
-  'premium_group_memberships','premium_groups','premium_homework_submissions','premium_sessions','students','teachers','charge_balances','legacy_receipt_reconciliation'];
+ keep text[]:=array['announcements','assessments','authorized_adults','certificates','groups','messages','portfolios','placement_tests'];
+ -- 144 (UFR-r1) dropped learning_assessments, leave_requests, payroll and the five workshop tables.
+ revoked text[]:=array['activity_log','anon_rate_limits','app_config','attendance','dismissal_logs','enrollments','notifications',
+  'students','teachers','charge_balances','legacy_receipt_reconciliation'];
  t text; bad text;
 begin
  foreach t in array keep loop

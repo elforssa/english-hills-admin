@@ -1,4 +1,5 @@
 -- Restore for migration 124 (Batch G, plan SCG-r1). Forward-applicable: run only
+-- Not applicable once migration 144 is applied (plan UFR-r1 Release B): 144 drops tables, columns and functions this file would restore or name; recovery after 144 is a forward fix or the pre-144 dump.
 -- after the application is rolled back to a build that does not call the new
 -- functions. It returns every rewritten policy to its 123 expression,
 -- search_students_page to its 121 body, and drops the index and the six new read

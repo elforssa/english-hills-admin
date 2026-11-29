@@ -1,4 +1,5 @@
 -- Restore for migration 139 (RWR-r5 PR B1, M-B1: people identity).
+-- Not applicable once migration 144 is applied (plan UFR-r1 Release B): 144 drops tables, columns and functions this file would restore or name; recovery after 144 is a forward fix or the pre-144 dump.
 -- Plan §10, M-B1 row: « prior bodies; additive columns and tables ».
 --
 -- Rollback order: this file runs BEFORE the C1 restore (138_desk_payments_restore.sql),

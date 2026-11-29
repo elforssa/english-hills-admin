@@ -121,7 +121,6 @@ try {
   assert.equal(pickup.staff_name,'Synthetic Admin');
   assert.equal(pickup.adult_name,pickupAdult.full_name);
   (records.dismissal_logs??=[]).push(pickup.id); checks+=4;
-  await create('payroll',{teacher_id:t1.id,teacher_name:t1.full_name,mois:'Janvier',annee:'2026',taux_horaire:hr.taux_horaire,salaire_brut:hr.salaire_mensuel,salaire_net:9999,notes:hr.notes});
   for(const actor of [null,...users]) {
     const privileged=['admin','director'].includes(actor?.role);
     for(const select of ['*','id,salaire_mensuel,taux_horaire,iban,notes']) {
@@ -130,8 +129,9 @@ try {
       else blockedRead(r);
       checks++;
     }
+    // Plan UFR-r1 Release B (144): the payroll table is dropped; no role, director included, reaches it.
     const pay=await request(actor,`/rest/v1/payroll?teacher_id=eq.${t1.id}&select=*`);
-    if(privileged) assert.equal(ok(pay)[0].taux_horaire,hr.taux_horaire); else blockedRead(pay);
+    assert.equal(pay.status,404,'payroll is gone for '+(actor?.role??'anon'));
     const embedded=await request(actor,`/rest/v1/groups?id=eq.${g1.id}&select=id,teachers(*)`);
     if(embedded.ok) for(const row of embedded.data) {
       if(privileged) assert.equal(row.teachers.iban,hr.iban);
@@ -174,7 +174,7 @@ try {
       assert.equal(snapshot('teachers',t1.id),before); checks+=3;
     }
   }
-  console.log('PASS table/directory/payroll role matrix, embedded reads and protected-field mutations');
+  console.log('PASS table/directory role matrix (payroll gone for every role), embedded reads and protected-field mutations');
   for(const actor of [teacher,parent,student,admin,director]) {
     for(const query of ['select=iban','select=*,teachers(*)','iban=eq.SYNTHETIC-PRIVATE-IBAN','order=salaire_mensuel']) {
       const result=await request(actor,'/rest/v1/rpc/get_teacher_directory?'+query,'POST',{});
@@ -305,15 +305,14 @@ try {
     assert.ok(reusedLinkError); checks++;
     console.log('PASS local invite authorization, one-shot activation, expired queue and magic-link verification');
     // Plan UFR-r1 Release A: the payroll API route is deleted. Every role, admin and
-    // director included, gets not-found and nothing is written to the (still present) table.
-    const payrollBefore=sql(`select count(*) from public.payroll where teacher_id='${t1.id}'`);
+    // director included, gets not-found. Release B (144) dropped the table as well.
+    assert.equal(sql(`select (to_regclass('public.payroll') is null)::text`),'true');
     for(const actor of users.filter(u=>roles.includes(u.role))) {
       const r=await app(actor,'/api/admin/payroll',{teacher_id:t1.id,mois:'Mars',annee:'2026',heures:20});
       assert.equal(r.status,404,actor.role);
       checks++;
     }
-    assert.equal(sql(`select count(*) from public.payroll where teacher_id='${t1.id}'`),payrollBefore);
-    console.log('PASS payroll API removed (404 for every role, no write)');
+    console.log('PASS payroll API and table removed (404 for every role)');
   }
   console.log(`PASS Batch 3A: ${checks} checks`);
   if(process.argv.includes('--ui')) {
@@ -330,7 +329,7 @@ try {
   // Enrollment history is deleted only by the commands (EGC I10); this owner teardown says so.
   cleanup+='set local eh.enrollment_command = on;';
   if(records.students?.length) cleanup+=`delete from public.family_links where student_id in (${records.students.map(id=>"'"+id+"'::uuid").join(',')});`;
-  for(const table of ['messages','attendance','dismissal_logs','authorized_adults','payroll','enrollments','students','groups','teachers']) if(records[table]?.length)
+  for(const table of ['messages','attendance','dismissal_logs','authorized_adults','enrollments','students','groups','teachers']) if(records[table]?.length)
     cleanup+=`delete from public.${table} where id in (${records[table].map(id=>"'"+id+"'::uuid").join(',')});`;
   if(records.dismissal_logs?.length) cleanup+='alter table public.dismissal_logs enable trigger enforce_dismissal_integrity;';
   if(userIds.length) {

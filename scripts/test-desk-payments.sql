@@ -496,8 +496,8 @@ select pg_temp.ok((pg_temp.get('r4')->>'balance')::numeric = 0 and pg_temp.n_cha
 -- A voided commitment is not offered and cannot be paid.
 select pg_temp.put('l5', to_jsonb(pg_temp.lead(5)));
 insert into public.students(id, full_name, status, session_type) values (pg_temp.id(650), 'DP T voided', 'Prospect', 'Yearly');
-insert into public.charges(id, student_id, session_type, school_year, service_description, plan_type, gross_amount, created_by, voided_at, voided_by, void_reason)
-values (pg_temp.id(651), pg_temp.id(650), 'Yearly', '2026/2027', 'Yearly · 2026/2027', 'Standard', 3000, pg_temp.id(1), now(), pg_temp.id(1), 'Erreur de saisie');
+insert into public.charges(id, student_id, session_type, school_year, service_description, gross_amount, created_by, voided_at, voided_by, void_reason)
+values (pg_temp.id(651), pg_temp.id(650), 'Yearly', '2026/2027', 'Yearly · 2026/2027', 3000, pg_temp.id(1), now(), pg_temp.id(1), 'Erreur de saisie');
 select pg_temp.act(3);
 select pg_temp.refused(format('select public.crm_enroll_and_collect(gen_random_uuid(), %L)', pg_temp.enrol_existing(pg_temp.uid_of('l5'), pg_temp.id(650),
   jsonb_build_object('charge_id', pg_temp.id(651), 'payment_amount', 100, 'payment_method', 'Espèces', 'payment_date', public.business_date()))),
@@ -686,8 +686,8 @@ select pg_temp.owner();
 --     the merged-away file (no balance, so the merge is allowed) blocks a second one.
 insert into public.students(id, full_name, status, session_type) values
   (pg_temp.id(910), 'DP merged away 910', 'Prospect', 'Yearly'), (pg_temp.id(911), 'DP kept 911', 'Prospect', 'Yearly');
-insert into public.charges(student_id, session_type, school_year, service_description, plan_type, gross_amount, discount_amount, created_by)
-  values (pg_temp.id(910), 'Yearly', '2026/2027', 'Yearly · 2026/2027', 'Standard', 700, 700, pg_temp.id(1));
+insert into public.charges(student_id, session_type, school_year, service_description, gross_amount, discount_amount, created_by)
+  values (pg_temp.id(910), 'Yearly', '2026/2027', 'Yearly · 2026/2027', 700, 700, pg_temp.id(1));
 select pg_temp.act(1);
 select public.merge_students(pg_temp.id(910), pg_temp.id(911));
 select pg_temp.act(3);

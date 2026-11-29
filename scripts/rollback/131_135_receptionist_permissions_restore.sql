@@ -1,4 +1,5 @@
 -- Restore script for migrations 131-135 (receptionist permissions, plan RPW-r2). Generated from
+-- Not applicable once migration 144 is applied (plan UFR-r1 Release B): 144 drops tables, columns and functions this file would restore or name; recovery after 144 is a forward fix or the pre-144 dump.
 -- two full catalogue dumps of the local stack (clean 130 and 135) and rehearsed locally:
 -- 135 → this script → the function, policy and trigger catalogue equals clean 130.
 --

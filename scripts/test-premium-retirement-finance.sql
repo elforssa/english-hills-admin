@@ -13,6 +13,12 @@ do $$ begin
             'create_charge_payment_financial(jsonb)|postgres|t|{"search_path=pg_catalog, pg_temp"}|{postgres=X/postgres}'] then
   raise exception 'Finance command access rights differ from migration 112';
  end if;
+ -- Migration 144 (D1 = A): charges, receipts and charge_balances carry no plan column any more,
+ -- so no new or old record can store one; the payload key stays a fingerprint input only.
+ if exists(select 1 from pg_attribute where attrelid in ('public.charges'::regclass,'public.receipts'::regclass,'public.charge_balances'::regclass)
+            and attname='plan_type' and not attisdropped) then
+  raise exception 'A finance relation still has the plan column';
+ end if;
  -- Release B's catalog scan treats any occurrence of the retired word as a failure.
  if exists(select 1 from pg_proc where oid in ('public.create_charge_payment(jsonb)'::regprocedure,'public.create_charge_payment_financial(jsonb)'::regprocedure)
             and prosrc ~* 'premium') then
@@ -30,18 +36,18 @@ select ('b1131000-0000-0000-0000-0000000000a'||n)::uuid, 'Synthetic retirement l
 from generate_series(1,7) n;
 
 -- Pre-113 charge shapes by direct insert: dated with the plan word, undated, and legacy.
-insert into public.charges(id,student_id,session_type,school_year,service_description,plan_type,gross_amount,created_by)
-values ('b1131000-0000-0000-0000-0000000000b1','b1131000-0000-0000-0000-0000000000a4','Yearly','2026/2027','Yearly · Premium · 2026/2027','Premium',3000,'b1131000-0000-0000-0000-000000000001'),
-       ('b1131000-0000-0000-0000-0000000000b2','b1131000-0000-0000-0000-0000000000a5','Yearly',null,'Yearly · Standard','Standard',1000,'b1131000-0000-0000-0000-000000000001'),
-       ('b1131000-0000-0000-0000-0000000000b3','b1131000-0000-0000-0000-0000000000a7','Yearly',null,'Année 2025–2026, module 1','Standard',900,'b1131000-0000-0000-0000-000000000001');
-insert into public.receipts(id,student_id,date,nom_prenom,session_type,plan_type,montant_total,montant_paye,mode_paiement,
+insert into public.charges(id,student_id,session_type,school_year,service_description,gross_amount,created_by)
+values ('b1131000-0000-0000-0000-0000000000b1','b1131000-0000-0000-0000-0000000000a4','Yearly','2026/2027','Yearly · Premium · 2026/2027',3000,'b1131000-0000-0000-0000-000000000001'),
+       ('b1131000-0000-0000-0000-0000000000b2','b1131000-0000-0000-0000-0000000000a5','Yearly',null,'Yearly · Standard',1000,'b1131000-0000-0000-0000-000000000001'),
+       ('b1131000-0000-0000-0000-0000000000b3','b1131000-0000-0000-0000-0000000000a7','Yearly',null,'Année 2025–2026, module 1',900,'b1131000-0000-0000-0000-000000000001');
+insert into public.receipts(id,student_id,date,nom_prenom,session_type,montant_total,montant_paye,mode_paiement,
   statut_paiement,legacy,actor_id,gross_amount_snapshot,discount_amount_snapshot,net_amount_snapshot,paid_before_snapshot,
   balance_after_snapshot,email_delivery_status)
 values ('b1131000-0000-0000-0000-0000000000d6','b1131000-0000-0000-0000-0000000000a6','2025-10-01','Synthetic retirement learner 6',
-  'Yearly','Premium',2000,800,'Espèces','Acompte versé',true,null,2000,0,2000,0,1200,'unknown');
-insert into public.charges(id,student_id,session_type,service_description,plan_type,gross_amount,discount_amount,created_by,legacy,legacy_receipt_id)
+  'Yearly',2000,800,'Espèces','Acompte versé',true,null,2000,0,2000,0,1200,'unknown');
+insert into public.charges(id,student_id,session_type,service_description,gross_amount,discount_amount,created_by,legacy,legacy_receipt_id)
 select 'b1131000-0000-0000-0000-0000000000b6','b1131000-0000-0000-0000-0000000000a6','Yearly',
-  concat('Reçu historique ', receipt_number),'Premium',2000,0,null,true,id
+  concat('Reçu historique ', receipt_number),2000,0,null,true,id
 from public.receipts where id='b1131000-0000-0000-0000-0000000000d6';
 update public.receipts set charge_id='b1131000-0000-0000-0000-0000000000b6' where id='b1131000-0000-0000-0000-0000000000d6';
 create temp table pre_charges as select id, to_jsonb(c) row from public.charges c where id::text like 'b1131000-%';
@@ -61,11 +67,11 @@ update r set payload = payload || jsonb_build_object('session_type','Yearly','sc
   'payment_amount',500,'payment_date',public.business_date(),'payment_method','Espèces','idempotency_key',gen_random_uuid());
 update r set result = public.create_charge_payment(payload);
 do $$ declare v record; begin
- for v in select r.k, c.service_description c_text, c.plan_type c_plan, x.service_description r_text, x.plan_type r_plan,
+ for v in select r.k, c.service_description c_text, x.service_description r_text,
              x.school_year_snapshot from r join public.charges c on c.id=(r.result->>'charge_id')::uuid
              join public.receipts x on x.id=(r.result->>'receipt_id')::uuid loop
-  if v.c_text <> 'Yearly · 2026/2027' or v.c_plan <> 'Standard' or v.r_text <> 'Yearly · 2026/2027'
-     or v.r_plan is not null or v.school_year_snapshot <> '2026/2027' then
+  if v.c_text <> 'Yearly · 2026/2027' or v.r_text <> 'Yearly · 2026/2027'
+     or v.school_year_snapshot <> '2026/2027' then
    raise exception 'New Yearly charge % stored a plan word: %', v.k, row_to_json(v);
   end if;
  end loop;
@@ -118,14 +124,13 @@ insert into r values
    'service_detail','Atelier synthétique','plan_type','Standard','gross_amount',50,'payment_amount',50,'payment_method','Espèces','idempotency_key',gen_random_uuid()), null);
 update r set result = public.create_charge_payment(payload) where result is null;
 do $$ begin
- if (select service_description||'|'||plan_type from public.charges where id=(select (result->>'charge_id')::uuid from r where k='commitment')) <> 'Yearly · 2027/2028|Standard'
+ if (select service_description from public.charges where id=(select (result->>'charge_id')::uuid from r where k='commitment')) <> 'Yearly · 2027/2028'
   or (select result->>'receipt_id' from r where k='commitment') is not null then
   raise exception 'Yearly commitment failed';
  end if;
  if exists(select 1 from r join public.charges c on c.id=(r.result->>'charge_id')::uuid
             join public.receipts x on x.id=(r.result->>'receipt_id')::uuid
-           where r.k in ('adults','other') and (c.plan_type is not null or x.plan_type is not null
-             or x.service_description is distinct from c.service_description or c.service_description ~* '(standard|premium)'))
+           where r.k in ('adults','other') and (x.service_description is distinct from c.service_description or c.service_description ~* '(standard|premium)'))
   or (select service_description from public.charges where id=(select (result->>'charge_id')::uuid from r where k='adults')) <> 'Adults · 2026/2027'
   or (select service_description from public.charges where id=(select (result->>'charge_id')::uuid from r where k='other')) <> 'Autre · Atelier synthétique · 2026/2027' then
   raise exception 'Non-Yearly receipt text is not the charge text';
@@ -165,16 +170,16 @@ do $$ declare v_dated public.receipts; v_undated public.receipts; v_undated_text
  select * into v_undated from public.receipts where id=(select (result->>'receipt_id')::uuid from r where k='undated');
  select * into v_undated_text from public.receipts where id=(select (result->>'receipt_id')::uuid from r where k='undated_text');
  select * into v_legacy from public.receipts where id=(select (result->>'receipt_id')::uuid from r where k='legacy');
- if v_dated.service_description <> 'Yearly · 2026/2027' or v_dated.plan_type is not null or v_dated.school_year_snapshot <> '2026/2027' then
+ if v_dated.service_description <> 'Yearly · 2026/2027' or v_dated.school_year_snapshot <> '2026/2027' then
   raise exception 'Instalment on a dated pre-113 charge: %', v_dated.service_description; end if;
  -- Owner amendment (2026-10-08): an undated non-legacy Yearly charge keeps its own text, as in 112.
- if v_undated.service_description <> 'Yearly · Standard' or v_undated.plan_type is not null or v_undated.school_year_snapshot is not null then
+ if v_undated.service_description <> 'Yearly · Standard' or v_undated.school_year_snapshot is not null then
   raise exception 'Instalment on an undated pre-113 charge: %', v_undated.service_description; end if;
- if v_undated_text.service_description <> 'Année 2025–2026, module 1' or v_undated_text.plan_type is not null
+ if v_undated_text.service_description <> 'Année 2025–2026, module 1'
   or v_undated_text.school_year_snapshot is not null or v_undated_text.balance_after_snapshot <> 800 then
   raise exception 'Instalment on an undated free-text charge: %', v_undated_text.service_description; end if;
  if v_legacy.service_description is distinct from (select service_description from public.charges where id='b1131000-0000-0000-0000-0000000000b6')
-  or v_legacy.service_description not like 'Reçu historique EH-%' or v_legacy.plan_type is not null or v_legacy.school_year_snapshot is not null then
+  or v_legacy.service_description not like 'Reçu historique EH-%' or v_legacy.school_year_snapshot is not null then
   raise exception 'Legacy balance payment: %', v_legacy.service_description; end if;
  if v_dated.balance_after_snapshot <> 2900 or v_undated.balance_after_snapshot <> 900 or v_legacy.balance_after_snapshot <> 1100 then
   raise exception 'Instalment arithmetic changed'; end if;

@@ -135,10 +135,10 @@ alter table public.enrollments add constraint enrollments_active_requires_group
   check (coalesce(status, '') not in ('Validated','Trial') or group_id is not null) not valid;
 alter table public.enrollments add constraint enrollments_confirmed_has_programme
   check (coalesce(status, '') not in ('Confirmed','Validated','Trial') or (session_type is not null and school_year is not null)) not valid;
-insert into public.charges(id, student_id, session_type, school_year, service_description, plan_type, gross_amount, legacy, created_by) values
-  (pg_temp.id(921), pg_temp.id(901), 'Yearly', '2026/2027', 'Yearly · 2026/2027', 'Standard', 5000, false, pg_temp.id(2)),
-  (pg_temp.id(925), pg_temp.id(905), 'Legacy', null, 'Reçu historique 0001', null, 900, true, null),
-  (pg_temp.id(927), pg_temp.id(907), 'Legacy', null, 'Reçu historique 0002', null, 1200, true, null);
+insert into public.charges(id, student_id, session_type, school_year, service_description, gross_amount, legacy, created_by) values
+  (pg_temp.id(921), pg_temp.id(901), 'Yearly', '2026/2027', 'Yearly · 2026/2027', 5000, false, pg_temp.id(2)),
+  (pg_temp.id(925), pg_temp.id(905), 'Legacy', null, 'Reçu historique 0001', 900, true, null),
+  (pg_temp.id(927), pg_temp.id(907), 'Legacy', null, 'Reçu historique 0002', 1200, true, null);
 select pg_temp.act(2);
 select public.create_charge_payment(jsonb_build_object('student_id', pg_temp.id(907), 'charge_id', pg_temp.id(927),
   'payment_amount', 600, 'payment_method', 'Espèces', 'idempotency_key', pg_temp.id(928)));
@@ -390,8 +390,8 @@ select pg_temp.fails(format('select public.place_learner_in_group(%L, %L, %L, %L
 -- I4 narrowing: a payment on a Validated enrollment whose group drifted (seeded with triggers disabled).
 select public.place_learner_in_group(pg_temp.id(207), pg_temp.id(306), pg_temp.su(pg_temp.id(207)), p_without_enrollment_reason => 'EGC fixture');
 select pg_temp.owner();
-insert into public.charges(id, student_id, enrollment_id, session_type, school_year, service_description, plan_type, gross_amount, created_by)
-values (pg_temp.id(1207), pg_temp.id(207), (pg_temp.enr(pg_temp.id(207), 'Yearly')).id, 'Yearly', '2026/2027', 'Yearly · 2026/2027', 'Standard', 4000, pg_temp.id(2));
+insert into public.charges(id, student_id, enrollment_id, session_type, school_year, service_description, gross_amount, created_by)
+values (pg_temp.id(1207), pg_temp.id(207), (pg_temp.enr(pg_temp.id(207), 'Yearly')).id, 'Yearly', '2026/2027', 'Yearly · 2026/2027', 4000, pg_temp.id(2));
 set local session_replication_role = replica;
 update public.groups set niveau = 'Child 3' where id = pg_temp.id(306);
 set local session_replication_role = origin;
@@ -447,8 +447,8 @@ insert into public.enrollments(student_id, status, session_type) values (pg_temp
 insert into public.enrollments(student_id, status, session_type, school_year) values (pg_temp.id(208), 'Under Review', 'Yearly',
   academic_security.school_year_on(academic_security.today()));
 select set_config('eh.membership_sync', '', true), set_config('eh.enrollment_command', '', true);
-insert into public.charges(id, student_id, session_type, service_description, plan_type, gross_amount, created_by)
-values (pg_temp.id(1209), pg_temp.id(208), 'Yearly', 'Yearly · Standard', 'Standard', 3000, pg_temp.id(2));
+insert into public.charges(id, student_id, session_type, service_description, gross_amount, created_by)
+values (pg_temp.id(1209), pg_temp.id(208), 'Yearly', 'Yearly · Standard', 3000, pg_temp.id(2));
 select pg_temp.act(2);
 select pg_temp.fails(format($$select public.create_charge_payment(jsonb_build_object('student_id', %L, 'charge_id', %L,
   'payment_amount', 100, 'payment_method', 'Espèces', 'idempotency_key', %L))$$, pg_temp.id(208), pg_temp.id(1209), pg_temp.id(1210)), '22023');

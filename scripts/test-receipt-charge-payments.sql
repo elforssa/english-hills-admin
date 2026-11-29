@@ -131,8 +131,8 @@ do $$ declare c record; begin
   if (select school_year from public.charge_balances where id=c.id) is distinct from '2026/2027' then raise exception 'Balance view lost school year'; end if;
   -- Migration 113: a stale payload plan value is ignored; no formule is stored or shown.
   if c.school_year <> '2026/2027' or c.service_description <> 'Yearly · 2026/2027' then raise exception 'Structured school year/service failed'; end if;
-  if (select plan_type from public.charges where id=c.id) is distinct from 'Standard' then raise exception 'Yearly charge did not get the fixed server plan value'; end if;
-  if exists(select 1 from public.receipts where charge_id=c.id and (plan_type is not null or service_description <> 'Yearly · 2026/2027')) then raise exception 'Receipt stored a formule'; end if;
+  -- Migration 144: charges and receipts no longer have a formule column at all.
+  if exists(select 1 from public.receipts where charge_id=c.id and service_description <> 'Yearly · 2026/2027') then raise exception 'Receipt service text changed'; end if;
   if (select count(*) from public.receipts where charge_id=c.id) <> 2 then raise exception 'Expected exactly two receipts'; end if;
   if exists(select 1 from public.receipts where charge_id=c.id and school_year_snapshot <> '2026/2027') then raise exception 'Receipt school-year snapshot failed'; end if;
   if (select count(*) from public.financial_events where charge_id=c.id and event_type='charge_created') <> 1 then raise exception 'Charge audit event missing/duplicated'; end if;
@@ -177,10 +177,9 @@ do $$ declare r jsonb; begin
     'student_id','20000000-0000-0000-0000-000000000001','session_type','Yearly',
     'school_year','2026/2027','gross_amount','10','payment_amount','1',
     'payment_method','Espèces','idempotency_key',gen_random_uuid()));
-  if (select plan_type from public.charges where id=(r->>'charge_id')::uuid) is distinct from 'Standard'
-    or (select service_description from public.charges where id=(r->>'charge_id')::uuid) <> 'Yearly · 2026/2027'
-    or (select plan_type from public.receipts where id=(r->>'receipt_id')::uuid) is not null then
-    raise exception 'Yearly charge without a formule was not stored as the fixed value';
+  if (select service_description from public.charges where id=(r->>'charge_id')::uuid) <> 'Yearly · 2026/2027'
+    or (select service_description from public.receipts where id=(r->>'receipt_id')::uuid) <> 'Yearly · 2026/2027' then
+    raise exception 'Yearly charge without a formule did not keep its service text';
   end if;
 end $$;
 
@@ -200,8 +199,8 @@ do $$ begin
   begin perform public.create_charge_payment(jsonb_build_object('student_id','20000000-0000-0000-0000-000000000001','charge_id',(select result->>'charge_id' from test_results where name='decimal'),'payment_amount','60.01','payment_date',current_date,'payment_method','Espèces','idempotency_key','30000000-0000-0000-0000-000000000005')); raise exception 'overpayment accepted'; exception when others then if sqlerrm='overpayment accepted' then raise; end if; end;
   declare r jsonb; begin
     r := public.create_charge_payment(jsonb_build_object('student_id','20000000-0000-0000-0000-000000000001','session_type','Adults','school_year','2026/2027','plan_type','Premium','gross_amount','10','payment_amount','1','payment_method','Espèces','idempotency_key','30000000-0000-0000-0000-000000000006'));
-    if (select plan_type is not null or service_description <> 'Adults · 2026/2027' from public.charges where id=(r->>'charge_id')::uuid)
-      or (select plan_type is not null or service_description <> 'Adults · 2026/2027' from public.receipts where id=(r->>'receipt_id')::uuid) then
+    if (select service_description <> 'Adults · 2026/2027' from public.charges where id=(r->>'charge_id')::uuid)
+      or (select service_description <> 'Adults · 2026/2027' from public.receipts where id=(r->>'receipt_id')::uuid) then
       raise exception 'Stale non-Yearly plan value was stored';
     end if;
   end;
@@ -212,7 +211,7 @@ do $$ begin
 end $$;
 
 -- Financial writes never alter academic identity.
-do $$ declare s record; begin select * into s from public.students where id='20000000-0000-0000-0000-000000000001'; if s.session_type<>'Yearly' or s.plan_type<>'Standard' then raise exception 'Academic identity changed'; end if; end $$;
+do $$ declare s record; begin select * into s from public.students where id='20000000-0000-0000-0000-000000000001'; if s.session_type<>'Yearly' then raise exception 'Academic identity changed'; end if; end $$;
 
 -- A migrated charge preserves its historical program, unknown audit fields,
 -- and accepts a later balance payment without violating receipt constraints.
@@ -300,7 +299,7 @@ end $$;
 do $$ begin if to_regprocedure('public.soft_delete_receipt(uuid)') is not null then raise exception 'Legacy receipt deletion RPC still exists'; end if; end $$;
 
 -- Direct authenticated mutation is blocked at the database boundary.
-do $$ begin begin insert into public.charges(student_id,session_type,service_description,plan_type,gross_amount,created_by) values('20000000-0000-0000-0000-000000000001','Yearly','Bypass','Standard',1,'10000000-0000-0000-0000-000000000001'); raise exception 'direct write accepted'; exception when insufficient_privilege then null; end; end $$;
+do $$ begin begin insert into public.charges(student_id,session_type,service_description,gross_amount,created_by) values('20000000-0000-0000-0000-000000000001','Yearly','Bypass',1,'10000000-0000-0000-0000-000000000001'); raise exception 'direct write accepted'; exception when insufficient_privilege then null; end; end $$;
 
 reset role;
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000002',true);

@@ -202,35 +202,24 @@ select pg_temp.ok(pg_temp.touched(format($q$delete from public.assessments where
 select pg_temp.owner();
 select pg_temp.ok(pg_temp.exists_row('assessments', pg_temp.id(700)), 'item 16: grade kept');
 
--- ── Item 17: portfolios and learning profiles, create only ─────────────────
+-- ── Item 17: portfolios, create only (learning profiles were dropped by 144) ──
 select pg_temp.act(3);
 insert into public.portfolios(id, student_id, student_name, title, project_type) values (pg_temp.id(710), pg_temp.id(300), 'RPW D programme', 'RPW D project', 'Other');
-insert into public.learning_assessments(id, student_id, student_name, date_assessment) values (pg_temp.id(711), pg_temp.id(300), 'RPW D programme', current_date);
 select pg_temp.ok(pg_temp.touched(format($q$update public.portfolios set title = 'x' where id = %L$q$, pg_temp.id(710))) = 0
-  and pg_temp.touched(format($q$delete from public.portfolios where id = %L$q$, pg_temp.id(710))) = 0
-  and pg_temp.touched(format($q$update public.learning_assessments set teacher_notes = 'x' where id = %L$q$, pg_temp.id(711))) = 0
-  and pg_temp.touched(format($q$delete from public.learning_assessments where id = %L$q$, pg_temp.id(711))) = 0,
+  and pg_temp.touched(format($q$delete from public.portfolios where id = %L$q$, pg_temp.id(710))) = 0,
   'item 17: no edit, no delete');
-select pg_temp.ok((select count(*) = 1 from public.portfolios where id = pg_temp.id(710))
-  and (select count(*) = 1 from public.learning_assessments where id = pg_temp.id(711)), 'item 17: she reads what she created');
+select pg_temp.ok((select count(*) = 1 from public.portfolios where id = pg_temp.id(710)), 'item 17: she reads what she created');
 select pg_temp.owner();
 
--- ── Item 17c and L: certificates and leave requests, read only ─────────────
+-- ── Item 17c: certificates, read only (leave requests, item L, were dropped by 144) ──
 insert into public.teachers(id, full_name, email, contract_type) values (pg_temp.id(800), 'RPW D teacher record', 'rpw.d.800@example.test', 'Freelance');
 insert into public.certificates(id, student_id, student_name, niveau_complete, date_emission) values (pg_temp.id(720), pg_temp.id(300), 'RPW D programme', 'A2', current_date);
-insert into public.leave_requests(id, teacher_id, teacher_name, date_debut, date_fin, type_conge) values
-  (pg_temp.id(730), pg_temp.id(800), 'RPW D teacher record', current_date, current_date + 1, 'Maladie');
 select pg_temp.act(3);
 select pg_temp.ok((select count(*) = 1 from public.certificates where id = pg_temp.id(720)), 'item 17c: she reads certificates');
 select pg_temp.refused(format($q$insert into public.certificates(student_id, student_name, niveau_complete, date_emission) values (%L, 'x', 'A2', current_date)$q$,
   pg_temp.id(300)), '42501', null, 'item 17c: certificate insert refused');
 select pg_temp.ok(pg_temp.touched(format($q$update public.certificates set notes = 'x' where id = %L$q$, pg_temp.id(720))) = 0
   and pg_temp.touched(format($q$delete from public.certificates where id = %L$q$, pg_temp.id(720))) = 0, 'item 17c: no edit, no delete');
-select pg_temp.ok((select count(*) = 1 from public.leave_requests where id = pg_temp.id(730)), 'L: she reads leave requests');
-select pg_temp.refused(format($q$insert into public.leave_requests(teacher_id, teacher_name, date_debut, date_fin, type_conge) values (%L, 'x', current_date, current_date, 'Maladie')$q$,
-  pg_temp.id(800)), '42501', null, 'L: leave request insert refused');
-select pg_temp.ok(pg_temp.touched(format($q$update public.leave_requests set status = 'Approuvé' where id = %L$q$, pg_temp.id(730))) = 0
-  and pg_temp.touched(format($q$delete from public.leave_requests where id = %L$q$, pg_temp.id(730))) = 0, 'L: no decision, no delete');
 select pg_temp.owner();
 
 -- ── Items 18, 18p and 19: teachers ────────────────────────────────────────
@@ -290,8 +279,6 @@ select pg_temp.ok(not storage_security.can_write(pg_temp.id(4), 'teacher_photo',
 -- ── Management unchanged ──────────────────────────────────────────────────
 select pg_temp.act(2);
 select pg_temp.ok(pg_temp.touched(format($q$delete from public.assessments where id = %L$q$, pg_temp.id(700))) = 1, 'admin still deletes a grade');
-select pg_temp.ok(pg_temp.touched(format($q$update public.leave_requests set status = 'Approuvé' where id = %L$q$, pg_temp.id(730))) = 1,
-  'admin still decides a leave request');
 select pg_temp.owner();
 
 rollback;

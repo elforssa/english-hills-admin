@@ -1,4 +1,5 @@
 -- Restore for migration 141 (RWR-r5 PR C2, M-C1 academic part: level tests, attendance,
+-- Not applicable once migration 144 is applied (plan UFR-r1 Release B): 144 drops tables, columns and functions this file would restore or name; recovery after 144 is a forward fix or the pre-144 dump.
 -- learner files, OD-9 A).
 --
 -- Rollback order: run only with its own owner approval, after the application is back

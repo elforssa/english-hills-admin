@@ -457,13 +457,13 @@ insert into public.enrollments(id, student_id, status, session_type, school_year
   (pg_temp.id(685), pg_temp.id(675), 'Confirmed', 'Mise à niveau', '2026/2027', 'A1', null, now());
 -- Historical payments, written as a pre-057 import would have left them (owner session, triggers off).
 set local session_replication_role = replica;
-insert into public.charges(id, student_id, session_type, school_year, level, plan_type, gross_amount, discount_amount, legacy, service_description, created_by) values
-  (pg_temp.id(690), pg_temp.id(671), 'Yearly', null, 'Child 2', 'Standard', 3000, 0, false, 'EAP undated', pg_temp.id(1)),
-  (pg_temp.id(691), pg_temp.id(672), 'Mise à niveau', null, 'A1', null, 1000, 0, true, 'EAP legacy balance', null),
-  (pg_temp.id(692), pg_temp.id(673), 'Yearly', null, 'Child 2', 'Standard', 3000, 0, false, 'EAP undated', pg_temp.id(1)),
-  (pg_temp.id(693), pg_temp.id(674), 'Adults', null, 'B1', null, 3000, 0, false, 'EAP undated other', pg_temp.id(1)),
-  (pg_temp.id(694), pg_temp.id(675), 'Mise à niveau', null, 'A1', null, 1000, 0, true, 'EAP legacy balance', null),
-  (pg_temp.id(689), pg_temp.id(676), 'Yearly', null, 'Child 2', 'Standard', 3000, 0, false, 'EAP undated L2', pg_temp.id(1));
+insert into public.charges(id, student_id, session_type, school_year, level, gross_amount, discount_amount, legacy, service_description, created_by) values
+  (pg_temp.id(690), pg_temp.id(671), 'Yearly', null, 'Child 2', 3000, 0, false, 'EAP undated', pg_temp.id(1)),
+  (pg_temp.id(691), pg_temp.id(672), 'Mise à niveau', null, 'A1', 1000, 0, true, 'EAP legacy balance', null),
+  (pg_temp.id(692), pg_temp.id(673), 'Yearly', null, 'Child 2', 3000, 0, false, 'EAP undated', pg_temp.id(1)),
+  (pg_temp.id(693), pg_temp.id(674), 'Adults', null, 'B1', 3000, 0, false, 'EAP undated other', pg_temp.id(1)),
+  (pg_temp.id(694), pg_temp.id(675), 'Mise à niveau', null, 'A1', 1000, 0, true, 'EAP legacy balance', null),
+  (pg_temp.id(689), pg_temp.id(676), 'Yearly', null, 'Child 2', 3000, 0, false, 'EAP undated L2', pg_temp.id(1));
 insert into public.receipts(id, student_id, charge_id, date, nom_prenom, montant_total, montant_paye, mode_paiement, session_type) values
   (pg_temp.id(695), pg_temp.id(671), pg_temp.id(690), '2026-07-01', 'EAP T C1 shape', 3000, 500, 'Espèces', 'Yearly'),
   (pg_temp.id(696), pg_temp.id(672), pg_temp.id(691), '2027-08-31', 'EAP T C5 shape', 1000, 500, 'Espèces', 'Mise à niveau'),

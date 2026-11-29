@@ -109,7 +109,8 @@ select pg_temp.denied($q$select 1 from public.receipts limit 1$q$,'permission de
 select pg_temp.denied($q$select 1 from public.charges limit 1$q$,'permission denied for table charges');
 select pg_temp.denied($q$select 1 from public.pending_roles limit 1$q$,'permission denied for table pending_roles');
 select pg_temp.denied($q$select 1 from public.charge_balances limit 1$q$,'permission denied for view charge_balances');
-select pg_temp.denied($q$insert into public.premium_attendance default values$q$,'permission denied for table premium_attendance');
+-- 144 dropped premium_attendance (the write probe of 143); another table that granted anon INSERT at 142.
+select pg_temp.denied($q$insert into public.announcements default values$q$,'permission denied for table announcements');
 select pg_temp.denied($q$update public.app_config set key=key$q$,'permission denied for table app_config');
 select pg_temp.denied($q$select nextval('public.receipt_number_seq')$q$,'permission denied for sequence receipt_number_seq');
 select pg_temp.denied($q$select public.get_referral_breakdown()$q$,'permission denied for function get_referral_breakdown');

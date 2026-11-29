@@ -47,10 +47,10 @@ const nextYearGroup = randomUUID();
 const reasonStudent = randomUUID(), levelStudent = randomUUID(), levelEnrollment = randomUUID();
 const fullGroup = randomUUID(), occupantStudent = randomUUID();
 // RPW-r2 stage 3: a placed young learner (pick-up adults, « Sortie des jeunes », a grade), a
-// leaver, a certificate to view, a leave request (its page is removed by plan UFR-r1 Release A;
-// the row stays until Release B drops the table), a learner placed at creation, a new teacher.
+// leaver, a certificate to view, a learner placed at creation, a new teacher. (Leave requests:
+// page removed by plan UFR-r1 Release A, table dropped by Release B, migration 144.)
 const youngStudent = randomUUID(), leaverStudent = randomUUID(), leaverEnrollment = randomUUID();
-const certificate = randomUUID(), leaveRequest = randomUUID();
+const certificate = randomUUID();
 const teacher = randomUUID(), teacherName = run + ' teacher';
 const readyName = run + ' ready', unsetName = run + ' unset';
 const confirmedName = run + ' confirmed', multipleName = run + ' multiple';
@@ -106,9 +106,7 @@ try {
       values('${teacher}','${teacherName}','${run}-teacher@example.invalid','0600000000',
         'Freelance',900,10000,'PRIVATE-BANK','Operational note');
     insert into public.certificates(id,student_id,student_name,niveau_complete,date_emission)
-      values('${certificate}','${youngStudent}','${youngName}','Child 1',current_date);
-    insert into public.leave_requests(id,teacher_id,teacher_name,date_debut,date_fin,type_conge)
-      values('${leaveRequest}','${teacher}','${teacherName}',current_date,current_date+1,'Maladie');`);
+      values('${certificate}','${youngStudent}','${youngName}','Child 1',current_date);`);
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   await context.route('**/*', route => {
@@ -1062,7 +1060,7 @@ try {
         '${confirmedStudent}','${multipleStudent}','${readyStudent}','${unsetStudent}',
         '${reasonStudent}','${levelStudent}','${occupantStudent}','${youngStudent}','${leaverStudent}')
       union select id from public.teachers where full_name='${newTeacherName}'
-      union select unnest(array['${youngStudent}'::uuid,'${leaverStudent}'::uuid,'${certificate}'::uuid,'${leaveRequest}'::uuid])
+      union select unnest(array['${youngStudent}'::uuid,'${leaverStudent}'::uuid,'${certificate}'::uuid])
       union select unnest(array['${user}'::uuid,'${student}'::uuid,
         '${reasonStudent}'::uuid,'${levelStudent}'::uuid,'${occupantStudent}'::uuid,'${fullGroup}'::uuid,
         '${readyStudent}'::uuid,'${unsetStudent}'::uuid,
@@ -1080,7 +1078,6 @@ try {
     delete from public.authorized_adults where student_id='${youngStudent}';
     delete from public.assessments where student_id='${youngStudent}';
     delete from public.certificates where id='${certificate}';
-    delete from public.leave_requests where id='${leaveRequest}';
     delete from public.messages where from_user_email='${email}' or to_user_email='${email}';
     delete from public.family_links where student_id='${readyStudent}';
     delete from public.pending_roles where lower(email) like '${run}-%';
@@ -1089,7 +1086,6 @@ try {
       '${confirmedStudent}','${multipleStudent}','${reasonStudent}','${levelStudent}','${occupantStudent}',
       '${youngStudent}','${leaverStudent}');
     delete from public.groups where id in ('${group}','${incompatibleGroup}','${wrongLevelGroup}','${nextYearGroup}','${fullGroup}');
-    delete from public.leave_requests where teacher_id='${teacher}';
     delete from public.teachers where id='${teacher}' or full_name='${newTeacherName}';
     delete from auth.users where id='${user}';
     delete from public.activity_log where actor_id='${user}' or target_id in (select id from phase1_cleanup_ids);

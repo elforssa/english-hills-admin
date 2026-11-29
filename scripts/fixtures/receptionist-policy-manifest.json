@@ -230,62 +230,6 @@
     "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
     "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
   },
-  "public.learning_assessments.receptionist_delete_deny": {
-    "cmd": "DELETE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.learning_assessments.receptionist_learning_assessment_insert": {
-    "cmd": "INSERT",
-    "permissive": "PERMISSIVE",
-    "roles": "authenticated",
-    "qual": "",
-    "with_check": "((( SELECT get_my_role() AS get_my_role) = 'receptionist'::text) AND (student_id IN ( SELECT s.id FROM students s WHERE (s.deleted_at IS NULL))))"
-  },
-  "public.learning_assessments.receptionist_learning_assessment_read": {
-    "cmd": "SELECT",
-    "permissive": "PERMISSIVE",
-    "roles": "authenticated",
-    "qual": "((( SELECT get_my_role() AS get_my_role) = 'receptionist'::text) AND (student_id IN ( SELECT s.id FROM students s WHERE (s.deleted_at IS NULL))))",
-    "with_check": ""
-  },
-  "public.learning_assessments.receptionist_update_deny": {
-    "cmd": "UPDATE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.leave_requests.receptionist_delete_deny": {
-    "cmd": "DELETE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.leave_requests.receptionist_insert_deny": {
-    "cmd": "INSERT",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.leave_requests.receptionist_leave_request_read": {
-    "cmd": "SELECT",
-    "permissive": "PERMISSIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) = 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.leave_requests.receptionist_update_deny": {
-    "cmd": "UPDATE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
   "public.messages.receptionist_delete_deny": {
     "cmd": "DELETE",
     "permissive": "RESTRICTIVE",
@@ -384,13 +328,6 @@
     "qual": "(( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['director'::text, 'admin'::text, 'receptionist'::text]))",
     "with_check": ""
   },
-  "public.payroll.receptionist_deny": {
-    "cmd": "ALL",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
   "public.pending_roles.receptionist_deny": {
     "cmd": "ALL",
     "permissive": "RESTRICTIVE",
@@ -434,125 +371,6 @@
     "with_check": ""
   },
   "public.portfolios.receptionist_update_deny": {
-    "cmd": "UPDATE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.premium_attendance.receptionist_delete_deny": {
-    "cmd": "DELETE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.premium_attendance.receptionist_insert_deny": {
-    "cmd": "INSERT",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.premium_attendance.receptionist_premium_attendance_read": {
-    "cmd": "SELECT",
-    "permissive": "PERMISSIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) = 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.premium_attendance.receptionist_update_deny": {
-    "cmd": "UPDATE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.premium_group_memberships.receptionist_delete_deny": {
-    "cmd": "DELETE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.premium_group_memberships.receptionist_insert_deny": {
-    "cmd": "INSERT",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.premium_group_memberships.receptionist_premium_membership_read": {
-    "cmd": "SELECT",
-    "permissive": "PERMISSIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) = 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.premium_group_memberships.receptionist_update_deny": {
-    "cmd": "UPDATE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.premium_groups.receptionist_delete_deny": {
-    "cmd": "DELETE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.premium_groups.receptionist_insert_deny": {
-    "cmd": "INSERT",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.premium_groups.receptionist_premium_group_read": {
-    "cmd": "SELECT",
-    "permissive": "PERMISSIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) = 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.premium_groups.receptionist_update_deny": {
-    "cmd": "UPDATE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.premium_homework_submissions.receptionist_deny": {
-    "cmd": "ALL",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.premium_sessions.receptionist_delete_deny": {
-    "cmd": "DELETE",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.premium_sessions.receptionist_insert_deny": {
-    "cmd": "INSERT",
-    "permissive": "RESTRICTIVE",
-    "roles": "authenticated",
-    "qual": "",
-    "with_check": "(( SELECT get_my_role() AS get_my_role) IS DISTINCT FROM 'receptionist'::text)"
-  },
-  "public.premium_sessions.receptionist_premium_session_read": {
-    "cmd": "SELECT",
-    "permissive": "PERMISSIVE",
-    "roles": "authenticated",
-    "qual": "(( SELECT get_my_role() AS get_my_role) = 'receptionist'::text)",
-    "with_check": ""
-  },
-  "public.premium_sessions.receptionist_update_deny": {
     "cmd": "UPDATE",
     "permissive": "RESTRICTIVE",
     "roles": "authenticated",

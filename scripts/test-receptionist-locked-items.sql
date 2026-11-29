@@ -51,17 +51,14 @@ do $$ declare r record; q text; c text; m text; a text; begin
 end $$;
 reset role;
 select pg_temp.ok(count(*) > 60, 'locked functions probed: ' || count(*)) from locked_fn;
--- Documented exceptions (unchanged since 130): a predicate that answers false for her, and two
--- director CRM commands whose lock or scope step refuses a null id before require_reader(true);
--- neither writes before that gate.
-select pg_temp.ok((select answer from locked_fn where fn = 'can_access_premium_group(p_group_id uuid)') = 'false',
-  'can_access_premium_group answers false');
+-- Documented exceptions (unchanged since 130): two director CRM commands whose lock or scope
+-- step refuses a null id before require_reader(true); neither writes before that gate.
+-- (Migration 144 dropped the third one, the workshop predicate can_access_premium_group.)
 select pg_temp.ok(not exists (select 1 from locked_fn where code <> '42501' and fn not in (
-    'can_access_premium_group(p_group_id uuid)',
     'crm_retry_external_delivery(p_delivery uuid)',
     'crm_revoke_lifecycle_evidence(p_request uuid, p_evidence uuid, p_reason text)')),
   'locked functions refuse with 42501: ' || coalesce((select string_agg(fn || ' ' || code || ' ' || coalesce(msg, answer, ''), '; ')
-    from locked_fn where code <> '42501' and fn not in ('can_access_premium_group(p_group_id uuid)',
+    from locked_fn where code <> '42501' and fn not in (
       'crm_retry_external_delivery(p_delivery uuid)', 'crm_revoke_lifecycle_evidence(p_request uuid, p_evidence uuid, p_reason text)')), ''));
 
 -- ── 2. DELETE on every public table ───────────────────────────────────────
