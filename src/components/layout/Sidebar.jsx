@@ -64,8 +64,6 @@ const NAV = [
     children: [
       { href: '/teachers', label: 'Liste des enseignants', roles: OPERATIONS },
       { href: '/teachers/new', label: 'Ajouter un enseignant', roles: OPERATIONS },
-      { href: '/leave-requests', label: 'Congés & absences', roles: OPERATIONS },
-      { href: '/payroll', label: 'Paie & RH', roles: ADMIN },
     ],
   },
   {
@@ -73,7 +71,6 @@ const NAV = [
     children: [
       { href: '/portfolios', label: 'Portfolios numériques', roles: [...OPERATIONS, 'teacher'] },
       { href: '/certificates', label: 'Certificats', roles: OPERATIONS },
-      { href: '/learning-assessments', label: "Profils d'apprentissage", roles: [...OPERATIONS, 'teacher'] },
     ],
   },
   {

@@ -41,11 +41,8 @@ const TABLE_FOR = {
   DismissalLog:       'dismissal_logs',
   Enrollment:         'enrollments',
   Group:              'groups',
-  LearningAssessment: 'learning_assessments',
-  LeaveRequest:       'leave_requests',
   Message:            'messages',
   Notification:       'notifications',
-  Payroll:            'payroll',
   PendingRole:        'pending_roles',
   PlacementTest:      'placement_tests',
   Portfolio:          'portfolios',
@@ -289,11 +286,8 @@ export const Certificate        = entities.Certificate;
 export const DismissalLog       = entities.DismissalLog;
 export const Enrollment         = entities.Enrollment;
 export const Group              = entities.Group;
-export const LearningAssessment = entities.LearningAssessment;
-export const LeaveRequest       = entities.LeaveRequest;
 export const Message            = entities.Message;
 export const Notification       = entities.Notification;
-export const Payroll            = entities.Payroll;
 export const PendingRole        = entities.PendingRole;
 export const PlacementTest      = entities.PlacementTest;
 export const Portfolio          = entities.Portfolio;

@@ -49,7 +49,6 @@ export default function ParentPortal() {
   const [charges, setCharges] = useState([]);
   const [portfolios, setPortfolios] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
-  const [learningAssessments, setLearningAssessments] = useState([]);
   const [authorizedAdults, setAuthorizedAdults] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
@@ -94,28 +93,27 @@ export default function ParentPortal() {
     if (!selectedStudent) return;
     let cancelled = false;
     setAttendance([]); setAssessments([]); setReceipts([]); setCharges([]);
-    setPortfolios([]); setLearningAssessments([]); setAuthorizedAdults([]);
+    setPortfolios([]); setAuthorizedAdults([]);
     // Attendance, receipts and balances come from the family projection, which
     // carries no staff-only field; the other sections stay link-scoped by RLS.
     Promise.all([
       getLearnerRecord(selectedStudent.id),
       entities.Assessment.filter({ student_id: selectedStudent.id }, '-created_date'),
       entities.Portfolio.filter({ student_id: selectedStudent.id }),
-      entities.LearningAssessment.filter({ student_id: selectedStudent.id }, '-date_assessment'),
       entities.AuthorizedAdult.filter({ student_id: selectedStudent.id }),
     ])
-      .then(async ([record, ass, port, la, adults]) => {
+      .then(async ([record, ass, port, adults]) => {
         if (cancelled) return;
         setAttendance(record?.attendance || []); setAssessments(ass);
         setReceipts(record?.receipts || []); setCharges(record?.charges || []);
-        setPortfolios(port); setLearningAssessments(la); setAuthorizedAdults(adults);
+        setPortfolios(port); setAuthorizedAdults(adults);
       })
       .catch((err) => {
         if (cancelled) return;
         // eslint-disable-next-line no-console
         console.error('[parent-portal] student detail load failed:', err);
         toast.error('Impossible de charger les données de l’apprenant.');
-        setAttendance([]); setAssessments([]); setReceipts([]); setCharges([]); setPortfolios([]); setLearningAssessments([]); setAuthorizedAdults([]);
+        setAttendance([]); setAssessments([]); setReceipts([]); setCharges([]); setPortfolios([]); setAuthorizedAdults([]);
       });
     return () => { cancelled = true; };
   }, [selectedStudent]);
@@ -181,7 +179,6 @@ export default function ParentPortal() {
     { id: 'grades', label: 'Notes' },
     { id: 'finance', label: 'Paiements' },
     { id: 'portfolio', label: 'Portfolio' },
-    { id: 'learning', label: "Style d'apprentissage" },
     ...(isYoungLearner ? [{ id: 'pickup', label: 'Sortie / Pickup' }] : []),
     { id: 'notifications', label: 'Notifications', badge: notifications.filter(n => !n.read_at).length },
     { id: 'messages', label: 'Messages', badge: unreadMessages },
@@ -402,41 +399,6 @@ export default function ParentPortal() {
             </div>
           ))}
           {portfolios.filter(p => p.visible_to_parent).length === 0 && <div className="col-span-2 p-8 text-center text-muted-foreground text-sm">Aucun projet portfolio.</div>}
-        </div>
-      )}
-
-      {tab === 'learning' && (
-        <div className="space-y-4">
-          {learningAssessments.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground text-sm bg-card border border-border rounded-lg">Aucune évaluation de style d&apos;apprentissage.</div>
-          ) : learningAssessments.map(la => (
-            <div key={la.id} className="bg-card border border-border rounded-xl p-5">
-              <div className="flex items-start justify-between mb-3">
-                <div>
-                  <p className="font-semibold">{la.date_assessment}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Évaluation Kolb + Intelligences multiples</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2 mb-3">
-                {la.kolb_style && <span className="text-xs px-3 py-1 rounded-full font-medium bg-purple-50 text-purple-700">Kolb: {la.kolb_style}</span>}
-                {la.dominant_intelligence && <span className="text-xs px-3 py-1 rounded-full font-medium bg-blue-50 text-blue-700">Intelligence dominante: {la.dominant_intelligence}</span>}
-              </div>
-              {la.intelligences && (
-                <div className="space-y-1.5 mt-3">
-                  {Object.entries(la.intelligences).sort((a,b) => b[1]-a[1]).slice(0, 4).map(([k, v]) => (
-                    <div key={k} className="flex items-center gap-2">
-                      <span className="text-xs text-muted-foreground w-44 flex-shrink-0">{k}</span>
-                      <div className="flex-1 bg-muted rounded-full h-1.5 overflow-hidden">
-                        <div className="h-1.5 rounded-full bg-primary" style={{ width: `${Math.min(100, v * 10)}%` }} />
-                      </div>
-                      <span className="text-xs font-bold w-4">{v}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {la.teacher_notes && <p className="text-xs text-muted-foreground mt-3 italic">&quot;{la.teacher_notes}&quot;</p>}
-            </div>
-          ))}
         </div>
       )}
 

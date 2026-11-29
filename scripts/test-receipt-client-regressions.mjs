@@ -8,7 +8,6 @@ import { deliverReceiptEmail } from '../supabase/functions/sendReceiptEmail/deli
 import { receiptEmailDecision, receiptEmailRetryDecision } from '../supabase/functions/sendReceiptEmail/receiptState.mjs';
 import { retryingImport } from '../src/lib/retryingImport.mjs';
 import { PENDING_PAYMENT_STORAGE_KEY, clearPendingPayment, identicalReceiptPrompt, pendingPaymentSettled, readPendingPayment, recoverPendingPayment, savePendingPayment } from '../src/lib/receiptDraftKey.mjs';
-import { PAYROLL_CREATION_ENABLED, PAYROLL_DISABLED_MESSAGE } from '../src/lib/payroll/status.mjs';
 import { CORRECTION_BUSY_MESSAGE, RECEIPT_CHANGED_MESSAGE, DISCOUNT_REASONS, ENROLLMENT_CONFIRMED_MESSAGE, FREE_ENROLLMENT_MESSAGE, GROUP_PENDING_MESSAGE, LAST_PAYMENT_NOTICE, RETIRED_ENROLLMENT_STATUSES, addDays, correctionErrorMessage, deskGuardError, discountReasonLabel, isFreeEnrollment, isPayableEnrollmentCandidate, paymentBackdateDays, paymentResultMessage, unpaidOriginLabel } from '../src/lib/financeCorrections.mjs';
 import { groupSeatsLabel, loadGroupChoices } from '../src/lib/receiptGroupChoices.mjs';
 import { EVENTS, MEANINGFUL_EVENTS } from '../src/lib/crm/presentation.mjs';
@@ -277,10 +276,9 @@ assert.equal(receiptAmounts({ montant_paye: 125, voided_at: '2026-09-15T00:00:00
   assert.match(dashboard, /total_restant/);
   const reports = await readFile(new URL('../src/app/(admin)/reports/page.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(reports, /restant: facture - encaisse/);
-  assert.match(reports, /payrollByTeacher\.slice\(0, 12\)/);
-  assert.match(reports, /data=\{payrollChart\}/);
-  for (const path of ['components/placement/PlacementTestModal.jsx', 'components/students/EnrollmentModal.jsx', 'app/(admin)/certificates/page.jsx',
-    'app/(admin)/learning-assessments/page.jsx']) {
+  // Plan UFR-r1 Release A: the payroll panel and its read are gone from the reports page.
+  assert.doesNotMatch(reports, /payroll|\bPaie\b/i);
+  for (const path of ['components/placement/PlacementTestModal.jsx', 'components/students/EnrollmentModal.jsx', 'app/(admin)/certificates/page.jsx']) {
     const source = await readFile(new URL(`../src/${path}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /new Date\(\)\.toISOString\(\)\.split\('T'\)\[0\]/, path);
     // EAP (migration 127): EnrollmentModal no longer creates an enrollment, so it proposes
@@ -304,18 +302,13 @@ assert.equal(receiptAmounts({ montant_paye: 125, voided_at: '2026-09-15T00:00:00
   }
 }
 
-// Q9 interim stop: no payslip is created until the accountant validates the rules.
+// Q9 interim stop, superseded by plan UFR-r1 Release A: the payroll page, its API route and
+// its status module are deleted, so no payslip can be created from the application.
 {
-  assert.equal(PAYROLL_CREATION_ENABLED, false);
-  assert.equal(PAYROLL_DISABLED_MESSAGE, 'Paie désactivée : barème à valider par le comptable.');
-  const route = await readFile(new URL('../src/app/api/admin/payroll/route.js', import.meta.url), 'utf8');
-  const forbidden = route.indexOf("{ status: 403 }");
-  const stop = route.indexOf('{ error: PAYROLL_DISABLED_MESSAGE }, { status: 409 }');
-  const insert = route.indexOf(".from('payroll').insert(");
-  assert.ok(forbidden > 0 && stop > forbidden && insert > stop, 'the stop runs after the role check and before any write');
-  const payrollPage = await readFile(new URL('../src/app/(admin)/payroll/page.jsx', import.meta.url), 'utf8');
-  assert.match(payrollPage, /disabled=\{!PAYROLL_CREATION_ENABLED\}/);
-  assert.match(payrollPage, /\{modal && PAYROLL_CREATION_ENABLED && <PayrollModal/);
+  const { existsSync } = await import('node:fs');
+  for (const removed of ['../src/app/api/admin/payroll', '../src/app/(admin)/payroll', '../src/lib/payroll']) {
+    assert.equal(existsSync(new URL(removed, import.meta.url)), false, removed);
+  }
 }
 
 // Batch E, release E-2: desk rules mirrored from migration 122 (same words), correction messages.

@@ -3,11 +3,10 @@
 // =============================================================================
 // /reports — analytics dashboard for admins & directors.
 //
-// Three sections, each rendered with `recharts` (already in deps):
+// Sections rendered with `recharts` (already in deps):
 //   • Présences   — daily roll-up of Présent / Absent / Retard / Justifié
 //                   over the last N days (default 30).
 //   • Finance     — monthly encaissé and facturé side by side (different sets: no rate).
-//   • Paie        — payroll YTD per teacher (brut/net) for the chosen year.
 //
 // Year/period selectors are local state. Plan SCG-r1 (REL-3, REL-6): the
 // database returns small totals (report_* functions, the caller's own RLS)
@@ -22,7 +21,7 @@ import {
   BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, Legend,
   ResponsiveContainer, CartesianGrid, AreaChart, Area, PieChart, Pie, Cell,
 } from 'recharts';
-import { TrendingUp, Users, CreditCard, Briefcase, Calendar } from 'lucide-react';
+import { TrendingUp, Users, CreditCard, Calendar } from 'lucide-react';
 import { useEntityAll } from '@/lib/queries';
 import { entities } from '@/lib/entities';
 import AcademicOperationsReport from '@/components/reports/AcademicOperationsReport';
@@ -111,7 +110,7 @@ async function rpc(name, args) {
 }
 
 export default function ReportsPage() {
-  // RPW-r2 item 26: without finance analytics, no finance or pay read is made and those KPIs and
+  // RPW-r2 item 26: without finance analytics, no finance read is made and those KPIs and
   // panels are absent; without the pay view, teachers come from the operations read.
   const { role } = useAuth();
   const seesFinance = hasCapability(role, 'canViewFinanceAnalytics');
@@ -125,8 +124,6 @@ export default function ReportsPage() {
   const attendanceQuery = useQuery({ queryKey: ['report', 'attendance', days], queryFn: () => rpc('report_attendance_daily', { p_days: days }) });
   const financeQuery = useQuery({ queryKey: ['report', 'finance', year], enabled: Boolean(year) && seesFinance,
     queryFn: () => rpc('get_finance_year_months', { p_year: Number(year) }) });
-  const payrollQuery = useQuery({ queryKey: ['report', 'payroll', year], enabled: Boolean(year) && seesFinance && seesPay,
-    queryFn: () => rpc('report_payroll_by_teacher', { p_year: Number(year) }) });
   const mixQuery = useQuery({ queryKey: ['report', 'student-mix'], queryFn: () => rpc('report_student_mix') });
   const teacherTable = useEntityAll('Teacher', 'full_name', { enabled: Boolean(role) && seesPay });
   const teacherOperations = useQuery({ queryKey: ['report', 'teacher-operations'], enabled: Boolean(role) && !seesPay,
@@ -164,18 +161,6 @@ export default function ReportsPage() {
     encaisse: financeMonthly.reduce((s, m) => s + m.encaisse, 0),
   }), [financeMonthly]);
 
-  // ── payroll: YTD per teacher for selected year (largest net first) ──
-  const payrollByTeacher = useMemo(() => (payrollQuery.data || []).map(row => ({
-    name: row.teacher_name, brut: Number(row.brut || 0), net: Number(row.net || 0), count: Number(row.n || 0),
-  })), [payrollQuery.data]);
-
-  // Totals cover every teacher; only the chart is limited to the top 12.
-  const payrollTotals = useMemo(() => ({
-    brut: payrollByTeacher.reduce((s, t) => s + t.brut, 0),
-    net: payrollByTeacher.reduce((s, t) => s + t.net, 0),
-  }), [payrollByTeacher]);
-  const payrollChart = useMemo(() => payrollByTeacher.slice(0, 12), [payrollByTeacher]);
-
   // ── student status mix — useful sanity check on the active pipeline ──
   // RWR-r5 §5.4: the stored learner status reads in French (« Inscrit », not « Enrolled »).
   const studentMix = useMemo(() => (mixQuery.data || []).map(row => ({ name: dossierLabel(row.status), value: Number(row.n) })), [mixQuery.data]);
@@ -183,9 +168,9 @@ export default function ReportsPage() {
   const studentMixColors = [COLORS.success, COLORS.teal, COLORS.warning, COLORS.purple, '#94a3b8'];
 
   // A disabled query reports isLoading false (TanStack v5), so skipped reads never block the page.
-  const loading = attendanceQuery.isLoading || financeQuery.isLoading || payrollQuery.isLoading || yearsQuery.isLoading;
+  const loading = attendanceQuery.isLoading || financeQuery.isLoading || yearsQuery.isLoading;
   const academicLoading = teachersLoading || groupsLoading || academicQuery.isLoading;
-  const queries = [yearsQuery, attendanceQuery, financeQuery, payrollQuery, mixQuery, academicQuery];
+  const queries = [yearsQuery, attendanceQuery, financeQuery, mixQuery, academicQuery];
   const dataError = teachersError || groupsError || queries.some(q => q.isError);
 
   if (dataError) return (
@@ -206,7 +191,7 @@ export default function ReportsPage() {
           <p className="text-xs font-bold uppercase tracking-widest text-primary">Pilotage du centre</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">Rapports</h1>
           <p className="text-muted-foreground text-sm mt-1">
-            {seesFinance ? 'Synthèse présences, finance et paie.' : 'Synthèse présences et activité académique.'} Les données sont rafraîchies en temps réel.
+            {seesFinance ? 'Synthèse présences et finance.' : 'Synthèse présences et activité académique.'} Les données sont rafraîchies en temps réel.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -222,7 +207,7 @@ export default function ReportsPage() {
       </header>
 
       {/* ── KPI ROW ─────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
         <StatCard
           label={`Taux de présence (${days}j)`}
           value={loading ? '—' : `${attendanceTotals.rate}%`}
@@ -240,12 +225,6 @@ export default function ReportsPage() {
           value={loading ? '—' : MAD(financeTotals.facture)}
           hint="Engagements créés dans l’année"
           color={COLORS.amber}
-        />
-        <StatCard
-          label={`Paie nette ${year}`}
-          value={loading ? '—' : MAD(payrollTotals.net)}
-          hint={`${payrollByTeacher.length} enseignant(s)`}
-          color={COLORS.purple}
         /></>}
       </div>
 
@@ -334,46 +313,6 @@ export default function ReportsPage() {
             </div>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Facturé : engagements créés dans le mois. Encaissé : paiements datés du mois, quel que soit l’engagement. Le reste à encaisser figure dans Finance.</p>
-        </Panel>}
-
-        {/* ── Payroll YTD ───────────────────────────────────────────── */}
-        {seesFinance && seesPay && <Panel
-          title="Paie YTD"
-          subtitle={`Top enseignants — ${year}`}
-          icon={Briefcase}
-        >
-          {payrollByTeacher.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">
-              Aucune paie enregistrée pour {year}.
-            </p>
-          ) : (
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={payrollChart}
-                  layout="vertical"
-                  margin={{ left: 80, right: 16, top: 4, bottom: 4 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                  <XAxis
-                    type="number"
-                    tickFormatter={v => `${(v / 1000).toFixed(0)}k`}
-                    tick={{ fontSize: 11 }}
-                  />
-                  <YAxis
-                    dataKey="name"
-                    type="category"
-                    tick={{ fontSize: 11 }}
-                    width={120}
-                  />
-                  <Tooltip formatter={v => MAD(v)} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="brut" name="Brut" fill={COLORS.amber}   radius={[0, 3, 3, 0]} />
-                  <Bar dataKey="net"  name="Net"  fill={COLORS.purple} radius={[0, 3, 3, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
         </Panel>}
 
         {/* ── Student funnel ────────────────────────────────────────── */}

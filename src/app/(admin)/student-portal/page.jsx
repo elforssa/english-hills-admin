@@ -40,11 +40,6 @@ const NOTIF_TYPE_LABELS = {
 
 const PROJECT_TYPES = ['Oral Presentation', 'Written Essay', 'Audio Recording', 'Video Project', 'PDF Document', 'Other'];
 
-const KOLB_COLORS = {
-  Diverging: 'bg-purple-50 text-purple-700', Assimilating: 'bg-blue-50 text-blue-700',
-  Converging: 'bg-green-50 text-green-700', Accommodating: 'bg-orange-50 text-orange-700',
-};
-
 export default function StudentPortal() {
   const { user: sessionUser } = useAuth();
   const [user, setUser] = useState(null);
@@ -54,7 +49,6 @@ export default function StudentPortal() {
   const [receipts, setReceipts] = useState([]);
   const [charges, setCharges] = useState([]);
   const [portfolios, setPortfolios] = useState([]);
-  const [learning, setLearning] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
@@ -79,12 +73,11 @@ export default function StudentPortal() {
       const [me] = await getMyLearners();
       setStudent(me || null);
       if (me) {
-        const [record, ass, la] = await Promise.all([
+        const [record, ass] = await Promise.all([
           getLearnerRecord(me.id),
           entities.Assessment.filter({ student_id: me.id }, '-created_date'),
-          entities.LearningAssessment.filter({ student_id: me.id }, '-date_assessment'),
         ]);
-        setAttendance(record?.attendance || []); setAssessments(ass); setLearning(la);
+        setAttendance(record?.attendance || []); setAssessments(ass);
         setReceipts(record?.receipts || []); setCharges(record?.charges || []);
         loadPortfolios(me.id);
       }
@@ -173,7 +166,6 @@ export default function StudentPortal() {
     { id: 'attendance', label: 'Présences' },
     { id: 'finance', label: 'Paiements' },
     { id: 'portfolio', label: 'Portfolio' },
-    { id: 'learning', label: "Mon style d'apprentissage" },
     { id: 'notifications', label: 'Notifications', badge: notifications.filter(n => !n.read_at).length },
     { id: 'messages', label: 'Messages', badge: unreadMessages },
   ];
@@ -324,37 +316,6 @@ export default function StudentPortal() {
             ))}
             {portfolios.length === 0 && <div className="col-span-2 p-8 text-center text-muted-foreground text-sm">Aucun projet portfolio.</div>}
           </div>
-        </div>
-      )}
-
-      {tab === 'learning' && (
-        <div className="space-y-4">
-          {learning.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground text-sm bg-card border border-border rounded-lg">Aucune évaluation de style d&apos;apprentissage.</div>
-          ) : learning.map(la => (
-            <div key={la.id} className="bg-card border border-border rounded-xl p-5">
-              <p className="font-semibold">{la.date_assessment}</p>
-              <p className="text-xs text-muted-foreground mt-0.5 mb-3">Évaluation Kolb + Intelligences multiples</p>
-              <div className="flex flex-wrap gap-2 mb-3">
-                {la.kolb_style && <span className={`text-xs px-3 py-1 rounded-full font-medium ${KOLB_COLORS[la.kolb_style] || 'bg-purple-50 text-purple-700'}`}>Kolb: {la.kolb_style}</span>}
-                {la.dominant_intelligence && <span className="text-xs px-3 py-1 rounded-full font-medium bg-blue-50 text-blue-700">Intelligence dominante: {la.dominant_intelligence}</span>}
-              </div>
-              {la.intelligences && (
-                <div className="space-y-1.5 mt-3">
-                  {Object.entries(la.intelligences).sort((a,b) => b[1]-a[1]).slice(0, 4).map(([k, v]) => (
-                    <div key={k} className="flex items-center gap-2">
-                      <span className="text-xs text-muted-foreground w-44 flex-shrink-0">{k}</span>
-                      <div className="flex-1 bg-muted rounded-full h-1.5 overflow-hidden">
-                        <div className="h-1.5 rounded-full bg-primary" style={{ width: `${Math.min(100, v * 10)}%` }} />
-                      </div>
-                      <span className="text-xs font-bold w-4">{v}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {la.teacher_notes && <p className="text-xs text-muted-foreground mt-3 italic">&quot;{la.teacher_notes}&quot;</p>}
-            </div>
-          ))}
         </div>
       )}
 

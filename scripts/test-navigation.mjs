@@ -18,8 +18,12 @@ const profile = recordHref(`/students/${studentId}`, originalList);
 const receipt = recordHref(`/receipts/${receiptId}/print`, profile);
 assert.equal(safeReturnTo(new URL(receipt, 'https://english-hills.local').searchParams.get('returnTo')), profile);
 assert.equal(safeReturnTo(new URL(profile, 'https://english-hills.local').searchParams.get('returnTo')), originalList);
-for (const path of ['/attendance?term=Sept%E2%80%93D%C3%A9c', '/assessments?q=Amal', '/payroll', '/finance', '/groups?session=Yearly', `/groups/${studentId}?returnTo=%2Ftimetable%3Fterm%3DEt%C3%A9`, '/timetable?term=Et%C3%A9']) {
+for (const path of ['/attendance?term=Sept%E2%80%93D%C3%A9c', '/assessments?q=Amal', '/finance', '/groups?session=Yearly', `/groups/${studentId}?returnTo=%2Ftimetable%3Fterm%3DEt%C3%A9`, '/timetable?term=Et%C3%A9']) {
   assert.equal(safeReturnTo(path), path);
+}
+// Plan UFR-r1 Release A: the three removed pages are no longer return screens.
+for (const removed of ['/payroll', '/leave-requests', '/learning-assessments', '/payroll?year=2026']) {
+  assert.equal(safeReturnTo(removed), '/students', removed);
 }
 for (const unsafe of ['/students/%2e%2e/finance', '/groups/%2fetc', '/student-portal', '/students?returnTo=https%3A%2F%2Fevil.example', `/students/${studentId}?returnTo=%2Fsettings`]) {
   assert.equal(safeReturnTo(unsafe), '/students');
@@ -46,7 +50,7 @@ for (const path of ['/crm/today', '/crm/leads', '/students', '/students-director
   assert.equal(loginDestination('receptionist', path), path);
 }
 // RPW-r2 stage 3: the dossier and teaching pages she now uses.
-for (const path of ['/dismissal', '/portfolios', '/learning-assessments', '/certificates', '/teachers/new', '/leave-requests']) {
+for (const path of ['/dismissal', '/portfolios', '/certificates', '/teachers/new']) {
   assert.equal(receptionistCanAccess(path), true, path);
   assert.equal(loginDestination('receptionist', path), path);
 }
@@ -62,6 +66,8 @@ for (const capability of ['canMessageAnyAddress', 'canViewPortalConversations', 
 }
 for (const path of ['/activity-log', '/finance', '/students/import', '/students/00000000-0000-0000-0000-000000000001/delete',
   '/teachers/00000000-0000-0000-0000-000000000001/payroll', '/payroll',
+  // Plan UFR-r1 Release A: removed pages send the receptionist home.
+  '/leave-requests', '/learning-assessments',
   '/receipts/deletions', '/receipts/00000000-0000-0000-0000-000000000001/delete',
   '/settings/users', '/settings?tab=users', '/integrations', '/crm/analytics', '/crm/integrations/lifecycle',
   '/students/%2fetc', '/groups/not-a-uuid', '/crm/today/anything', '/crm/leads/anything', '/helpdesk/anything',

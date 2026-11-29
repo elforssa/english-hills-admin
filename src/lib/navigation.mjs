@@ -1,9 +1,9 @@
 const ORIGIN = 'https://english-hills.local';
 const RETURN_SCREENS = new Set([
   '/crm/leads', '/crm/today', '/students', '/students-directory', '/teachers', '/receipts', '/dashboard', '/finance',
-  '/attendance', '/assessments', '/payroll', '/dismissal',
-  '/timetable', '/groups', '/learning-assessments',
-  '/leave-requests', '/placement-tests', '/certificates', '/portfolios', '/activity-log', '/online',
+  '/attendance', '/assessments', '/dismissal',
+  '/timetable', '/groups',
+  '/placement-tests', '/certificates', '/portfolios', '/activity-log', '/online',
 ]);
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const PROFILE = new RegExp(`^/(students|teachers|groups|online)/${UUID}$`, 'i');

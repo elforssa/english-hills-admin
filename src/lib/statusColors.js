@@ -70,12 +70,6 @@ export const ONLINE_COURSE_STATUS_COLORS = {
   closed: 'bg-slate-100 text-slate-700',
 };
 
-export const PAYROLL_STATUS_COLORS = {
-  'Brouillon': 'bg-slate-100 text-slate-700',
-  'Validé': 'bg-blue-100 text-blue-700',
-  'Payé': 'bg-emerald-100 text-emerald-700',
-};
-
 export const CRM_STATUS_COLORS = {
   NEW: 'bg-blue-50 text-blue-800', CONTACTING: 'bg-amber-50 text-amber-900',
   ENGAGED: 'bg-blue-50 text-blue-800', QUALIFIED: 'bg-emerald-50 text-emerald-800',

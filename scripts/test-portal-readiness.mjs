@@ -227,7 +227,7 @@ try {
 
   // T-37/T-38: every guarded route refuses a missing or foreign Origin and a non-JSON body,
   // before authentication; the exempt routes keep their own authentication.
-  const guarded = ['/api/admin/invite', '/api/admin/update-role', '/api/admin/payroll', '/api/email/send', '/api/storage/sign',
+  const guarded = ['/api/admin/invite', '/api/admin/update-role', '/api/email/send', '/api/storage/sign',
     '/api/storage/finalize', '/api/online/join', '/api/online/courses/activate', '/api/online/courses/close',
     '/api/online/lessons/cancel', '/api/online/lessons/reschedule'];
   for (const path of guarded) for (const actor of [admin, null]) {
