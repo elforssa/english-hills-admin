@@ -172,3 +172,74 @@ export function watchDeviceMessages(win, resources, onFixed) {
   observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
   return () => observer.disconnect();
 }
+
+// 3. Three texts of the toolkit that our French file cannot reach (UI/UX audit of
+//    2026-11-29, step 2: P0-3, P2-8, P2-11). Read in the bundle of 2.5.0-1:
+//    - the pre-join device choices list the system's default device under the literal
+//      « Same as System » (the footer's menus translate it with `footer.same_as_system`;
+//      the pre-join choices do not). Its option text becomes that French text;
+//    - the question « Arrêter le partage d’écran ? » asked when the whiteboard is opened
+//      during a share passes its « cancel » text to a parameter the dialog does not
+//      draw, so its dismiss button shows the dialog's default `common.close`
+//      (« Fermer »). In that one dialog, found by its message
+//      (`whiteboard.stop_screen_share_confirm`), the button becomes `common.cancel`
+//      (« Annuler »);
+//    - the teacher's help-request window reuses the invitation's title
+//      `subsession.join_room` (« Rejoindre le groupe »). In that one window (the toolkit's
+//      id `uikit-subsession-ask-for-help-confirm`) the title becomes « Demande d’aide ».
+//    Only a text that is exactly the toolkit's is replaced, so a text the toolkit
+//    changes is left alone; nothing else of the markup is touched. The unit tests read the
+//    bundle and fail when an upgrade changes these facts.
+export const DEFAULT_DEVICE_LABEL = 'Same as System';
+export const HELP_REQUEST_TITLE = 'Demande d’aide';
+const PREVIEW_SELECTS = '#uikit-preview-speaker-select, #uikit-preview-mic-select, #uikit-preview-camera-select';
+const HELP_DIALOG = 'div#uikit-subsession-ask-for-help-confirm';
+
+// The replacements for one subtree; returns how many texts changed.
+export function frenchToolkitTexts(root, resources) {
+  let changed = 0;
+  // The text node itself is changed (never the element's children), so the toolkit's own
+  // renderer keeps the node it knows.
+  const set = (element, from, to) => {
+    if (!element || !from || !to || element.textContent.trim() !== from) return;
+    const walker = element.ownerDocument.createTreeWalker(element, 4);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) if (text.nodeValue.trim() === from) { text.nodeValue = to; changed++; return; }
+  };
+  const all = selector => [...(root?.matches?.(selector) ? [root] : []), ...(root?.querySelectorAll?.(selector) || [])];
+  const system = resources?.['footer.same_as_system'];
+  for (const select of all(PREVIEW_SELECTS)) for (const option of select.querySelectorAll('option')) set(option, DEFAULT_DEVICE_LABEL, system);
+  const stopShare = resources?.['whiteboard.stop_screen_share_confirm'], close = resources?.['common.close'], cancel = resources?.['common.cancel'];
+  if (stopShare) {
+    for (const message of all('p')) {
+      if (message.textContent !== stopShare) continue;
+      const dialog = message.closest?.('div.rounded-2xl') || message.parentElement?.parentElement;
+      for (const button of dialog?.querySelectorAll?.('button') || []) set(button, close, cancel);
+    }
+  }
+  for (const dialog of all(HELP_DIALOG)) set(dialog.querySelector('h2'), resources?.['subsession.join_room'], HELP_REQUEST_TITLE);
+  return changed;
+}
+
+// Watches the page for those texts for the whole life of the room. Returns a function
+// that stops watching.
+export function watchToolkitTexts(win, resources) {
+  const doc = win?.document;
+  const Observer = win?.MutationObserver;
+  if (!doc?.body || typeof Observer !== 'function' || !resources) return () => {};
+  const visit = node => {
+    const element = node?.nodeType === 1 ? node : node?.parentElement;
+    if (!element) return;
+    // A changed text inside a dialog or a choice: look again from its dialog or select.
+    const scope = element.closest?.(`${HELP_DIALOG}, select, div.rounded-2xl`) || element;
+    frenchToolkitTexts(scope, resources);
+  };
+  const observer = new Observer(records => {
+    for (const record of records) {
+      if (record.type === 'characterData') visit(record.target);
+      else for (const node of record.addedNodes) visit(node);
+    }
+  });
+  frenchToolkitTexts(doc.body, resources);
+  observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
+  return () => observer.disconnect();
+}

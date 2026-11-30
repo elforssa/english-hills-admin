@@ -23,10 +23,15 @@
 // Phone room (UI/UX audit of 2026-11-29, step 1): in the room the page is immersive below
 // `lg` (RoomFrame.jsx), and its one bar carries the room's raise-hand state (`onHands`)
 // beside « Quitter »; the audio hint and the share / whiteboard notice are ZoomRoom's.
+// Step 2 of that audit: on a phone the bar also carries « Revenir à la salle principale »
+// inside a group (`onGroup`, P0-4). The cards (P1-11, room-cards.mjs) have the page's one
+// way out (the top « Quitter le cours » is hidden while one shows); a cancelled lesson
+// says so with « Revenir à mes cours »; « Réessayer » waits for the opening time; the
+// not-enrolled card points to the front desk; opening and loading show a spinner.
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams, useSearchParams } from 'next/navigation';
-import { Video, RefreshCw } from 'lucide-react';
+import { Video, RefreshCw, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RoomFrame, RoomHeader } from '@/components/online/RoomFrame';
 import { useAuth } from '@/context/AuthContext';
@@ -36,11 +41,15 @@ import { roomErrorFor, passExpired } from '@/lib/online/zoom-room-errors.mjs';
 import { roomSettled, roomLog } from '@/lib/online/zoom-room-session.mjs';
 import { createPassWatcher, closedOutcome, tookOverNotice, ROOM_PASS_TEXT } from '@/lib/online/room-pass.mjs';
 import { createTabGuard, roomGuardKey } from '@/lib/online/room-tab-guard.mjs';
+import { ROOM_CARD_TEXT, showsCard, cardMessage, retryWaitMs } from '@/lib/online/room-cards.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BACK = { student: '/student-portal/online', parent: '/parent-portal/online', teacher: '/teacher-portal/online' };
+function Pending({ text }) {
+  return <p className="flex items-center gap-2 rounded-lg border bg-card p-6 text-sm text-muted-foreground" role="status" data-testid="room-pending"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />{text}</p>;
+}
 const ZoomRoom = dynamic(() => import('@/components/online/ZoomRoom'), { ssr: false,
-  loading: () => <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">Chargement de la salle…</p> });
+  loading: () => <Pending text={ROOM_CARD_TEXT.loading} /> });
 
 function leaveRoom(href) {
   window.location.assign(href);
@@ -65,6 +74,8 @@ function Room() {
   const [state, setState] = useState({ phase: 'checking' });
   const [tookOver, setTookOver] = useState(null);
   const [hands, setHands] = useState(null);
+  const [group, setGroup] = useState(null);
+  const [retryIn, setRetryIn] = useState(0);
   const guard = useRef(null);
   const watcher = useRef(null);
   const roomLink = useRef(null);
@@ -162,32 +173,60 @@ function Room() {
     const timer = setTimeout(() => leaveRoom(back), 6000);
     return () => clearTimeout(timer);
   }, [state.phase, back]);
-  const message = state.room?.text || (state.reason ? (ONLINE_REASON_TEXT[state.reason] || onlineErrorText({ reason: state.reason })) : null);
+  // « Réessayer » on the « not open yet » card waits for the opening time.
+  const opensAt = state.phase === 'refused' ? state.opensAt : null;
+  const refusedReason = state.phase === 'refused' ? state.reason : null;
+  useEffect(() => {
+    const wait = retryWaitMs({ reason: refusedReason, opensAt });
+    setRetryIn(wait);
+    if (!wait) return undefined;
+    const timer = setTimeout(() => setRetryIn(0), Math.min(wait + 500, 2147483647));
+    return () => clearTimeout(timer);
+  }, [refusedReason, opensAt]);
+  const message = cardMessage({ phase: state.phase, reason: state.reason,
+    message: state.room?.text || (state.reason ? (ONLINE_REASON_TEXT[state.reason] || onlineErrorText({ reason: state.reason })) : null) });
   const canRetry = state.room ? state.room.retry : ['window_closed', 'provider_error', 'pass_invalid'].includes(state.reason);
+  const card = showsCard(state.phase, valid);
+  const quit = <Button onClick={() => leaveRoom(back)} size="lg" variant="outline" className="min-h-11" data-testid="room-card-quit">{ROOM_PASS_TEXT.quit}</Button>;
   const room = state.phase === 'in_room' && (
     state.provider === 'fake' && state.embed?.kind === 'fake' ? <FakeRoom embed={state.embed} />
       : state.provider === 'zoom-video' && state.embed?.kind === 'zoom-video' ? <ZoomRoom embed={state.embed} onLeft={onLeft} onError={onError}
-        onJoined={onJoined} onNewer={onNewer} onHands={setHands} link={roomLink} />
+        onJoined={onJoined} onNewer={onNewer} onHands={setHands} onGroup={setGroup} link={roomLink} />
         : <p className="rounded-lg border bg-card p-6 text-sm">{ONLINE_REASON_TEXT.provider_invalid}</p>);
   return (
     <RoomFrame inRoom={state.phase === 'in_room'}>
-      <RoomHeader back={back} inRoom={state.phase === 'in_room'} hands={state.phase === 'in_room' ? hands : null} link={roomLink} />
-      {!valid && <p className="rounded-lg border bg-card p-6 text-sm">{ONLINE_REASON_TEXT.not_found}</p>}
-      {valid && (state.phase === 'joining' || state.phase === 'checking') && <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">Ouverture de la salle…</p>}
+      <RoomHeader back={back} inRoom={state.phase === 'in_room'} hands={state.phase === 'in_room' ? hands : null}
+        group={state.phase === 'in_room' ? group : null} card={card} link={roomLink} />
+      {!valid && (
+        <div className="space-y-3 rounded-lg border bg-card p-6" data-testid="room-not-found">
+          <p className="text-sm">{ONLINE_REASON_TEXT.not_found}</p>
+          {quit}
+        </div>
+      )}
+      {valid && (state.phase === 'joining' || state.phase === 'checking') && <Pending text={ROOM_CARD_TEXT.opening} />}
       {state.phase === 'other_tab' && (
         <div className="space-y-3 rounded-lg border bg-card p-6" data-testid="room-other-tab">
           <p className="text-sm">Vous êtes déjà connecté à ce cours dans un autre onglet.</p>
           {state.stuck && <p className="text-sm text-muted-foreground">L’autre onglet n’a pas répondu. Fermez-le, puis réessayez.</p>}
-          <Button onClick={takeThisTab} size="lg" className="min-h-11">Utiliser cet onglet</Button>
+          <div className="flex flex-wrap gap-3">
+            <Button onClick={takeThisTab} size="lg" className="min-h-11">Utiliser cet onglet</Button>
+            {quit}
+          </div>
         </div>
       )}
       {state.phase === 'displaced' && (
-        <p className="rounded-lg border bg-card p-6 text-sm" data-testid="room-displaced">Ce cours est maintenant ouvert dans un autre onglet. Vous pouvez fermer celui-ci.</p>
+        <div className="space-y-3 rounded-lg border bg-card p-6" data-testid="room-displaced">
+          <p className="text-sm">Ce cours est maintenant ouvert dans un autre onglet. Vous pouvez fermer celui-ci.</p>
+          {quit}
+        </div>
       )}
       {state.phase === 'superseded' && (
         <div className="space-y-3 rounded-lg border bg-card p-6" data-testid="room-superseded">
           <p className="text-sm">{ROOM_PASS_TEXT.superseded}</p>
-          <Button onClick={join} size="lg" className="min-h-11">{ROOM_PASS_TEXT.useThisDevice}</Button>
+          <div className="flex flex-wrap gap-3">
+            <Button onClick={join} size="lg" className="min-h-11">{ROOM_PASS_TEXT.useThisDevice}</Button>
+            {quit}
+          </div>
         </div>
       )}
       {state.phase === 'removed' && (
@@ -207,11 +246,16 @@ function Room() {
       )}
       {room}
       {(state.phase === 'refused' || state.phase === 'left') && (
-        <div className="space-y-3 rounded-lg border bg-card p-6">
-          <p className="text-sm">{state.phase === 'left' ? 'Vous avez quitté la salle. ' : ''}{message}</p>
+        <div className="space-y-3 rounded-lg border bg-card p-6" data-testid={state.phase === 'left' ? 'room-left' : 'room-refused'}>
+          <p className="text-sm">{message}</p>
           {state.reason === 'window_closed' && state.opensAt && <p className="text-sm text-muted-foreground">La salle ouvre à {casablancaTime(state.opensAt)} (heure de Casablanca).</p>}
-          {canRetry && <Button onClick={join} size="lg" className="min-h-11"><RefreshCw /> Réessayer</Button>}
-          {state.room?.quit && <Button onClick={() => leaveRoom(back)} size="lg" className="min-h-11" data-testid="room-refused-quit">{ROOM_PASS_TEXT.quit}</Button>}
+          <div className="flex flex-wrap gap-3">
+            {canRetry && <Button onClick={join} size="lg" className="min-h-11" disabled={retryIn > 0} data-testid="room-retry"><RefreshCw /> Réessayer</Button>}
+            {state.phase === 'refused' && (state.room?.quit
+              ? <Button onClick={() => leaveRoom(back)} size="lg" className="min-h-11" data-testid="room-refused-quit">{ROOM_PASS_TEXT.quit}</Button>
+              : quit)}
+            {state.phase === 'left' && <Button onClick={() => leaveRoom(back)} size="lg" className="min-h-11" data-testid="room-left-back">{ROOM_CARD_TEXT.backToLessons}</Button>}
+          </div>
         </div>
       )}
     </RoomFrame>

@@ -31,6 +31,11 @@
 // device's marker arrives, and `link.current.announceNewer()` for the page to send the
 // marker after a confirmation that superseded an older connection. `onLeft` receives
 // `{ closed }`: 'removed', 'ended' or null.
+// Pre-join and leaving on a phone (UI/UX audit of 2026-11-29, step 2, P0-3 and P0-4):
+// below `lg` the device choices are one per row with a French label, the two preview
+// buttons are 44 px with a caption, and the toolkit's red leave button of its phone header
+// is hidden; the page's bar has « Quitter » and, inside a group, « Revenir à la salle
+// principale » (`onGroup`, `link.current.groups.back()`).
 import { useEffect, useRef, useState } from 'react';
 import '@zoom/videosdk-ui-toolkit/dist/videosdk-ui-toolkit.css';
 import { startZoomRoom } from '@/lib/online/zoom-room-session.mjs';
@@ -132,6 +137,22 @@ const CARD = '[data-testid="zoom-room"] div:has(> #uikit-preview-title)';
 const PREVIEW = `${CARD} > div:has(video-player-container)`;
 const PREVIEW_MIN = '6rem';
 const HEADER = '[data-testid="zoom-room"] .uikit-mobile-header';
+// Pre-join on a phone (UI/UX audit P0-3, option A, below `lg`): the three device choices
+// are one per row, the whole width, 44 px high (16 px text, so Safari does not zoom on
+// them), each with its French name inside the box before the device's own name (the
+// toolkit's small icon gives way to it) and an arrow at the right; « Tester le
+// haut-parleur » and « Tester le micro » stay under their choice. The two red buttons over
+// the camera preview are 44 px high with a caption under the icon, « Son » and « Caméra ».
+// In landscape (the two-column card) the rows are packed tighter and the two test buttons
+// give way, so the device choices and « Rejoindre le cours » fit on the screen.
+// Found by the ids the toolkit gives the choices and the buttons; the choices' own option
+// texts are the system's (« Same as System » is put in French by zoom-toolkit-messages.mjs).
+const DEVICES = `${CARD} > div:has(#uikit-preview-speaker-select)`;
+const DEVICE = name => `${DEVICES} div.relative:has(> #uikit-preview-${name}-select)`;
+export const PHONE_WIDTH = '(max-width: 1023.98px)';
+export const DEVICE_LABELS = Object.freeze({ speaker: 'Haut-parleur', mic: 'Micro', camera: 'Caméra' });
+export const PREVIEW_CAPTIONS = Object.freeze({ mic: 'Son', camera: 'Caméra' });
+const PREVIEW_BUTTON = name => `[data-testid="zoom-room"] #uikit-preview-${name}-button`;
 const GROUP_NAME = `${HEADER} div[title]:has(> span.truncate)`;
 export const GROUP_LABELS = 20;
 const ROOM_STYLE = `[data-testid="zoom-room"] div[style*="height: 100svh"] { height: 100% !important; }
@@ -144,6 +165,18 @@ ${PREVIEW}:has(> div[style*="width: 190px"]) { flex-basis: 253px !important; }
 ${PREVIEW} > div { width: auto !important; height: 100% !important; max-width: 100% !important; margin-bottom: 0 !important; }
 ${PREVIEW} video-player { width: 100% !important; }
 ${CARD} > div:has(#uikit-preview-join-button) { position: sticky !important; bottom: 0 !important; z-index: 1 !important; background: inherit !important; }
+@media ${PHONE_WIDTH} {
+${DEVICES} { flex-direction: column !important; gap: 0.5rem !important; margin-bottom: 1rem !important; }
+${DEVICES} > div { width: 100% !important; padding: 0 !important; }
+${DEVICES} div.relative > div { display: none !important; }
+${DEVICES} select { height: 2.75rem !important; min-height: 2.75rem !important; padding-left: 7rem !important; padding-right: 2.25rem !important; font-size: 1rem !important; }
+${DEVICES} div.relative::before { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); z-index: 10; pointer-events: none; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+${Object.entries(DEVICE_LABELS).map(([name, label]) => `${DEVICE(name)}::before { content: "${label}"; }`).join('\n')}
+${DEVICES} div.relative::after { content: "" !important; position: absolute !important; right: 0.875rem !important; top: 50% !important; width: 0.5rem !important; height: 0.5rem !important; border-right: 2px solid currentColor !important; border-bottom: 2px solid currentColor !important; transform: translateY(-70%) rotate(45deg) !important; pointer-events: none !important; opacity: 0.6 !important; }
+${Object.keys(PREVIEW_CAPTIONS).map(PREVIEW_BUTTON).join(', ')} { display: inline-flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 0.125rem !important; min-width: 3.5rem !important; min-height: 2.75rem !important; padding: 0.25rem 0.5rem !important; }
+${Object.entries(PREVIEW_CAPTIONS).map(([name, caption]) => `${PREVIEW_BUTTON(name)}::after { content: "${caption}" !important; font-size: 0.6875rem !important; line-height: 1 !important; font-weight: 600 !important; }`).join('\n')}
+${HEADER} button.bg-red-500 { display: none !important; }
+}
 @media (orientation: landscape) and (max-height: 32rem) {
 ${SCREEN} { align-items: stretch !important; }
 ${CARD} { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) auto auto auto auto minmax(0, 1fr) !important; column-gap: 1rem !important; height: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0.5rem 1rem !important; }
@@ -154,6 +187,8 @@ ${CARD} > div:has(#uikit-preview-name-input) > div { width: 100% !important; }
 ${CARD} > div:has(#uikit-preview-speaker-select) { grid-row: 4 !important; }
 ${CARD} > div:has(#uikit-preview-join-button) { grid-row: 5 !important; padding: 0.25rem 0 !important; margin-bottom: 0 !important; }
 ${PREVIEW} { grid-column: 1 !important; grid-row: 1 / -1 !important; min-height: 0 !important; margin: 0 !important; align-items: center !important; justify-content: center !important; overflow: hidden !important; }
+${DEVICES} { gap: 0.25rem !important; margin-bottom: 0.25rem !important; }
+${DEVICES} button { display: none !important; }
 }
 [data-testid="zoom-room"] #uikit-whiteboard-container[style*="height: 75%"] { height: max(75%, calc(100% - 8.5rem)) !important; }
 ${HEADER} h1 { display: none !important; }
@@ -169,22 +204,24 @@ const loadToolkit = () => import('@zoom/videosdk-ui-toolkit');
 // the safe area, and lets every tap through; on a computer it is a line above the room.
 const NOTICE = 'pointer-events-none z-30 rounded-lg border bg-card p-3 text-sm shadow-md max-lg:fixed max-lg:left-[max(0.5rem,env(safe-area-inset-left))] max-lg:right-[max(0.5rem,env(safe-area-inset-right))] max-lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
 
-export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, onHands, link }) {
+export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, onHands, onGroup, link }) {
   const container = useRef(null);
-  const callbacks = useRef({ onLeft, onError, onJoined, onNewer, onHands, link });
+  const callbacks = useRef({ onLeft, onError, onJoined, onNewer, onHands, onGroup, link });
   const [closing, setClosing] = useState(false);
   const [audio, setAudio] = useState(null);
   const [notice, setNotice] = useState(null);
   const [hands, setHands] = useState(null);
+  const [group, setGroup] = useState(null);
   const room = useRef(null);
   const boardOpen = useRef(false);
-  useEffect(() => { callbacks.current = { onLeft, onError, onJoined, onNewer, onHands, link }; });
+  useEffect(() => { callbacks.current = { onLeft, onError, onJoined, onNewer, onHands, onGroup, link }; });
   const { token, sessionName, displayName, role } = embed;
   useEffect(() => {
     setClosing(false);
     setAudio(null);
     setNotice(null);
     setHands(null);
+    setGroup(null);
     boardOpen.current = false;
     // A share or a whiteboard starting: one notice, for NOTICE_MS; it goes sooner when
     // what it is about stops. The whiteboard's read-only line is that notice, shown each
@@ -222,10 +259,11 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
       onAudio: setAudio,
       hands: role === 'host' ? 'teacher' : 'learner',
       onHands: setHands,
+      onGroup: setGroup,
     });
     room.current = started;
     const link = callbacks.current.link;
-    const handle = { announceNewer: () => started.announceNewer(), hands: started.hands };
+    const handle = { announceNewer: () => started.announceNewer(), hands: started.hands, groups: started.groups };
     if (link) link.current = handle;
     return () => {
       if (room.current === started) room.current = null;
@@ -257,6 +295,9 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
   // The hands go up to the page's bar; none while the room closes.
   useEffect(() => { callbacks.current.onHands?.(closing ? null : hands); }, [hands, closing]);
   useEffect(() => () => callbacks.current.onHands?.(null), []);
+  // So does the group state (the phone bar's « Revenir à la salle principale »).
+  useEffect(() => { callbacks.current.onGroup?.(closing ? null : group); }, [group, closing]);
+  useEffect(() => () => callbacks.current.onGroup?.(null), []);
   // The notice goes after NOTICE_MS; the « turn your phone » part goes as soon as the
   // phone is turned (the read-only line keeps its time).
   const noticeAt = notice?.at ?? null;

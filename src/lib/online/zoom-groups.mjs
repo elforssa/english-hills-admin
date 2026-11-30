@@ -69,3 +69,53 @@ export function correctGroupTimer(win, onOpen) {
     return false;
   }
 }
+
+// Coming back from a group on a phone (UI/UX audit of 2026-11-29, step 2, P0-4). The
+// toolkit's phone header has a red leave button whose window is English and whose
+// highlighted « Leave » leaves the whole lesson; the room hides that button below `lg`
+// and its own bar offers « Quitter » and, inside a group, « Revenir à la salle
+// principale ». Facts read in the pinned toolkit bundle (2.5.0-1) and the SDK typings:
+//   - the toolkit's « To Main » calls `getSubsessionClient().leaveSubsession()`, and it
+//     shows it only when the groups' option `isBackToMainSessionEnabled` is on or the
+//     participant is the host or a manager;
+//   - the SDK refuses `leaveSubsession()` (code 7505, SUBSESSION_EXIT_RESTRICTED) unless
+//     that option is on, the groups are closing, the host is inviting everybody back, or
+//     the participant is the host or a manager;
+//   - inside a group `getUserStatus()` is 'in room' and `getSubsessionStatus()` is 2
+//     (in progress) or 3 (closing).
+// Nothing is decided here that Zoom does not decide: the button is offered when Zoom
+// would accept the call, and a refusal only puts the button back.
+export const GROUP_STATUS = Object.freeze({ inProgress: 2, closing: 3 });
+// Zoom's events for a change of the groups' status and of this participant's own group.
+export const GROUP_EVENTS = Object.freeze(['subsession-state-change', 'subsession-user-update']);
+export const GROUP_TEXT = Object.freeze({ back: 'Revenir à la salle principale' });
+
+// { inGroup, canReturn } for this participant, read from the SDK client the toolkit
+// exposes. Anything unreadable counts as « not in a group » (no button).
+export function groupState(win) {
+  try {
+    const client = win?.zmClient;
+    const sub = client?.getSubsessionClient?.();
+    const status = sub?.getSubsessionStatus?.();
+    const inGroup = sub?.getUserStatus?.() === 'in room' && (status === GROUP_STATUS.inProgress || status === GROUP_STATUS.closing);
+    if (!inGroup) return { inGroup: false, canReturn: false };
+    const self = client.getCurrentUserInfo?.() || {};
+    const options = sub.getSubsessionOptions?.() || {};
+    return { inGroup: true, canReturn: options.isBackToMainSessionEnabled === true || status === GROUP_STATUS.closing || !!(self.isHost || self.isManager) };
+  } catch {
+    return { inGroup: false, canReturn: false };
+  }
+}
+
+// The return to the main room: the SDK's public call, as the toolkit's « To Main » makes
+// it. Resolves to { ok: true } or { ok: false, code } (never throws).
+export async function leaveGroup(win) {
+  try {
+    const sub = win?.zmClient?.getSubsessionClient?.();
+    if (typeof sub?.leaveSubsession !== 'function') return { ok: false, code: 'unavailable' };
+    await sub.leaveSubsession();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, code: error?.errorCode ?? error?.type ?? 'error' };
+  }
+}

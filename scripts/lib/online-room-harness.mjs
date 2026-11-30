@@ -69,6 +69,7 @@ function App() {
   const [state, setState] = useState({ phase: 'checking' });
   const [tookOver, setTookOver] = useState(null);
   const [hands, setHands] = useState(null);
+  const [group, setGroup] = useState(null);
   const [, rerender] = useState(0);
   const guard = useRef(null);
   const displaced = useRef(false);
@@ -131,7 +132,8 @@ function App() {
   return (
     <AdminShell><RoomFrame inRoom={state.phase === 'in_room'}>
       <p data-testid="phase" className="sr-only">{state.phase}</p>
-      <RoomHeader back="/portal" inRoom={state.phase === 'in_room'} hands={state.phase === 'in_room' ? hands : null} link={roomLink} />
+      <RoomHeader back="/portal" inRoom={state.phase === 'in_room'} hands={state.phase === 'in_room' ? hands : null}
+        group={state.phase === 'in_room' ? group : null} card={!['checking', 'joining', 'in_room'].includes(state.phase)} link={roomLink} />
       {state.phase === 'other_tab' && <div data-testid="room-other-tab"><p>Vous êtes déjà connecté à ce cours dans un autre onglet.</p><button onClick={takeThisTab}>Utiliser cet onglet</button></div>}
       {state.phase === 'displaced' && <p data-testid="room-displaced">Ce cours est maintenant ouvert dans un autre onglet.</p>}
       {state.phase === 'superseded' && <div data-testid="room-superseded"><p>{ROOM_PASS_TEXT.superseded}</p><button onClick={join}>{ROOM_PASS_TEXT.useThisDevice}</button></div>}
@@ -139,8 +141,8 @@ function App() {
       {state.phase === 'ended' && <div data-testid="room-ended"><p>{ROOM_PASS_TEXT.ended}</p><a href="/portal">{ROOM_PASS_TEXT.quit}</a></div>}
       {state.phase === 'left' && state.reason && <p data-testid="room-left-reason">{state.reason}</p>}
       {state.phase === 'in_room' && tookOver && <p className="rounded-lg border bg-card p-3 text-sm" role="status" data-testid="room-took-over">{tookOver}</p>}
-      {state.phase === 'in_room' && <ZoomRoom embed={state.embed} onLeft={onLeft} onError={onError} onJoined={onJoined} onNewer={onNewer} onHands={setHands} link={roomLink} />}
-      {state.phase === 'refused' && <div data-testid="room-refused" data-code={String(state.code)}><p>{state.room.text}</p>{state.room.retry && <button onClick={join}>Réessayer</button>}{state.room.quit && <a href="/portal">{ROOM_PASS_TEXT.quit}</a>}</div>}
+      {state.phase === 'in_room' && <ZoomRoom embed={state.embed} onLeft={onLeft} onError={onError} onJoined={onJoined} onNewer={onNewer} onHands={setHands} onGroup={setGroup} link={roomLink} />}
+      {state.phase === 'refused' && <div data-testid="room-refused" data-code={String(state.code)}><p>{state.room.text}</p>{state.room.retry && <button onClick={join}>Réessayer</button>}{state.room.quit ? <a href="/portal">{ROOM_PASS_TEXT.quit}</a> : <a href="/portal" data-testid="room-card-quit">{ROOM_PASS_TEXT.quit}</a>}</div>}
     </RoomFrame></AdminShell>
   );
 }
@@ -190,7 +192,12 @@ window.zmClient = {
   getCurrentUserInfo: () => z.users.find(user => user.self) || { userId: 1 },
   removeUser: userId => { log('removeUser:' + userId); z.removed.push(userId); if (z.refuseRemove) return Promise.reject(new Error('refused')); z.users = z.users.filter(user => user.userId !== userId); return Promise.resolve(''); },
   getCommandClient: () => ({ send: text => { z.sent.push(text); return Promise.resolve(''); } }),
-  getSubsessionClient: () => ({ getUserStatus: () => 'initial' }),
+  getSubsessionClient: () => ({
+    getUserStatus: () => (z.group?.inGroup ? 'in room' : 'initial'),
+    getSubsessionStatus: () => (z.group ? z.group.status ?? 2 : 1),
+    getSubsessionOptions: () => ({ isBackToMainSessionEnabled: z.group?.allowReturn !== false }),
+    leaveSubsession: () => { log('leaveSubsession'); if (z.group?.refuse) return Promise.reject({ errorCode: 7505 }); return Promise.resolve(''); },
+  }),
 };
 z.closeWith = reason => { z.inSession = false; z.emit('connection-change', { state: 'Closed', reason }); };
 z.close = () => { for (const fn of [...z.closed]) fn(); };
@@ -295,7 +302,7 @@ export const SHELL_OUTLINE = [
   { path: 'src/app/(admin)/online/room/[id]/page.jsx', from: "<RoomFrame inRoom={state.phase === 'in_room'}>", depth: 1, keep: inRoom, lines: [
     'RoomFrame',
     '  RoomHeader',
-    '  {!valid} p.rounded-lg border bg-card p-6 text-sm',
+    '  {!valid} div.space-y-3 rounded-lg border bg-card p-6',
     "  {state.phase === 'in_room' && tookOver} p.rounded-lg border bg-card p-3 text-sm",
     '  {room}',
   ] },
