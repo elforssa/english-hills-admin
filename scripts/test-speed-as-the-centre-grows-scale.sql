@@ -9,7 +9,7 @@
 \endif
 begin;
 set local session_replication_role = replica;
-truncate public.payroll, public.activity_log, public.attendance, public.assessments, public.placement_tests,
+truncate public.activity_log, public.attendance, public.assessments, public.placement_tests,
   public.receipts, public.charges, public.enrollments, public.family_links, public.students,
   public.groups, public.teachers cascade;
 delete from public.profiles where email like '%@batchg.test' or email like '%@scg.test';
@@ -46,8 +46,8 @@ update public.students s set groupe_id = e.group_id from public.enrollments e wh
 insert into public.enrollments (id, student_id, status, session_type, school_year)
 select gen_random_uuid(), id, 'Confirmed', 'Yearly', '2027/2028' from public.students where ('x' || left(id::text, 1))::bit(4)::int = 0;
 
-insert into public.charges (id, created_at, student_id, session_type, service_description, plan_type, gross_amount, discount_amount, due_date, legacy, school_year)
-select gen_random_uuid(), s.created_at, s.id, 'Yearly', 'Formation annuelle', 'Standard', 6000, 0,
+insert into public.charges (id, created_at, student_id, session_type, service_description, gross_amount, discount_amount, due_date, legacy, school_year)
+select gen_random_uuid(), s.created_at, s.id, 'Yearly', 'Formation annuelle', 6000, 0,
        current_date + ((n * 30) - 45), true, '2026/2027'
 from public.students s cross join generate_series(1, 2) n where n = 1 or ('x' || left(s.id::text, 1))::bit(4)::int < 8;
 
@@ -69,8 +69,7 @@ insert into public.family_links (student_id, relation, profile_id, invite_email,
 select id, r, p::uuid, 'fam@batchg.test', 'active', now() from (select id, row_number() over (order by full_name) rn from public.students where deleted_at is null) s
 join (values (1,'parent','c0000000-0000-4000-8000-000000000005'),(2,'parent','c0000000-0000-4000-8000-000000000005'),(3,'self','c0000000-0000-4000-8000-000000000006')) v(rn, r, p) using (rn);
 
-insert into public.payroll (teacher_id, teacher_name, mois, annee, contract_type, salaire_brut, salaire_net, statut)
-select t.id, t.full_name, m, '2026', 'Employé', 8000, 7000, 'Validé' from public.teachers t cross join unnest(array['Janvier','Février','Mars','Avril','Mai','Juin','Septembre','Octobre']) m;
+-- Plan UFR-r1 Release B (144): payroll and its report are removed; no payroll rows.
 insert into public.activity_log (created_at, actor_id, actor_email, action, target_table, target_id, changed_columns, before, after)
 select now() - (i || ' minutes')::interval, 'c0000000-0000-4000-8000-000000000001', 'director@batchg.test',
        (array['INSERT','UPDATE','UPDATE','DELETE'])[1 + i % 4], (array['students','receipts','enrollments','charges'])[1 + i % 4],
@@ -79,7 +78,7 @@ select now() - (i || ' minutes')::interval, 'c0000000-0000-4000-8000-00000000000
 from generate_series(1, 30000 * :k) i;
 commit;
 analyze public.students, public.enrollments, public.charges, public.receipts, public.attendance, public.assessments,
-  public.placement_tests, public.activity_log, public.payroll, public.groups, public.teachers, public.profiles, public.family_links;
+  public.placement_tests, public.activity_log, public.groups, public.teachers, public.profiles, public.family_links;
 select 'students', count(*) from public.students union all select 'enrollments', count(*) from public.enrollments
 union all select 'charges', count(*) from public.charges union all select 'receipts', count(*) from public.receipts
 union all select 'attendance', count(*) from public.attendance union all select 'activity_log', count(*) from public.activity_log;

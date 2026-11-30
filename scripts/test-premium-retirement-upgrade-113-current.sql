@@ -7,11 +7,12 @@ begin;
 
 do $$
 begin
- -- The migration rewrote no row.
+ -- The migration rewrote no row. Plan UFR-r1 (144) drops the plan_type column of both
+ -- tables; every other value of every row is compared.
  if exists(select 1 from rehearsal113.snapshot s left join public.charges c on c.id=s.id
-            where s.stage='setup' and s.kind='charge' and to_jsonb(c) is distinct from s.row)
+            where s.stage='setup' and s.kind='charge' and to_jsonb(c) is distinct from s.row - 'plan_type')
   or exists(select 1 from rehearsal113.snapshot s left join public.receipts r on r.id=s.id
-            where s.stage='setup' and s.kind='receipt' and to_jsonb(r) is distinct from s.row) then
+            where s.stage='setup' and s.kind='receipt' and to_jsonb(r) is distinct from s.row - 'plan_type') then
   raise exception 'Migration 113 changed an existing charge or receipt';
  end if;
 end $$;
@@ -94,7 +95,7 @@ begin
            left join rehearsal113.snapshot s on s.stage='setup' and s.kind='receipt'
              and s.id=(select x.id from public.receipts x where x.charge_id=c.id and x.id<>r.id order by x.created_at limit 1)
  loop
-  if v.plan_type is not null then raise exception 'Instalment % stored a plan value', v.k; end if;
+  if to_jsonb(v) ? 'plan_type' then raise exception 'Instalment % has a plan field (144 drops it)', v.k; end if;
   if v.k in ('a','b') and (v.service_description <> 'Yearly · 2026/2027' or v.school_year_snapshot <> '2026/2027') then
    raise exception 'Instalment % on a dated charge kept the old text: %', v.k, v.service_description; end if;
   -- Owner amendment (2026-10-08): an undated non-legacy Yearly charge keeps its own text, as in 112.
@@ -128,9 +129,9 @@ begin
  end if;
  -- Charge rows and every first receipt are byte-identical to before.
  if exists(select 1 from rehearsal113.snapshot s left join public.charges c on c.id=s.id
-            where s.stage='setup' and s.kind='charge' and to_jsonb(c) is distinct from s.row)
+            where s.stage='setup' and s.kind='charge' and to_jsonb(c) is distinct from s.row - 'plan_type')
   or exists(select 1 from rehearsal113.snapshot s left join public.receipts r on r.id=s.id
-            where s.stage='setup' and s.kind='receipt' and to_jsonb(r) is distinct from s.row) then
+            where s.stage='setup' and s.kind='receipt' and to_jsonb(r) is distinct from s.row - 'plan_type') then
   raise exception 'An instalment changed a charge row or an earlier receipt';
  end if;
 end $$;
@@ -144,8 +145,8 @@ begin
   r := public.create_charge_payment(jsonb_build_object('student_id','b1130000-0000-0000-0000-0000000000a1','session_type','Yearly',
    'school_year','2027/2028','gross_amount',100,'payment_amount',10,'payment_date',public.business_date(),'payment_method','Espèces',
    'idempotency_key',gen_random_uuid()) || v_payload);
-  if (select service_description||'|'||plan_type from public.charges where id=(r->>'charge_id')::uuid) <> 'Yearly · 2027/2028|Standard'
-   or (select service_description||'|'||coalesce(plan_type,'NULL') from public.receipts where id=(r->>'receipt_id')::uuid) <> 'Yearly · 2027/2028|NULL' then
+  if (select service_description from public.charges where id=(r->>'charge_id')::uuid) <> 'Yearly · 2027/2028'
+   or (select service_description from public.receipts where id=(r->>'receipt_id')::uuid) <> 'Yearly · 2027/2028' then
    raise exception 'Post-113 Yearly charge with payload % stored a plan word', v_payload;
   end if;
  end loop;

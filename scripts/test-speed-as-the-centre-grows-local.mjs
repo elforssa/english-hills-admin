@@ -270,7 +270,6 @@ begin
       ('activity_filtered', $q$select count(*) from public.list_activity_log(p_table => 'receipts', p_search => 'director')$q$),
       ('activity_tables', $q$select count(*) from public.list_activity_log_tables()$q$),
       ('report_attendance_90', $q$select count(*) from public.report_attendance_daily(90)$q$),
-      ('report_payroll', $q$select count(*) from public.report_payroll_by_teacher(2026)$q$),
       ('report_student_mix', $q$select count(*) from public.report_student_mix()$q$),
       ('report_years', $q$select count(*) from public.report_years()$q$)) x(kind, q) loop
     continue when k.kind = 'students_export' and p_identity = 'receptionist';
@@ -289,7 +288,7 @@ grant execute on procedure scg_budget.run(text) to authenticated;`);
   console.table(rows);
   const BUDGET = { students_list: 300, students_list_search: 300, students_list_overdue: 300, students_export: 300,
     activity_first_page: 100, activity_deep_page: 100, activity_filtered: 100, activity_tables: 100,
-    report_attendance_90: 300, report_payroll: 300, report_student_mix: 300, report_years: 300 };
+    report_attendance_90: 300, report_student_mix: 300, report_years: 300 };
   // The activity log is a director/admin screen. For a caller RLS gives no row (the
   // receptionist) a call walks the index to its end, like the direct table read it
   // already may issue; it is reported, not gated, and the function adds no role shortcut.

@@ -126,9 +126,7 @@ const CASES = [
   ['save_receptionist_group', receptionist, 'save_receptionist_group', { p_group: id('group'), p_expected_updated_at: old, p_changes: { name: 'NRC renamed' } }, 'Group unavailable or stale'],
   ['assign_receptionist_student_group', receptionist, 'assign_receptionist_student_group', { p_student: id('student'), p_enrollment: null, p_group: id('group'), p_student_updated_at: old, p_enrollment_updated_at: null }, 'Student unavailable or stale'],
   ['append_receptionist_enrollment_document', receptionist, 'append_receptionist_enrollment_document', { p_enrollment: id('enrollment'), p_expected_updated_at: old, p_asset: 'enrollment-documents/nrc.pdf' }, 'Enrollment unavailable or stale'],
-  ['save_receptionist_premium_session', receptionist, 'save_receptionist_premium_session', { p_session: randomUUID(), p_expected_updated_at: old, p_changes: { status: 'Cancelled' } }, 'Premium session unavailable or stale'],
-  ['save_receptionist_premium_membership', receptionist, 'save_receptionist_premium_membership', { p_membership: randomUUID(), p_expected_updated_at: old }, 'Membership unavailable or stale'],
-  ['save_receptionist_premium_attendance', receptionist, 'save_receptionist_premium_attendance', { p_session: randomUUID(), p_student: id('student'), p_status: 'Present', p_expected_updated_at: old }, 'Premium attendance unavailable'],
+  // Plan UFR-r1 Release B (144): the three workshop commands are dropped with their tables.
   // CRM lead, placement and enrollment commands (stale versions).
   // M-A2 (137) revoked crm_complete_task and crm_record_conversation_decision; their stale-lead
   // conflict is reached through the replacement commands (the wrappers' 42501 refusal is below).

@@ -86,8 +86,8 @@ for (const role of ['teacher','parent','student','pending',null]) {
     assert.equal(hasCapability(role, capability), false);
 }
 for (const capability of ['canViewFinanceAnalytics','canManageUsers','canManageSystemSettings',
-  'canViewTeacherCompensation','canManagePayroll','canManageIntegrations','canCorrectFinance',
-  'canImportStudents','canExportStudents','canIssueCertificates','canDecideLeaveRequests','canWriteStudentRecords'])
+  'canViewTeacherCompensation','canManageIntegrations','canCorrectFinance',
+  'canImportStudents','canExportStudents','canIssueCertificates','canWriteStudentRecords'])
   assert.equal(hasCapability('receptionist', capability), false);
 // RPW-r2 item 2: programme, level and source while the learner is in no group (the admin rule).
 assert.equal(hasCapability('receptionist', 'canEditStudentProgramme'), true);

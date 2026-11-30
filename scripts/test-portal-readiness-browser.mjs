@@ -101,7 +101,6 @@ try {
     -- Another teacher's group (not listed for this teacher) and academic rows to list.
     insert into public.groups(id, name, session_type, niveau, annee) values ('${ids.otherGroup}', 'Groupe ${run} autre', 'Yearly', 'Child 1', '2026-2027');
     insert into public.portfolios(student_id, student_name, title, project_type) values ('${ids.child}', 'Sara ${run}', 'T1 portfolio ${run}', 'Other');
-    insert into public.learning_assessments(student_id, student_name, date_assessment, kolb_style) values ('${ids.child}', 'Sara ${run}', current_date, 'Diverging');
     insert into public.family_links(student_id, relation, profile_id, invite_email, status, activated_at) values
       ('${ids.child}', 'parent', '${users.parent.id}', '${users.parent.email}', 'active', now()),
       ('${ids.adult}', 'self', '${users.student.id}', '${users.student.email}', 'active', now());
@@ -249,7 +248,6 @@ try {
     set local eh.enrollment_command = on;
     delete from public.attendance where student_id in ('${ids.child}', '${ids.other}', '${ids.adult}');
     delete from public.portfolios where student_id in ('${ids.child}', '${ids.other}', '${ids.adult}');
-    delete from public.learning_assessments where student_id in ('${ids.child}', '${ids.other}', '${ids.adult}');
     delete from public.enrollments where student_id in ('${ids.child}', '${ids.other}', '${ids.adult}');
     delete from public.students where id in ('${ids.child}', '${ids.other}', '${ids.adult}');
     delete from public.groups where id in ('${ids.group}', '${ids.otherGroup}');

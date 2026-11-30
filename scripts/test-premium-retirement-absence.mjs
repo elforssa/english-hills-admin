@@ -1,6 +1,6 @@
 // Formule/Premium retirement absence guard (plan premium-retirement.md, Release A),
 // extended to payroll, leave requests and learning-style assessments (plan
-// unused-features-removal.md UFR-r1, Release A). Scans every application source file,
+// unused-features-removal.md UFR-r1, Releases A and B). Scans every application source file,
 // the receipt PDF/e-mail builders and the Edge Functions. Dependency-free; run by `npm test`.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -32,8 +32,8 @@ const rules = [
   ['plan_type / planType', /\bplan_type\b|\bplanType\b/],
   ['Standard as a formule value', /\bStandard\b/],
 ];
-// UFR-r1 Release A: payroll, leave requests and learning-style assessments. The tables
-// stay until Release B (migration 144); no application code may name them.
+// UFR-r1: payroll, leave requests and learning-style assessments. Release A removed the
+// screens, Release B (migration 144) the tables and capabilities; no application code may name them.
 const ufrRules = [
   ['payroll', /payroll/i],
   ['leave_request / LeaveRequest / leave-requests', /leave_requests?|LeaveRequests?|leave-requests/],
@@ -48,14 +48,9 @@ rules.push(...ufrRules);
 // Each must match at least once, so a stale exception fails the guard.
 // TeacherForm.jsx (pay fields, owner decision), sentry-scrub.js (pay keys in its redaction
 // list) and the online page (« Base de la paie manuelle ») are kept on purpose and match no rule.
-const allowed = [
-  ['src/lib/roleAccess.mjs', 'payroll', /^  canManagePayroll: \{ sql: 'manage_payroll', roles: management \},$/,
-    'capability kept in both lists until Release B removes it with the SQL row (ADR-018 parity)'],
-  ['src/lib/roleAccess.mjs', 'leave_request / LeaveRequest / leave-requests', /^  canViewLeaveRequests: \{ sql: 'view_leave_requests', roles: operations \},$/,
-    'capability kept in both lists until Release B removes it with the SQL row (ADR-018 parity)'],
-  ['src/lib/roleAccess.mjs', 'leave_request / LeaveRequest / leave-requests', /^  canDecideLeaveRequests: \{ sql: 'decide_leave_requests', roles: management \},$/,
-    'capability kept in both lists until Release B removes it with the SQL row (ADR-018 parity)'],
-];
+// UFR-r1 Release B removed the last three (the capabilities kept for ADR-018 parity until
+// migration 144 removed their SQL rows in the same commit): none is left.
+const allowed = [];
 const used = new Set();
 
 const violations = [];
@@ -93,12 +88,17 @@ for (const route of ['/payroll', '/leave-requests', '/learning-assessments']) {
   assert.equal(loginDestination('receptionist', route), '/crm/leads', route);
   assert.notEqual(safeReturnTo(route), route, route);
 }
-// UFR-r1 Release A keeps the three capabilities in JavaScript (Release B removes them with SQL).
+// UFR-r1 Release B removes the three capabilities from JavaScript and SQL (migration 144) together.
 const { CAPABILITIES } = await import('../src/lib/roleAccess.mjs');
-assert.deepEqual(['canManagePayroll', 'canViewLeaveRequests', 'canDecideLeaveRequests'].map(c => CAPABILITIES[c]?.sql),
-  ['manage_payroll', 'view_leave_requests', 'decide_leave_requests']);
+for (const capability of ['canManagePayroll', 'canViewLeaveRequests', 'canDecideLeaveRequests']) {
+  assert(!Object.hasOwn(CAPABILITIES, capability), `${capability} must be removed`);
+}
+for (const sql of ['manage_payroll', 'view_leave_requests', 'decide_leave_requests']) {
+  assert(!Object.values(CAPABILITIES).some(c => c.sql === sql), `${sql} must be removed`);
+}
 
-// Notification rows of the retired type (kept until Release B) show the generic label, never raw type text.
+// Notification rows of an unknown type show the generic label, never raw type text (Release B
+// deleted the premium_homework rows; the fallback stays for any other unknown type).
 const read = path => readFileSync(join(root, path), 'utf8');
 assert.match(read('src/app/(admin)/notifications/page.jsx'), /\{TYPE_LABELS\[n\.type\] \|\| TYPE_LABELS\.general\}/);
 for (const portal of ['teacher-portal', 'parent-portal', 'student-portal']) {

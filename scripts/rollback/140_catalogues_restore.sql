@@ -1,4 +1,5 @@
 -- Restore for migration 140 (RWR-r5 PR B2, M-B2: catalogues).
+-- Not applicable once migration 144 is applied (plan UFR-r1 Release B): 144 drops tables, columns and functions this file would restore or name; recovery after 144 is a forward fix or the pre-144 dump.
 -- Plan §10, M-B2 row: « additive. The FK on crm_leads.session_type is dropped; the old
 -- 8-value check is restored only after d4_revert() (D4 may have written codes outside
 -- it), or else restored not valid so existing rows aren't rejected. »

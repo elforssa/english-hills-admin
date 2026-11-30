@@ -41,9 +41,6 @@ export const CAPABILITIES = Object.freeze({
   canManageLearningRecords: { sql: 'manage_learning_records', roles: operations },
   canViewCertificates: { sql: 'view_certificates', roles: operations },
   canAddTeacher: { sql: 'add_teacher', roles: operations },
-  // Kept until Release B of plan UFR-r1 (migration 144 removes it from SQL in the same
-  // commit; ADR-018 parity). No screen uses it since Release A.
-  canViewLeaveRequests: { sql: 'view_leave_requests', roles: operations },
   // Stage 4: communication, payment notes, dashboard and reports without finance.
   canEmailFamilies: { sql: 'email_families', roles: operations },
   canMessageOffice: { sql: 'message_office', roles: operations },
@@ -58,9 +55,6 @@ export const CAPABILITIES = Object.freeze({
   canViewFinanceCorrections: { sql: 'view_finance_corrections', roles: management },
   canViewTeacherWorkload: { sql: 'view_teacher_workload', roles: management },
   canIssueCertificates: { sql: 'issue_certificates', roles: management },
-  // Kept until Release B of plan UFR-r1 (migration 144 removes it from SQL in the same
-  // commit; ADR-018 parity). No screen uses it since Release A.
-  canDecideLeaveRequests: { sql: 'decide_leave_requests', roles: management },
   // Direct writes to the learner table (row policies). Without it, the shared learner form
   // saves through save_receptionist_student.
   canWriteStudentRecords: { sql: 'write_student_records', roles: management },
@@ -72,9 +66,6 @@ export const CAPABILITIES = Object.freeze({
   canManageUsers: { sql: 'manage_users', roles: management },
   canManageSystemSettings: { sql: 'manage_system_settings', roles: management },
   canViewTeacherCompensation: { sql: 'view_teacher_compensation', roles: management },
-  // Kept until Release B of plan UFR-r1 (migration 144 removes it from SQL in the same
-  // commit; ADR-018 parity). No screen uses it since Release A.
-  canManagePayroll: { sql: 'manage_payroll', roles: management },
   canManageIntegrations: { sql: 'manage_integrations', roles: director },
   canViewMarketingAnalytics: { sql: 'view_marketing_analytics', roles: director },
   canCorrectFinance: { sql: 'correct_finance', roles: director },

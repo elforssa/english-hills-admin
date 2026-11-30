@@ -2,9 +2,9 @@
 
 Working ledger of the master coordinator session for the SaaS-readiness queue. It records the queue, the state of each item, the owner's decisions, pull requests and what is waiting on the owner, so that a fresh coordinator session can resume from this file alone. It is a tracking record, not an authority: [AGENTS.md](../../AGENTS.md), [CURRENT_STATE](CURRENT_STATE.md) and [OWNER_DECISIONS](OWNER_DECISIONS.md) win on any conflict.
 
-- **Last updated:** 2026-11-29 (Release A is PR #236; this ledger, the brief, the audit and the OWNER_DECISIONS section travel in that PR; waiting for its independent review).
-- **Where this ledger lives:** working copy on branch `docs/saas-ledger-catch-up` (pushed, no PR), kept current between reviewed PRs; a copy is added to each PR that goes to an independent review (first: Release A, PR #236). PR #234 held the first version and is superseded by PR #236 once the owner agrees to close it.
-- **`origin/main` when last read:** `f0ba220` (PR #235). Latest migration on main and in Production: **143**. Next free number: **144**.
+- **Last updated:** 2026-11-29 (Release B is PR #237, with this ledger and the OWNER_DECISIONS correction; waiting for its independent review).
+- **Where this ledger lives:** working copy on branch `docs/saas-ledger-catch-up` (pushed, no PR), kept current between reviewed PRs; a copy is added to each PR that goes to an independent review (first: Release A, PR #236). PR #234 held the first version; it was closed unmerged on 2026-11-29 as superseded by PR #236.
+- **`origin/main` when last read:** `5cc9138` (PR #236). Latest migration on main and in Production: **143**. Next free number: **144**.
 
 ## Standing rules from the owner (2026-11-28)
 
@@ -31,7 +31,7 @@ Working ledger of the master coordinator session for the SaaS-readiness queue. I
 | # | Item | State | Next step | Waiting on |
 | --- | --- | --- | --- | --- |
 | 1 | Migration 143 (PR #232) | **Done.** Merged `ff8fb55` 2026-11-28 20:09 UTC, 143 applied 20:08 UTC, deployed; release record PR #233 merged `ad62fc3` | None for this queue | Owner's on-screen check (a real sign-in, the finance page's referral breakdown) is still open in CURRENT_STATE; it belongs to the 143 release, not to this queue |
-| 2 | Remove four unused features (Premium leftovers, payroll, learning-style assessments, leave requests) | **Plan APPROVED, architecture only** (owner, 2026-11-28: « Approve as recommended »): UFR-r1 reviewed READY FOR FINAL REVIEW at `16cd5ce`; D1–D5 = A; approval record and status lines added as `09b7118` on PR #235 (record only, design text unchanged; Verify 46190558469 green) | **Plan merged** (#235 squash `f0ba220`, 2026-11-28). **Release A implemented on PR #236** (Tier 3, no database change; not reviewed, not merged, not deployed). Release B not started | Owner-launched independent review of #236 → owner's merge decision (step A2) → on-screen check → Release B implementation (at least one working day after A2) | Owner: review of #236 |
+| 2 | Remove four unused features (Premium leftovers, payroll, learning-style assessments, leave requests) | **Release A MERGED AND DEPLOYED** (#236 squash `5cc9138`, 2026-11-29 09:40 UTC; Production deployment `8143212298` success 09:42 UTC; no database change). Owner's on-screen check done 2026-11-29 from the director account (portal tabs not checked). **Release B implemented on PR #237** (migration `144_unused_features_removal.sql`; not reviewed, **144 not applied**, not merged; no other migration is unreleased) | Owner-launched independent review of #237 → Production steps B2–B9, each with its own approval (pre-checks, backup, rehearsal on the restored copy, student step, homework files, 144, merge). **The one-working-day gap applies to the Production release of 144 (not before 2026-11-30), not to the implementation** | Owner: review of #237 |
 | 2b | Teacher pay fields: remove `taux_horaire`, `salaire_mensuel` and `iban` from `teachers`; keep `contract_type` | **Scheduled by the owner (2026-11-28) as the next small step after Release B.** Not started. Tier 3 (migration on Production data): own count, export, plan, review and release approval; one database change at a time, so it takes its migration number only after 144 is released | Starts after item 2 Release B | — |
 | 3 | Step 1 of the brief, Essentiel modules, each its own outcome: (a) module on/off switches, (b) branding and contacts from settings, (c) one receipt template with the prefix as a setting, (d) programmes, levels, age bands and terms as editable lists | **Not started** | Starts after item 2; (a) first | — |
 | 4 | « New center » script and « update all centers » script | Not in the coordinator's queue yet (brief, order of work 4) | — | — |
@@ -82,6 +82,17 @@ Verdict READY FOR FINAL REVIEW; no blocking finding. The reviewer's notes, to be
 - **N3 (Release B tests):** `scripts/test-receptionist-browser.mjs` and `scripts/test-portal-readiness-browser.mjs` insert rows into removed tables; they need a Release B edit as well as the Release A one.
 - Evidence limits stated by the reviewer: the rolled-back experiment (dropping `plan_type` rewrites no row) was not re-run; Production was not read.
 
+## Review of Release A (PR #236, head `497d105`) — notes to carry
+
+Verdict READY FOR FINAL REVIEW (2026-11-29); no blocking or important finding. Notes:
+
+- **R1:** OWNER_DECISIONS said « the item 2 plan is not yet written or approved » next to the approval bullet. Corrected on the ledger branch; reaches `main` with the next reviewed PR (Release B).
+- **R2:** stale ledger rows (PR #234 open, PR #235 proposed, a separate ledger PR), a six-cell row in a five-column table, and the first-message row on the 2 charges without a marker. Corrected on the ledger branch; reaches `main` with Release B.
+- **R3:** the PR description did not mention the coordinator's documents commit. Corrected in the description on 2026-11-29 (no change of head).
+- **R4:** the plan record says no guide picture shows an open « Enseignants » menu; `q12-enseignants.jpg` shows it open with only « Liste des enseignants ». Conclusion unchanged; wording to correct with Release B.
+- **R5:** the untracked `docs/saas-audit.md` in the main checkout differs from the committed one and blocks a pull of `main` after the merge (see W0).
+- The reviewer notes that the roadmap decisions in OWNER_DECISIONS can only be confirmed as worded by the owner.
+
 ## Points raised at the start and how they were settled (owner, 2026-11-28)
 
 | # | Point | Outcome |
@@ -99,27 +110,35 @@ Verdict READY FOR FINAL REVIEW; no blocking finding. The reviewer's notes, to be
 
 ## Waiting on the owner
 
-- **W0** — PR #236 (Release A): launch the independent review (Tier 3), then the merge decision. Whether PR #234 is closed as superseded.
-- **W1** — the docs PR of this branch: launch its independent review (request prepared by the coordinator), then decide the merge.
+- **W0** — PR #237 (Release B): launch the independent review (Tier 3). Optional: the portal tabs of Release A were not checked on screen.
 
 ## Owner decisions recorded in this queue
 
 | Date | Decision | Source |
 | --- | --- | --- |
-| 2026-11-28 | Remove entirely: Premium leftovers (the five `premium_*` tables, their policies, triggers and functions, the Premium columns, `plan_type` everywhere), payroll (keep the `teachers` table and directory), learning-style assessments, leave requests. Keep portfolios, dismissal and authorized adults. Two releases: (A) application and code, no database change; (B) database after a verified backup. The 1 student and 2 charges still marked Premium become Standard first. No amount or receipt number may change. | Owner's first message to the coordinator |
+| 2026-11-28 | Remove entirely: Premium leftovers (the five `premium_*` tables, their policies, triggers and functions, the Premium columns, `plan_type` everywhere), payroll (keep the `teachers` table and directory), learning-style assessments, leave requests. Keep portfolios, dismissal and authorized adults. Two releases: (A) application and code, no database change; (B) database after a verified backup. The 1 student and 2 charges still marked Premium become Standard first. No amount or receipt number may change. **The part on the 2 charges was replaced by the owner's second message:** they are settled and are not written (see C2 and C3). | Owner's first message to the coordinator |
 | 2026-11-28 | Answers on reviews, `plan_type`, deletion, teacher pay columns (kept for now; recommendation in the plan), permissions, backup and test window: see the table of points above and [OWNER_DECISIONS](OWNER_DECISIONS.md#saas-work-queue--decisions-2026-11-28) | Owner's second message |
 
 ## Sessions, pull requests and SHAs
 
 | Item | Session | Branch | PR | Head SHA | State |
 | --- | --- | --- | --- | --- | --- |
-| Brief, audit, decisions entry, ledger | Coordinator | `docs/saas-ledger` | #234 | see the PR for the current head | Open. Needs the owner-launched review (Tier 2 docs), then the owner's merge decision |
-| Item 2 architecture | `saas-removals-arch` (Fable 5.2) | `claude/docs-saas-removals-plan-37d0d4` | #235 | `16cd5cea185ad5ee8523797a18eac14fae223407` | Plan UFR-r1 proposed; READY FOR INDEPENDENT REVIEW (CI green). Open decisions D1 (`plan_type` on charges and receipts: drop or keep), D2 (rehearse 144 on the restored copy), D3 (withdraw Batch E release E-3), D4 (past activity-log rows), D5 (retention of dump and exports) |
-| Release A implementation | `ufr-release-a` (Opus 5.5) | `claude/feat-unused-features-release-a-8f64b9` | #236 | see the PR: the reviewed head is the one named in the review request | Implemented; author's code head `d96e95f`; the coordinator then added these records (docs only) |
-| Ledger catch-up | Coordinator | `docs/saas-ledger-catch-up` (stacked on `docs/saas-ledger`) | to open after #234 merges | — | Holds ledger and decision entries made after the #234 head was frozen for review |
+| Brief, audit, decisions entry, ledger | Coordinator | `docs/saas-ledger` | #234 | `16a37ff` | Closed unmerged 2026-11-29, superseded by #236 |
+| Item 2 architecture | `saas-removals-arch` (Fable 5.2) | `docs/unused-features-removal-plan` | #235 | reviewed `16cd5cea185ad5ee8523797a18eac14fae223407`; approval record `09b7118` | Reviewed READY FOR FINAL REVIEW, approved (architecture only, D1–D5 = A), merged as `f0ba220` on 2026-11-28 |
+| Release A implementation | `ufr-release-a` (Opus 5.5) | `claude/feat-unused-features-release-a-8f64b9` | #236 | `497d105256efa0c5e706db0d7dbd700425fa3ad7` (author's code `439487c`, plan record `d96e95f`, coordinator's documents `497d105`) | Reviewed READY FOR FINAL REVIEW on that head; merged as `5cc91384533748ea7ba1c5ea4bcfa9018ab185bc` on the owner's « Merge #236 »; deployed |
+| Release B implementation | `ufr-release-b` (Opus 5.5) | `claude/feat-unused-features-release-b-b6ab04` | #237 | the reviewed head is the one named in the review request (author's head `aa1e483`, then the coordinator's records commit, docs only) | Implemented; not to be merged before 144 is applied to Production (plan steps B8–B9) |
+| Ledger working copy | Coordinator | `docs/saas-ledger-catch-up` | none (no standalone ledger PRs) | — | Kept current; copied into each reviewed PR before its review request |
 
 ## Log
 
+- **2026-11-29** — Release B session returned PR #237 (author head `aa1e483`, base `5cc9138`). The author lists 13 differences from the plan text in the PR body and the plan record (among them: 144 holds its own `begin`/`commit`; lock modes for review note 2; `search_students_page` gets a new signature; the two plan wording corrections R4 and N1). The PR also changes `.github/workflows/verify.yml` (the 143 → 144 rehearsal step). Coordinator added this ledger and the OWNER_DECISIONS correction (R1) to the PR, docs only.
+- **2026-11-29** — Coordinator's error corrected at the owner's question: the plan's one-working-day gap is between the Production releases, not before implementing Release B. Release B implementation session launched the same day.
+- **2026-11-29** — Owner's on-screen check of Release A, director account (owner's words): « /payroll returns 404, the reports page has no payroll tile or panel, the three removed pages no longer appear in the menu, and dashboard, finance and reports load normally. The portal tabs were not checked (no teacher, parent or student login used). » The owner's untracked original of `docs/saas-audit.md` in the main checkout was deleted on his instruction.
+- **2026-11-29** — PR #236 merged as `5cc9138` at 09:40:31 UTC (head and CI re-checked just before). Production deployment `8143212298` reported success at 09:42:03 UTC. Signed-out probes of the live site: the three removed addresses redirect to the login page, and `POST /api/admin/payroll` answers 404. Signed-in screens not checked by the coordinator.
+- **2026-11-29** — Owner pasted the independent review of PR #236: READY FOR FINAL REVIEW at `497d105`, notes R1–R5 above. PR description corrected (R3); R1 and R2 corrected on this branch; nothing pushed to the PR branch, so the reviewed head stands.
+- **2026-11-29** — PR #234 closed as superseded by #236, on the owner's « Close #234 » (not merged; branch `docs/saas-ledger` kept).
+- **2026-11-29** — The author could not reproduce the failure (script passes locally on `497d105` and on main `f0ba220`; no code changed). The failed job was re-run once on the same head and passed: Verify 46240622132 is green on `497d105` (attempt 2). Treated as a load flake of that shard, twice in a row. Review request for PR #236 at `497d105` given to the owner.
+- **2026-11-29** — CI red on PR #236 at `497d105` (Verify 46240622132): only the shard `browser-crm-opportunities` failed, the same way as on the author's commit `439487c` (the Opportunités page shows « Connexion impossible »). Sent back to the author session to establish whether Release A causes it (fix round 1). No review request issued.
 - **2026-11-29** — Release A session returned PR #236 (author head `d96e95f`, base `f0ba220`). Differences from the plan text reported by the author: no guard exception needed for three files; five guide sentences changed, not four; a CI step name left as is; the menu group « Enseignants & RH » keeps its name. Coordinator added the brief, the audit, the OWNER_DECISIONS section and this ledger to the PR (the content of PR #234 plus later entries), per the owner's rule on ledger PRs.
 - **2026-11-29** — PR #235 merged as `f0ba220` (head `09b7118`, CI green re-checked before the merge; the merge call returned a network error but GitHub shows it merged at 21:25:39 UTC on 2026-11-28). Release A implementation session launched.
 - **2026-11-28** — Owner approved plan UFR-r1 (architecture only) with D1–D5 = A. Approval record written into the plan on PR #235 (`09b7118`) and into OWNER_DECISIONS on this branch.

@@ -165,11 +165,11 @@ insert into public.family_links(id, student_id, relation, profile_id, invite_ema
 -- legacy receipt, a voided receipt, a live and a voided charge.
 set local session_replication_role = replica;
 insert into public.charges(id, student_id, session_type, service_description, gross_amount, discount_amount, due_date,
-  created_by, legacy, voided_at, voided_by, void_reason, school_year, plan_type) values
+  created_by, legacy, voided_at, voided_by, void_reason, school_year) values
   (pg_temp.id(701), pg_temp.id(201), 'Yearly', 'Yearly · 2026/2027', 3000, 0, current_date + 30, pg_temp.id(2), false,
-    null, null, null, '2026/2027', 'Standard'),
+    null, null, null, '2026/2027'),
   (pg_temp.id(702), pg_temp.id(201), 'Yearly', 'Erreur', 999, 0, current_date, pg_temp.id(2), false,
-    now(), pg_temp.id(1), 'charge void reason', '2026/2027', 'Standard');
+    now(), pg_temp.id(1), 'charge void reason', '2026/2027');
 insert into public.receipts(id, student_id, charge_id, receipt_number, date, nom_prenom, telephone, email, montant_total,
   montant_paye, mode_paiement, payment_note, actor_id, actor_name, legacy, voided_at, voided_by, void_reason,
   email_delivery_status, email_last_error, idempotency_key, referral_source, school_year_snapshot, session_type,
@@ -199,17 +199,6 @@ insert into public.attendance(id, student_id, group_id, session_date, status, no
   (pg_temp.id(924), pg_temp.id(214), pg_temp.id(303), current_date - 7, 'Présent', 'other group note'),
   -- Re-review N1: a row with no group about a member learner, never a teacher's row under 006.
   (pg_temp.id(925), pg_temp.id(201), null, current_date - 14, 'Absent', 'no group note');
--- One row in each Premium table, with free text in the notes fields (T-47).
-insert into public.premium_groups(id, name, teacher_id, start_time, notes) values
-  (pg_temp.id(931), 'PR premium', pg_temp.id(101), '10:00', 'premium group staff note');
-insert into public.premium_group_memberships(id, premium_group_id, student_id, start_date) values
-  (pg_temp.id(932), pg_temp.id(931), pg_temp.id(201), current_date - 1);
-insert into public.premium_sessions(id, teacher_id, scheduled_date, start_time, focus_note, teacher_note, premium_group_id) values
-  (pg_temp.id(933), pg_temp.id(101), current_date + (6 - extract(isodow from current_date)::integer + 7) % 7, '10:00',
-    'premium focus note', 'premium teacher note', pg_temp.id(931));
-insert into public.premium_attendance(id, premium_session_id, student_id, notes) values (pg_temp.id(934), pg_temp.id(933), pg_temp.id(201), 'premium attendance note');
-insert into public.premium_homework_submissions(id, premium_session_id, student_id, teacher_id, title, teacher_note) values
-  (pg_temp.id(935), pg_temp.id(933), pg_temp.id(201), pg_temp.id(101), 'PR homework', 'premium homework note');
 set local session_replication_role = origin;
 
 -- ===========================================================================
@@ -605,13 +594,11 @@ select pg_temp.act(4);
 insert into public.assessments(id, student_id, group_id, terme, note_oral, note_finale, commentaire)
   values (pg_temp.id(941), pg_temp.id(201), pg_temp.id(301), 'Sept–Déc', 14, 13.5, 'teacher free text');
 update public.assessments set note_finale = 15 where id = pg_temp.id(941);
-insert into public.learning_assessments(id, student_id, student_name, date_assessment, kolb_style, teacher_notes)
-  values (pg_temp.id(942), pg_temp.id(201), 'Sara Alami', current_date, 'Diverging', 'learning free text');
 insert into public.portfolios(id, student_id, student_name, title, project_type, teacher_id, teacher_note)
   values (pg_temp.id(943), pg_temp.id(201), 'Sara Alami', 'T1 project', 'Other', pg_temp.id(101), 'teacher feedback');
 update public.placement_tests set score = 15 where id = pg_temp.id(901);
 do $$ declare t text; n integer; begin
-  foreach t in array array['assessments','learning_assessments','placement_tests','portfolios','attendance'] loop
+  foreach t in array array['assessments','placement_tests','portfolios','attendance'] loop
     begin
       execute format('delete from public.%I where student_id = %L', t, pg_temp.id(201));
       get diagnostics n = row_count;
@@ -626,8 +613,8 @@ end $$;
 select pg_temp.owner();
 select pg_temp.ok((select count(*) from public.assessments where id = pg_temp.id(941)) = 1, 'T-27 the grade survives the delete attempt');
 select pg_temp.ok((select count(distinct target_table) from public.activity_log where actor_id = pg_temp.id(4)
-  and target_table in ('assessments','learning_assessments','placement_tests','portfolios','attendance')) = 5,
-  'T-27 every teacher write on the five tables is logged');
+  and target_table in ('assessments','placement_tests','portfolios','attendance')) = 4,
+  'T-27 every teacher write on the four tables is logged');
 select pg_temp.ok((select (after->>'note_finale')::numeric = 15 and after->>'commentaire' = '<redacted>' from public.activity_log
   where target_table = 'assessments' and target_id = pg_temp.id(941) and action = 'UPDATE'), 'T-27 grade values kept, free text redacted');
 select pg_temp.act(2);
@@ -751,12 +738,10 @@ select pg_temp.owner();
 do $$ declare f text; begin
   foreach f in array array['public.get_my_email()','public.get_my_role()','public.get_my_student_id()','public.get_my_teacher_id()',
     'public.get_visible_student_ids()','public.mark_my_notifications_read()','public.handle_new_auth_user()',
-    'public.handle_new_receipt()','public.log_activity()','public.notify_premium_homework_teacher()',
-    'public.sync_premium_membership_entitlement()'] loop
+    'public.handle_new_receipt()','public.log_activity()'] loop
     perform pg_temp.ok(not has_function_privilege('anon', f, 'EXECUTE'), 'T-39 anon cannot execute ' || f);
   end loop;
-  foreach f in array array['public.handle_new_auth_user()','public.handle_new_receipt()','public.log_activity()',
-    'public.notify_premium_homework_teacher()','public.sync_premium_membership_entitlement()'] loop
+  foreach f in array array['public.handle_new_auth_user()','public.handle_new_receipt()','public.log_activity()'] loop
     perform pg_temp.ok(not has_function_privilege('authenticated', f, 'EXECUTE'), 'T-39 authenticated cannot execute trigger ' || f);
   end loop;
   foreach f in array array['public.portal_teacher_roster(uuid)','public.portal_my_learners()','public.portal_learner_record(uuid)',
@@ -783,8 +768,8 @@ end $$;
 select pg_temp.act(null);
 do $$ declare t text; begin
   foreach t in array array['students','enrollments','receipts','charges','placement_tests','attendance','certificates',
-      'assessments','learning_assessments','portfolios','messages','notifications','groups','app_config','announcements',
-      'authorized_adults','profiles','family_links','legacy_receipt_reconciliation','premium_groups','premium_sessions'] loop
+      'assessments','portfolios','messages','notifications','groups','app_config','announcements',
+      'authorized_adults','profiles','family_links','legacy_receipt_reconciliation'] loop
     perform pg_temp.ok(pg_temp.none('select * from public.' || t), 'T-39 anonymous read of ' || t || ': error or 0 rows');
   end loop;
 end $$;
@@ -907,26 +892,12 @@ select pg_temp.ok((select recipient_profile_id = pg_temp.id(7) and student_id = 
 -- T-47 Premium guard and the R0 readiness check.
 -- ===========================================================================
 select pg_temp.owner();
-select pg_temp.ok('premium tables are not empty' = any(portal_security.readiness_failures()), 'T-47 non-empty Premium tables block readiness');
+-- Migration 144: the workshop tables are gone, so the readiness check no longer lists them.
+select pg_temp.ok(to_regclass('public.premium_groups') is null and to_regclass('public.premium_sessions') is null
+  and to_regclass('public.premium_attendance') is null and to_regclass('public.premium_homework_submissions') is null
+  and to_regclass('public.premium_group_memberships') is null, 'T-47 the workshop tables no longer exist (144)');
+select pg_temp.ok('premium tables are not empty' <> all(portal_security.readiness_failures()), 'T-47 readiness has no workshop check');
 select pg_temp.ok('an address is on more than 10 learner files' <> all(portal_security.readiness_failures()), 'T-47 no placeholder above 10 in fixtures');
--- The matrix records the exposure Release B or the empty-table check must cover.
-select pg_temp.act(7);
-select pg_temp.ok((select count(*) from public.premium_group_memberships) = 1 and (select count(*) from public.premium_sessions) = 1
-  and (select count(*) from public.premium_attendance) = 1 and (select count(*) from public.premium_homework_submissions) = 1,
-  'T-47 matrix: linked parent A reads the Premium rows of a linked child (free text included)');
-select pg_temp.act(8);
-select pg_temp.ok((select count(*) from public.premium_sessions) = 0 and (select count(*) from public.premium_attendance) = 0,
-  'T-47 matrix: an unlinked account reads no Premium row');
-select pg_temp.act(4);
-select pg_temp.ok((select count(*) from public.premium_sessions) = 1 and (select count(*) from public.premium_groups) = 1,
-  'T-47 matrix: the Premium teacher reads the session and group rows');
-select pg_temp.owner();
-delete from public.premium_homework_submissions where id = pg_temp.id(935);
-delete from public.premium_attendance where id = pg_temp.id(934);
-delete from public.premium_sessions where id = pg_temp.id(933);
-delete from public.premium_group_memberships where id = pg_temp.id(932);
-delete from public.premium_groups where id = pg_temp.id(931);
-select pg_temp.ok('premium tables are not empty' <> all(portal_security.readiness_failures()), 'T-47 empty Premium tables pass');
 
 -- Re-enrollment request replaces the parent insert policy.
 -- EAP (127, Q8 = A): after its parent and link checks, the request is refused; a

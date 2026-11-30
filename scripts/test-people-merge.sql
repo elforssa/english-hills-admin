@@ -254,9 +254,9 @@ end $$;
 do $$ declare s uuid:='a8138000-0000-0000-0000-000000000231'; t uuid:='a8138000-0000-0000-0000-000000000232'; begin
  perform pg_temp.actor(1);
  insert into public.students(id,full_name,status,session_type) values(s,'Owes source','Prospect','Yearly'),(t,'Owes kept','Prospect','Yearly');
- insert into public.charges(id,student_id,session_type,school_year,service_description,plan_type,gross_amount,created_by) values
-  ('a8138000-0000-0000-0000-000000000241',s,'Yearly','2026/2027','Yearly · 2026/2027','Standard',1200,'a8138000-0000-0000-0000-000000000002'),
-  ('a8138000-0000-0000-0000-000000000242',t,'Yearly','2026/2027','Yearly · 2026/2027','Standard',900,'a8138000-0000-0000-0000-000000000002');
+ insert into public.charges(id,student_id,session_type,school_year,service_description,gross_amount,created_by) values
+  ('a8138000-0000-0000-0000-000000000241',s,'Yearly','2026/2027','Yearly · 2026/2027',1200,'a8138000-0000-0000-0000-000000000002'),
+  ('a8138000-0000-0000-0000-000000000242',t,'Yearly','2026/2027','Yearly · 2026/2027',900,'a8138000-0000-0000-0000-000000000002');
  perform pg_temp.denied(format('select public.merge_students(%L,%L)',s,t),'22023','people.merge_source_balance');
  perform pg_temp.ok((public.student_merge_preview(s,t)->>'source_open_balance')::numeric=1200,'unpaid charge counted');
  perform pg_temp.ok(public.student_merge_preview(t,s)->>'refusal'='people.merge_source_balance','the other direction is refused too while the kept file owes');
@@ -278,8 +278,8 @@ do $$ declare s uuid:='a8138000-0000-0000-0000-000000000251'; t uuid:='a8138000-
  perform pg_temp.actor(1);
  insert into public.students(id,full_name,status,session_type) values(s,'Reserved source','Prospect','Yearly'),(t,'Reserved kept','Prospect','Yearly');
  -- Fully discounted: no balance, the reservation alone refuses.
- insert into public.charges(id,student_id,session_type,school_year,service_description,plan_type,gross_amount,discount_amount,created_by)
-  values(c,s,'Yearly','2026/2027','Yearly · 2026/2027','Standard',800,800,'a8138000-0000-0000-0000-000000000002');
+ insert into public.charges(id,student_id,session_type,school_year,service_description,gross_amount,discount_amount,created_by)
+  values(c,s,'Yearly','2026/2027','Yearly · 2026/2027',800,800,'a8138000-0000-0000-0000-000000000002');
  insert into public.crm_charge_reservations(lead_id,charge_id,student_id,created_by,request_key) values(l,c,s,'a8138000-0000-0000-0000-000000000003',gen_random_uuid());
  perform pg_temp.ok((public.student_merge_preview(s,t)->>'source_open_balance')::numeric=0
   and (public.student_merge_preview(s,t)->>'source_open_reservations')::int=1

@@ -1,4 +1,5 @@
 -- Restore for migration 125 (Batch H, plan AFU-r1). Forward-applicable: run only
+-- Not applicable once migration 144 is applied (plan UFR-r1 Release B): 144 drops tables, columns and functions this file would restore or name; recovery after 144 is a forward fix or the pre-144 dump.
 -- after the application is rolled back to a build that does not rely on the new
 -- behaviour. It returns every re-created function to its 124 body (the zone name,
 -- the 10 % reception discount cap, no group year check), drops the two year

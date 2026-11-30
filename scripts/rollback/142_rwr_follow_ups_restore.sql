@@ -1,4 +1,5 @@
 -- Restore for migration 142 (RWR-r5 follow-ups, owner approval of 2026-11-26).
+-- Not applicable once migration 144 is applied (plan UFR-r1 Release B): 144 drops tables, columns and functions this file would restore or name; recovery after 144 is a forward fix or the pre-144 dump.
 -- Run only with its own owner approval. It puts back exactly what 142 changed:
 --  * the 140 body of crm_security.evaluate_conversion and the 136 body of
 --    public.crm_get_today (live definitions before 142, verbatim), each checked by

@@ -20,11 +20,6 @@
     "gate": "invoker",
     "receptionist": "rls"
   },
-  "can_access_premium_group(p_group_id uuid)": {
-    "gate": "manual",
-    "receptionist": "locked",
-    "md5": "5f3610c91895059bbb88596e577075a1"
-  },
   "can_message_recipient(p_email text)": {
     "gate": "manual",
     "receptionist": "open",
@@ -83,10 +78,6 @@
   "create_enrollment(p_student uuid, p_changes jsonb)": {
     "gate": "roles:admin,director",
     "receptionist": "locked"
-  },
-  "create_receptionist_premium_group(p_group uuid, p_name text, p_teacher uuid, p_weekday smallint, p_start_time time without time zone, p_academic_year text, p_notes text)": {
-    "gate": "receptionist_only",
-    "receptionist": "open"
   },
   "crm_bind_pending_lifecycle_stop(p_request uuid, p_pending_stop uuid, p_contact uuid, p_connection uuid, p_decision_reference text)": {
     "gate": "crm_director",
@@ -743,10 +734,6 @@
     "gate": "invoker",
     "receptionist": "rls"
   },
-  "report_payroll_by_teacher(p_year integer)": {
-    "gate": "invoker",
-    "receptionist": "rls"
-  },
   "report_student_mix()": {
     "gate": "invoker",
     "receptionist": "rls"
@@ -759,10 +746,6 @@
     "gate": "invoker",
     "receptionist": "rls"
   },
-  "reserve_premium_homework_asset(p_student_id uuid, p_premium_session_id uuid)": {
-    "gate": "storage_purpose",
-    "receptionist": "open"
-  },
   "reserve_storage_asset(p_purpose text, p_student_id uuid, p_teacher_id uuid, p_enrollment_id uuid)": {
     "gate": "storage_purpose",
     "receptionist": "open"
@@ -770,7 +753,7 @@
   "resolve_storage_asset(p_asset_id uuid)": {
     "gate": "manual",
     "receptionist": "open",
-    "md5": "7896f75dbf579293b2a8478896cc99e9"
+    "md5": "3fde41715c93f5a6028d0a341d9784e5"
   },
   "restore_student(p_student uuid)": {
     "gate": "roles:director",
@@ -800,18 +783,6 @@
     "gate": "receptionist_only",
     "receptionist": "open"
   },
-  "save_receptionist_premium_attendance(p_session uuid, p_student uuid, p_status text, p_expected_updated_at timestamp with time zone)": {
-    "gate": "receptionist_only",
-    "receptionist": "open"
-  },
-  "save_receptionist_premium_membership(p_membership uuid, p_expected_updated_at timestamp with time zone, p_group uuid, p_student uuid, p_start_date date)": {
-    "gate": "receptionist_only",
-    "receptionist": "open"
-  },
-  "save_receptionist_premium_session(p_session uuid, p_expected_updated_at timestamp with time zone, p_changes jsonb)": {
-    "gate": "receptionist_only",
-    "receptionist": "open"
-  },
   "save_receptionist_student(p_student uuid, p_expected_updated_at timestamp with time zone, p_changes jsonb)": {
     "gate": "receptionist_only",
     "receptionist": "open"
@@ -824,7 +795,7 @@
     "gate": "invoker",
     "receptionist": "rls"
   },
-  "search_students_page(p_search text, p_status text, p_age_category text, p_session text, p_level text, p_incomplete boolean, p_source text, p_plan text, p_page integer, p_page_size integer, p_group text, p_payment text)": {
+  "search_students_page(p_search text, p_status text, p_age_category text, p_session text, p_level text, p_incomplete boolean, p_source text, p_page integer, p_page_size integer, p_group text, p_payment text)": {
     "gate": "invoker",
     "receptionist": "rls"
   },
@@ -855,7 +826,7 @@
   "teacher_can_see_student(p_student uuid)": {
     "gate": "manual",
     "receptionist": "not_staff",
-    "md5": "b536286d8bcf8733d814ce59676a4d20"
+    "md5": "1389d067f1162eb0228dd8a82dec1cf5"
   },
   "unmerge_student(p_source uuid)": {
     "gate": "manual",

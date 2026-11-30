@@ -40,11 +40,12 @@ begin
   or (select service_description from public.charges where id=pg_temp.id('charge_t')) <> 'Année 2025–2026, module 1' then
   raise exception 'Undated open charge text was not handled as expected';
  end if;
- -- Only the description changed on the targets; plan_type keeps its historical value.
+ -- Only the description changed on the targets. This rehearsal now runs after the upgrade
+ -- to the head, where migration 144 (plan UFR-r1) has dropped plan_type, so the historical
+ -- plan value is no longer a column to compare.
  if exists(select 1 from rehearsal113.snapshot s join public.charges c on c.id=s.id
             where s.stage='pre_d5a' and s.kind='charge' and c.id = any(v_targets)
-              and (to_jsonb(c) - 'service_description') is distinct from (s.row - 'service_description'))
-  or (select plan_type from public.charges where id=pg_temp.id('charge_b')) <> 'Premium' then
+              and (to_jsonb(c) - 'service_description') is distinct from (s.row - 'service_description')) then
   raise exception 'D5a changed a column other than service_description';
  end if;
  -- Settled, voided, legacy, non-Yearly and post-113 charges and every receipt are untouched.
@@ -97,8 +98,8 @@ do $$ begin
   or (select count(*) from d5a_after where k <> 'instalment') <> 6 then
   raise exception 'A 112 request no longer replays after D5a';
  end if;
- if (select service_description||'|'||coalesce(plan_type,'NULL') from public.receipts
-      where id=(select (result->>'receipt_id')::uuid from d5a_after where k='instalment')) <> 'Yearly · 2026/2027|NULL' then
+ if (select service_description from public.receipts
+      where id=(select (result->>'receipt_id')::uuid from d5a_after where k='instalment')) <> 'Yearly · 2026/2027' then
   raise exception 'Instalment after D5a is not clean';
  end if;
 end $$;

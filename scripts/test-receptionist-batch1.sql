@@ -130,23 +130,6 @@ declare before_row jsonb; after_row jsonb; affected bigint; before_count bigint;
    raise exception 'Direct-write probe persisted a change: %',table_name; end if;
 end $$;
 
--- Workshop tables remain until Release B; seed one readable row of each as the
--- owner (the receptionist workshop commands are retired) for the deny probes.
-insert into public.students(id,full_name,status,session_type,niveau_cefr,plan_type,premium_start_date)
- values('96000000-0000-0000-0000-000000000029','Workshop fixture learner','Enrolled','Yearly','Child 1','Premium',current_date);
-insert into public.premium_groups(id,name,teacher_id,weekday,start_time)
- values('96000000-0000-0000-0000-000000000050','Batch workshop','96000000-0000-0000-0000-000000000010',6,'10:00');
-insert into public.premium_group_memberships(id,premium_group_id,student_id,start_date)
- values('96000000-0000-0000-0000-000000000051','96000000-0000-0000-0000-000000000050',
- '96000000-0000-0000-0000-000000000029',current_date);
-insert into public.premium_sessions(id,teacher_id,premium_group_id,scheduled_date,start_time)
- values('96000000-0000-0000-0000-000000000052','96000000-0000-0000-0000-000000000010',
- '96000000-0000-0000-0000-000000000050',
- current_date + ((6-extract(isodow from current_date)::integer+7)%7),'10:00');
-insert into public.premium_attendance(id,premium_session_id,student_id,status)
- values('96000000-0000-0000-0000-000000000053','96000000-0000-0000-0000-000000000052',
- '96000000-0000-0000-0000-000000000029','Present');
-
 select set_config('request.jwt.claim.sub','96000000-0000-0000-0000-000000000003',true);
 select set_config('request.jwt.claims',
  '{"sub":"96000000-0000-0000-0000-000000000003","role":"authenticated","user_metadata":{"role":"director"}}',true);
@@ -194,7 +177,7 @@ do $$ begin
  if found then raise exception 'Direct teacher UPDATE allowed'; end if;
  update public.enrollments set status='Validated' where id='96000000-0000-0000-0000-000000000040';
  if found then raise exception 'Direct confirmation allowed'; end if;
- if exists(select 1 from public.app_config) or exists(select 1 from public.payroll) or
+ if exists(select 1 from public.app_config) or
    exists(select 1 from public.financial_events) then raise exception 'Restricted table read'; end if;
 end $$;
 
@@ -301,7 +284,7 @@ do $$ declare v_student uuid:='96000000-0000-0000-0000-000000000021';
  perform public.save_receptionist_student(v_student,null,
    '{"full_name":"New Batch learner","session_type":"Yearly","niveau_cefr":"Child 1","email":"new@example.test"}');
  -- D3-A: a new file is a prospect until an enrollment confirms it.
- if not exists(select 1 from public.students where id=v_student and status='Prospect' and plan_type='Standard') then
+ if not exists(select 1 from public.students where id=v_student and status='Prospect') then
    raise exception 'Dossier create failed'; end if;
  select updated_at into v_version from public.students where id=v_student;
  perform public.save_receptionist_student(v_student,v_version,'{"telephone":"0612340307","notes":"Reception note"}');
@@ -386,10 +369,6 @@ do $$ declare v_charge uuid; v_receipt uuid; begin
  -- test-receptionist-dossier-teaching.sql); a grade still cannot be deleted.
  delete from public.assessments where id='96000000-0000-0000-0000-000000000060';
  if found then raise exception 'Direct assessment DELETE allowed'; end if;
- perform pg_temp.no_direct_write('premium_groups','96000000-0000-0000-0000-000000000050');
- perform pg_temp.no_direct_write('premium_group_memberships','96000000-0000-0000-0000-000000000051');
- perform pg_temp.no_direct_write('premium_sessions','96000000-0000-0000-0000-000000000052');
- perform pg_temp.no_direct_write('premium_attendance','96000000-0000-0000-0000-000000000053');
 end $$;
 
 -- Existing role scopes are unchanged; new school-wide mutations are reception-only.

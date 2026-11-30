@@ -460,6 +460,12 @@ jobs:
           node scripts/lib/local-stack.mjs db-reset --version 142 --no-seed
           node scripts/test-anon-privileges-143-upgrade.mjs
           node scripts/lib/local-stack.mjs db-reset --no-seed
+      - name: Unused features removal 143 to 144 upgrade, S1 export and restore, guards, scan, digests, storage matrix, old sessions and clean-reset equality (UFR-r1 Release B)
+        if: matrix.shard == 'upgrades-from-129-to-141'
+        run: |
+          node scripts/lib/local-stack.mjs db-reset --version 143 --no-seed
+          node scripts/test-unused-features-removal-144-upgrade.mjs
+          node scripts/lib/local-stack.mjs db-reset --no-seed
 
       # Shard sql-and-concurrency: rollback-only SQL suites and database races.
       - name: Receptionist capability list parity, function classification, policy manifest and online pin (RPW-r2)
@@ -513,6 +519,8 @@ jobs:
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-rwr-follow-ups.sql
           # Anonymous privileges (143): anon cannot execute get_my_role(); no anon table, view or sequence privilege; default privileges.
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-anon-privileges.sql
+          # Unused features removal (144): catalogue scan, capability list, homework purpose refused, search without a formule filter.
+          psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-unused-features-removal.sql
           node scripts/test-crm-next-action-enforced-suites.mjs
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-crm-phase11.sql
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-crm-dgi-b.sql

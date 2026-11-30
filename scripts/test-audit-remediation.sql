@@ -53,11 +53,9 @@ do $$ begin
   if has_function_privilege('anon','public.check_anon_rate_limit(text,text,integer,integer)','EXECUTE')
     or has_function_privilege('authenticated','public.check_anon_rate_limit(text,text,integer,integer)','EXECUTE') then
     raise exception 'Caller-configurable public limiter is exposed'; end if;
-  if has_table_privilege('authenticated','public.payroll','INSERT')
-    or has_column_privilege('authenticated','public.payroll','salaire_net','UPDATE') then
-    raise exception 'Direct payroll amount writes remain allowed'; end if;
-  if not has_column_privilege('authenticated','public.payroll','statut','UPDATE') then
-    raise exception 'Payroll status workflow lost update grant'; end if;
+  -- Migration 144 (UFR-r1) dropped the payroll table, whose direct amount writes this checked.
+  if to_regclass('public.payroll') is not null then
+    raise exception 'The payroll table is still present'; end if;
 end $$;
 
 set local role authenticated;

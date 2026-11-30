@@ -271,8 +271,8 @@ do $$ declare l uuid:=pg_temp.qualified(); r jsonb; d jsonb; e uuid; s uuid; b u
  perform pg_temp.ok(exists(select 1 from jsonb_array_elements(public.receipt_enrollment_candidates(s)) x where x->>'id'=e::text and (x->>'crm_linked')::boolean),'receipt safe CRM marker');
  perform pg_temp.ok(not exists(select 1 from jsonb_array_elements(public.receipt_enrollment_candidates(s)) x where x ?| array['crm_lead_id','campaign_id','attribution','phone','email']),'receipt candidate contains no marketing/contact secrets');
  -- Historical unlinked charge with unknown year must also require selection.
- insert into charges(student_id,session_type,service_description,plan_type,gross_amount,created_by)
- values(s,'Yearly','Synthetic unknown-year charge','Standard',1000,auth.uid()) returning id into b;
+ insert into charges(student_id,session_type,service_description,gross_amount,created_by)
+ values(s,'Yearly','Synthetic unknown-year charge',1000,auth.uid()) returning id into b;
  select jsonb_build_array(pg_temp.finances(),(select count(*) from enrollments)) into before_rows;
  perform pg_temp.denied(format('select public.create_charge_payment(%L)',d||jsonb_build_object('charge_id',b,'idempotency_key',gen_random_uuid())));
  perform pg_temp.ok(before_rows=jsonb_build_array(pg_temp.finances(),(select count(*) from enrollments)),'unknown-year charge cannot bypass CRM intent protection');
