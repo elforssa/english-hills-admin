@@ -145,7 +145,9 @@ const HEADER = '[data-testid="zoom-room"] .uikit-mobile-header';
 // red buttons over the camera preview are 44 px high with a caption under the icon, « Son »
 // and « Caméra ». On a portrait screen under 47.5rem (a phone's browser with its bars, e.g.
 // 390 × 664) the two test buttons give way, so the preview stays wide enough for its two
-// buttons. In landscape (the two-column card) the rows are packed tighter, the two test
+// buttons. Under 37.5rem (375 × 553, 360 × 560, 320 × 568: review of #244, B1) the card's
+// spacing is tighter so the preview stays wide enough, and its two buttons drop their
+// caption and keep 44 × 44 with the icon. In landscape (the two-column card) the rows are packed tighter, the two test
 // buttons and the card's title (« Rejoindre le cours », the button's own words) give way,
 // so the three 44 px choices and « Rejoindre le cours » fit at 800 × 360.
 // Found by the ids the toolkit gives the choices and the buttons; the choices' own option
@@ -182,6 +184,14 @@ ${HEADER} button.bg-red-500 { display: none !important; }
 }
 @media ${PHONE_WIDTH} and (orientation: portrait) and (max-height: 47.5rem) {
 ${DEVICES} button { display: none !important; }
+}
+@media ${PHONE_WIDTH} and (orientation: portrait) and (max-height: 37.5rem) {
+${CARD} { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; }
+${CARD} > * { margin-bottom: 0.5rem !important; }
+${CARD} > div:has(#uikit-preview-join-button) { padding: 0.25rem 0 !important; margin-bottom: 0 !important; }
+${DEVICES} { gap: 0.25rem !important; margin-bottom: 0.5rem !important; }
+${Object.keys(PREVIEW_CAPTIONS).map(PREVIEW_BUTTON).join(', ')} { min-width: 2.75rem !important; padding: 0.25rem !important; }
+${Object.keys(PREVIEW_CAPTIONS).map(name => `${PREVIEW_BUTTON(name)}::after`).join(', ')} { content: none !important; }
 }
 @media (orientation: landscape) and (max-height: 32rem) {
 ${SCREEN} { align-items: stretch !important; }

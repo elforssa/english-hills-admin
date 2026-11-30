@@ -182,8 +182,8 @@ export function watchDeviceMessages(win, resources, onFixed) {
 //      during a share passes its « cancel » text to a parameter the dialog does not
 //      draw, so its dismiss button shows the dialog's default `common.close`
 //      (« Fermer »). In that one dialog, found by its message
-//      (`whiteboard.stop_screen_share_confirm`), the button becomes `common.cancel`
-//      (« Annuler »);
+//      (`whiteboard.stop_screen_share_confirm`) inside the dialog's own box
+//      (`div.rounded-2xl`, nothing wider), the button becomes `common.cancel` (« Annuler »);
 //    - the teacher's help-request window reuses the invitation's title
 //      `subsession.join_room` (« Rejoindre le groupe »). In that one window (the toolkit's
 //      id `uikit-subsession-ask-for-help-confirm`) the title becomes « Demande d’aide ».
@@ -199,9 +199,10 @@ const HELP_DIALOG = 'div#uikit-subsession-ask-for-help-confirm';
 export function frenchToolkitTexts(root, resources) {
   let changed = 0;
   // The text node itself is changed (never the element's children), so the toolkit's own
-  // renderer keeps the node it knows.
+  // renderer keeps the node it knows. A value is never written unchanged (from === to), so
+  // the watcher's own write cannot wake it again with nothing to do.
   const set = (element, from, to) => {
-    if (!element || !from || !to || element.textContent.trim() !== from) return;
+    if (!element || !from || !to || from === to || element.textContent.trim() !== from) return;
     const walker = element.ownerDocument.createTreeWalker(element, 4);
     for (let text = walker.nextNode(); text; text = walker.nextNode()) if (text.nodeValue.trim() === from) { text.nodeValue = to; changed++; return; }
   };
@@ -212,8 +213,10 @@ export function frenchToolkitTexts(root, resources) {
   if (stopShare) {
     for (const message of all('p')) {
       if (message.textContent !== stopShare) continue;
-      const dialog = message.closest?.('div.rounded-2xl') || message.parentElement?.parentElement;
-      for (const button of dialog?.querySelectorAll?.('button') || []) set(button, close, cancel);
+      // Only the dialog's own box: a « Fermer » near it but outside stays as it is.
+      const dialog = message.closest?.('div.rounded-2xl');
+      if (!dialog) continue;
+      for (const button of dialog.querySelectorAll('button')) set(button, close, cancel);
     }
   }
   for (const dialog of all(HELP_DIALOG)) set(dialog.querySelector('h2'), resources?.['subsession.join_room'], HELP_REQUEST_TITLE);

@@ -2062,6 +2062,11 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   assert.ok(landscape.includes(`${devices} { gap: 0.25rem !important; margin-bottom: 0.25rem !important; }`));
   assert.ok(landscape.includes('[data-testid="zoom-room"] div:has(> #uikit-preview-title) > #uikit-preview-title { display: none !important; }'), 'landscape: the card\'s title gives way to the three 44 px rows');
   assert.ok(style.includes(`@media (max-width: 1023.98px) and (orientation: portrait) and (max-height: 47.5rem) {\n${devices} button { display: none !important; }\n}`), 'a short portrait phone: the test buttons give way, nothing else');
+  const veryShort = style.slice(style.indexOf('@media (max-width: 1023.98px) and (orientation: portrait) and (max-height: 37.5rem) {'), style.indexOf('@media (orientation: landscape)'));
+  assert.ok(veryShort.startsWith('@media') && veryShort.trim().endsWith('}'), 'one block for portrait screens under 37.5rem (review of #244, B1)');
+  assert.ok(veryShort.includes('[data-testid="zoom-room"] #uikit-preview-mic-button::after, [data-testid="zoom-room"] #uikit-preview-camera-button::after { content: none !important; }'), 'under 37.5rem: no caption');
+  assert.match(veryShort, /#uikit-preview-camera-button \{ min-width: 2\.75rem !important; padding: 0\.25rem !important; \}/, 'under 37.5rem: the buttons stay 44 px wide (and 44 px high from the phone block)');
+  assert.ok(!/select \{|::before|bg-red-500|display: none/.test(veryShort), 'under 37.5rem: spacing and the two buttons only; the rows and their names are untouched');
   assert.equal(phone.indexOf('@media'), 0); assert.ok(style.indexOf('@media (max-width: 1023.98px)') < style.indexOf('@media (orientation: landscape)'), 'the landscape rules come last and win');
   // The labels are the French resource file's own words.
   const fr = JSON.parse(read('src/lib/online/zoom-fr-FR.json'));
@@ -2078,6 +2083,44 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   assert.equal(HELP_REQUEST_TITLE, 'Demande d’aide');
   assert.ok(fr['whiteboard.stop_screen_share_confirm'].length > 20);
   assert.equal(frenchToolkitTexts(null, fr), 0, 'no page: nothing');
+  // A small DOM with only what the watcher uses (review of #244, item 2): the stop-share dialog's own
+  // « Fermer » becomes « Annuler »; a « Fermer » next to it but outside its box, and one under the
+  // same message without the dialog's box, stay as they are; nothing is written unchanged.
+  {
+    class Text { constructor(value) { this.nodeType = 3; this.parentElement = null; let v = value; Object.defineProperty(this, 'nodeValue', { get: () => v, set: next => { this.writes = (this.writes || 0) + 1; v = next; } }); } get textContent() { return this.nodeValue; } }
+    class El {
+      constructor(tag, attrs = {}, kids = []) { this.nodeType = 1; this.tagName = tag.toUpperCase(); this.id = attrs.id || ''; this.classes = (attrs.class || '').split(/\s+/).filter(Boolean); this.parentElement = null; this.ownerDocument = DOC; this.childNodes = kids.map(k => typeof k === 'string' ? new Text(k) : k); for (const k of this.childNodes) k.parentElement = this; }
+      get textContent() { return this.childNodes.map(k => k.textContent).join(''); }
+      matches(selector) { return selector.split(',').some(one => { const m = one.trim().match(/^([a-z0-9]*)(?:#([\w-]+))?(?:\.([\w-]+))?$/i); return !!m && (!m[1] || m[1].toUpperCase() === this.tagName) && (!m[2] || m[2] === this.id) && (!m[3] || this.classes.includes(m[3])); }); }
+      *walk() { for (const k of this.childNodes) { if (k.nodeType === 1) { yield k; yield* k.walk(); } } }
+      querySelectorAll(selector) { return [...this.walk()].filter(e => e.matches(selector)); }
+      querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+      closest(selector) { for (let e = this; e; e = e.parentElement) if (e.matches(selector)) return e; return null; }
+    }
+    const DOC = { createTreeWalker: root => { const texts = []; const go = e => { for (const k of e.childNodes) { if (k.nodeType === 3) texts.push(k); else go(k); } }; go(root); let i = 0; return { nextNode: () => texts[i++] || null }; } };
+    const question = fr['whiteboard.stop_screen_share_confirm'];
+    const inside = new El('button', {}, ['Fermer']), nextTo = new El('button', {}, ['Fermer']), unboxed = new El('button', {}, ['Fermer']);
+    const body = new El('body', {}, [
+      new El('div', { class: 'fixed inset-0' }, [new El('div', { class: 'rounded-2xl shadow-2xl' }, [new El('h2', {}, ['Arrêter le partage d’écran ?']), new El('div', {}, [new El('p', {}, [question])]), new El('div', {}, [inside, new El('button', {}, ['OK'])])]), nextTo]),
+      new El('div', {}, [new El('div', {}, [new El('p', {}, [question])]), unboxed]),
+      new El('select', { id: 'uikit-preview-mic-select' }, [new El('option', {}, ['Same as System']), new El('option', {}, ['Micro USB'])]),
+      new El('div', { id: 'uikit-subsession-ask-for-help-confirm', class: 'rounded-2xl' }, [new El('h2', {}, ['Rejoindre le groupe']), new El('button', {}, ['Fermer'])]),
+    ]);
+    assert.equal(frenchToolkitTexts(body, fr), 3, 'three texts change');
+    assert.equal(inside.textContent, 'Annuler', 'the dialog\'s own button');
+    assert.equal(nextTo.textContent, 'Fermer', 'a « Fermer » next to the dialog, outside its box, is untouched');
+    assert.equal(unboxed.textContent, 'Fermer', 'the same message without the dialog\'s box: untouched (no grandparent fallback)');
+    assert.equal(body.querySelector('option').textContent, 'Identique au système');
+    assert.equal(body.querySelector('div#uikit-subsession-ask-for-help-confirm').querySelector('h2').textContent, HELP_REQUEST_TITLE);
+    assert.equal(body.querySelector('div#uikit-subsession-ask-for-help-confirm').querySelector('button').textContent, 'Fermer', 'the help window keeps its own « Fermer »');
+    const writes = () => [...body.walk()].flatMap(e => e.childNodes).reduce((n, k) => n + (k.writes || 0), 0);
+    const before = writes();
+    assert.equal(frenchToolkitTexts(body, fr), 0, 'a second pass changes nothing');
+    assert.equal(writes(), before, 'and writes nothing');
+    const same = new El('body', {}, [new El('div', { class: 'rounded-2xl' }, [new El('p', {}, [question]), new El('button', {}, ['Fermer'])])]);
+    assert.equal(frenchToolkitTexts(same, { ...fr, 'common.cancel': 'Fermer' }), 0, 'from === to: nothing is written');
+    assert.equal(same.querySelector('button').childNodes[0].writes || 0, 0);
+  }
   assert.equal(typeof watchToolkitTexts({}, fr), 'function', 'no document: a no-op stop');
   const session = read('src/lib/online/zoom-room-session.mjs');
   assert.match(session, /s\.stopTexts = watchToolkitTexts\(win, resources\);/);

@@ -136,8 +136,9 @@
 //   P0-3. before joining on a phone (portrait 390 × 844, 390 × 664, 360 × 800 and the four
 //       landscape sizes): the three device choices one per row, ≥ 44 px high, each with its
 //       French name before it (« Haut-parleur », « Micro », « Caméra »); in portrait the two
-//       preview buttons ≥ 44 px with « Son » / « Caméra » (not on a portrait screen under
-//       47.5rem, where the test buttons give way); « Same as System » nowhere (Chrome's
+//       preview buttons ≥ 44 px with « Son » / « Caméra » (without the caption under 37.5rem:
+//       375 × 553, 360 × 560, 320 × 568; both buttons and their icons wholly visible in
+//       the preview, L0); the test buttons give way under 47.5rem; « Same as System » nowhere (Chrome's
 //       test devices have names, so it is rarely offered; the lifecycle test proves the
 //       French text); on a computer none of this (the row of three as before);
 //   G4 on the phone: no tap on any toolkit control; with the return allowed the bar's
@@ -410,7 +411,8 @@ const PREJOIN_SIZES = [{ width: 1280, height: 720 }, { width: 1366, height: 768 
 const PREJOIN_LANDSCAPE = [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 800, height: 360 }, { width: 915, height: 412 }];
 const PREJOIN_PREVIEW_MIN = 90;
 // Phones in portrait (UI/UX audit step 2): the smaller heights too.
-const PREJOIN_PORTRAIT = [{ width: 390, height: 844 }, { width: 390, height: 664 }, { width: 360, height: 800 }];
+// The short ones (review of #244, B1): 375 × 553, 360 × 560 and 320 × 568, phones in a browser with its bars.
+const PREJOIN_PORTRAIT = [{ width: 390, height: 844 }, { width: 390, height: 664 }, { width: 360, height: 800 }, { width: 375, height: 553 }, { width: 360, height: 560 }, { width: 320, height: 568 }];
 const DEVICE_NAMES = ['Haut-parleur', 'Micro', 'Caméra'];
 const prejoinOf = page => page.evaluate(() => {
   const box = el => { if (!el) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) } : null; };
@@ -425,6 +427,17 @@ const prejoinOf = page => page.evaluate(() => {
     devices: ['#uikit-preview-speaker-select', '#uikit-preview-mic-select', '#uikit-preview-camera-select'].map(id => box(document.querySelector(id))),
     preview: box(document.querySelector('[data-testid="zoom-room"] video-player-container')?.parentElement),
     previewButtons: ['#uikit-preview-mic-button', '#uikit-preview-camera-button'].map(id => box(document.querySelector(id))),
+    // Each preview button and its icon as the screen shows them: the visible part (clipped by every
+    // ancestor that hides its overflow) must be the whole box (review of #244, B1).
+    previewClip: ['#uikit-preview-mic-button', '#uikit-preview-camera-button'].map(id => {
+      const button = document.querySelector(id);
+      if (!button) return null;
+      const visible = el => { let r = el.getBoundingClientRect(), v = { l: r.left, t: r.top, r: r.right, b: r.bottom };
+        for (let a = el.parentElement; a; a = a.parentElement) { const c = getComputedStyle(a); if (c.overflow !== 'visible' || c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = a.getBoundingClientRect(); v = { l: Math.max(v.l, q.left), t: Math.max(v.t, q.top), r: Math.min(v.r, q.right), b: Math.min(v.b, q.bottom) }; } }
+        return { whole: v.r - v.l >= r.width - 0.5 && v.b - v.t >= r.height - 0.5, width: Math.round(r.width), height: Math.round(r.height) }; };
+      const icon = button.querySelector('svg');
+      return { button: visible(button), icon: icon ? visible(icon) : null };
+    }),
     // UI/UX audit step 2, P0-3.
     labels: ['speaker', 'mic', 'camera'].map(name => { const select = document.querySelector(`#uikit-preview-${name}-select`); const c = select ? getComputedStyle(select.parentElement, '::before').content : 'none'; return c && c !== 'none' && c !== 'normal' ? c.replace(/^"|"$/g, '') : null; }),
     captions: ['mic', 'camera'].map(name => { const b = document.querySelector(`#uikit-preview-${name}-button`); const c = b ? getComputedStyle(b, '::after').content : 'none'; return c && c !== 'none' && c !== 'normal' ? c.replace(/^"|"$/g, '') : null; }),
@@ -438,12 +451,13 @@ const deviceRowsGood = (l, phone, portrait) => {
   if (!a || !b || !c || l.optionTexts.includes('Same as System')) return false;
   if (!phone) return l.labels.every(x => x === null) && l.captions.every(x => x === null) && a.y === b.y && b.y === c.y;
   return l.labels.join('|') === DEVICE_NAMES.join('|') && l.devices.every(d => d.height >= 44) && a.y < b.y && b.y < c.y && a.x === b.x && b.x === c.x
-    && (!portrait || (l.previewButtons.every(x => x && x.height >= 44) && l.captions.join('|') === 'Son|Caméra'));
+    && (!portrait || (l.previewButtons.every(x => x && x.height >= 44) && (l.viewport.height >= 600 ? l.captions.join('|') === 'Son|Caméra' : l.captions.every(x => x === null))));
 };
 const prejoinGood = l => { const screen = screenOf(l); return l.scroll.height <= l.viewport.height + 1 && l.scroll.width <= l.viewport.width + 1
   && inside(l.room, screen) && inside(l.join, screen) && inside(l.join, l.room) && l.joinReached && l.cardScrollTop === 0
   && inside(l.name, screen) && l.nameLocked && l.devices.every(d => inside(d, screen) && inside(d, l.room))
-  && inside(l.preview, l.room) && l.preview.height >= PREJOIN_PREVIEW_MIN && l.previewButtons.every(b => inside(b, l.preview)); };
+  && inside(l.preview, l.room) && l.preview.height >= PREJOIN_PREVIEW_MIN && l.previewButtons.every(b => inside(b, l.preview))
+  && l.previewClip.every(c => c && c.button.whole && (!c.icon || c.icon.whole)); };
 async function prejoinCheck() {
   const seen = {};
   const look = async (page, key) => {
@@ -468,7 +482,7 @@ async function prejoinCheck() {
   report.layout.points['L0. before joining'] = seen;
   pass(`L0. before joining, at ${Object.keys(seen).join(', ')}: « Rejoindre le cours » is wholly on the screen and inside the room without any scroll; the locked name, the three device choices and the camera preview (≥ ${PREJOIN_PREVIEW_MIN} px) are on the screen`,
     Object.values(seen).every(entry => entry.ok), Object.fromEntries(Object.entries(seen).map(([key, entry]) => [key, { ok: entry.ok, room: entry.room, join: entry.join, joinReached: entry.joinReached, cardScrollTop: entry.cardScrollTop, preview: entry.preview, nameLocked: entry.nameLocked, devices: entry.devices.map(d => d && d.y + d.height) }])));
-  pass(`P0-3. before joining on a phone (${Object.keys(seen).filter(k => +k.split('x')[0] < 1024).join(', ')}): one device choice per row, ≥ 44 px, with « ${DEVICE_NAMES.join(' », « ')} » before it; in portrait the preview buttons ≥ 44 px with « Son » / « Caméra »; « Same as System » nowhere${Object.values(seen).some(entry => entry.optionTexts.includes('Identique au système')) ? ', « Identique au système » instead' : ' (this browser\'s devices have names, so the toolkit offers no system default here; the French text is proven by the lifecycle test)'}; on a computer (${Object.keys(seen).filter(k => +k.split('x')[0] >= 1024).join(', ')}) the row of three as before`,
+  pass(`P0-3. before joining on a phone (${Object.keys(seen).filter(k => +k.split('x')[0] < 1024).join(', ')}): one device choice per row, ≥ 44 px, with « ${DEVICE_NAMES.join(' », « ')} » before it; in portrait the preview buttons ≥ 44 px with « Son » / « Caméra » (no caption under 600 px high); « Same as System » nowhere${Object.values(seen).some(entry => entry.optionTexts.includes('Identique au système')) ? ', « Identique au système » instead' : ' (this browser\'s devices have names, so the toolkit offers no system default here; the French text is proven by the lifecycle test)'}; on a computer (${Object.keys(seen).filter(k => +k.split('x')[0] >= 1024).join(', ')}) the row of three as before`,
     Object.values(seen).every(entry => entry.rows), Object.fromEntries(Object.entries(seen).map(([key, entry]) => [key, { rows: entry.rows, labels: entry.labels, captions: entry.captions, heights: entry.devices.map(d => d && d.height), ys: entry.devices.map(d => d && d.y), previewButtons: entry.previewButtons.map(b => b && b.height), defaultShown: [...new Set(entry.optionTexts.filter(t => /syst/i.test(t)))] }])));
 }
 // L6. Inside a group on a phone (review of #210, item 7 and N5): the toolkit's phone

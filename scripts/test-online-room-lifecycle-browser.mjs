@@ -737,6 +737,9 @@ try {
     assert.equal(await tab.evaluate(() => getComputedStyle(document.querySelector('#uikit-preview-uikit-preview-test-speaker')).display), 'none', 'a short portrait screen: the test buttons give way');
     d = await devices();
     assert.ok(d.every(x => x.label !== 'none' && x.height >= 44) && d[0].y < d[1].y, 'a short portrait screen: still one per row with its name');
+    await tab.setViewportSize({ width: 320, height: 568 });
+    p = await preview();
+    assert.ok(p.every(x => x.caption === 'none' && x.height >= 44 && x.width >= 44), `under 37.5rem: 44 × 44 preview buttons without a caption: ${JSON.stringify(p)}`);
     await tab.setViewportSize({ width: 390, height: 844 });
     // The toolkit's phone header: its red leave button is hidden on a phone only.
     await tab.evaluate(() => { const h = document.createElement('header'); h.className = 'uikit-mobile-header flex'; h.id = 'uikit-mobile-header'; h.innerHTML = '<div class="flex items-center"><button class="text-theme-text-button bg-red-500 p-2 rounded-full">x</button></div>'; window.__zoom.container.appendChild(h); });
