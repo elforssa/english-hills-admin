@@ -130,7 +130,22 @@
 //       landscape, 844 × 390, 667 × 375, 800 × 360 and 915 × 412: « Rejoindre
 //       le cours » is wholly on the screen, inside the room, without any scroll;
 //   L6. inside a group on the phone: no technical session name in the toolkit's header,
-//       « Groupe n » instead, and its red leave button on the screen.
+//       « Groupe n » instead; the toolkit's red leave button is hidden (UI/UX audit step 2,
+//       P0-4) and the room bar has « Revenir à la salle principale » and « Quitter ».
+// UI/UX audit step 2 (P0-3, P0-4, P2-8, P2-11):
+//   P0-3. before joining on a phone (portrait 390 × 844, 390 × 664, 360 × 800 and the four
+//       landscape sizes): the three device choices one per row, ≥ 44 px high, each with its
+//       French name before it (« Haut-parleur », « Micro », « Caméra »); in portrait the two
+//       preview buttons ≥ 44 px with « Son » / « Caméra » (without the caption under 37.5rem:
+//       375 × 553, 360 × 560, 320 × 568; both buttons and their icons wholly visible in
+//       the preview, L0); the test buttons give way under 47.5rem; « Same as System » nowhere (Chrome's
+//       test devices have names, so it is rarely offered; the lifecycle test proves the
+//       French text); on a computer none of this (the row of three as before);
+//   G4 on the phone: no tap on any toolkit control; with the return allowed the bar's
+//       « Revenir à la salle principale » brings the phone back; without it there is none;
+//   G3: the teacher's help window is titled « Demande d’aide »;
+//   M4c. « Ouvrir le tableau blanc » during a share asks to stop the share with « Annuler »
+//       (not « Fermer »); « Annuler » keeps the share.
 // OL_CLASSROOM_LAYOUT_SHOTS=<directory> saves a screenshot at each of these points (the
 // whiteboard's document name, which carries the session name, is masked).
 // Over the whole run: no participant's console has the toolkit's decoded-token line, and
@@ -395,6 +410,10 @@ const PREJOIN_SIZES = [{ width: 1280, height: 720 }, { width: 1366, height: 768 
 // Phones in landscape (UI/UX audit of 2026-11-29, P0-2): the two-column card.
 const PREJOIN_LANDSCAPE = [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 800, height: 360 }, { width: 915, height: 412 }];
 const PREJOIN_PREVIEW_MIN = 90;
+// Phones in portrait (UI/UX audit step 2): the smaller heights too.
+// The short ones (review of #244, B1): 375 × 553, 360 × 560 and 320 × 568, phones in a browser with its bars.
+const PREJOIN_PORTRAIT = [{ width: 390, height: 844 }, { width: 390, height: 664 }, { width: 360, height: 800 }, { width: 375, height: 553 }, { width: 360, height: 560 }, { width: 320, height: 568 }];
+const DEVICE_NAMES = ['Haut-parleur', 'Micro', 'Caméra'];
 const prejoinOf = page => page.evaluate(() => {
   const box = el => { if (!el) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) } : null; };
   const join = document.querySelector('#uikit-preview-join-button');
@@ -407,19 +426,46 @@ const prejoinOf = page => page.evaluate(() => {
     name: box(name), nameLocked: !!name && name.disabled === true && name.value.length > 0,
     devices: ['#uikit-preview-speaker-select', '#uikit-preview-mic-select', '#uikit-preview-camera-select'].map(id => box(document.querySelector(id))),
     preview: box(document.querySelector('[data-testid="zoom-room"] video-player-container')?.parentElement),
-    previewButtons: ['#uikit-preview-mic-button', '#uikit-preview-camera-button'].map(id => box(document.querySelector(id))) };
+    previewButtons: ['#uikit-preview-mic-button', '#uikit-preview-camera-button'].map(id => box(document.querySelector(id))),
+    // Each preview button and its icon as the screen shows them: the visible part (clipped by every
+    // ancestor that hides its overflow) must be the whole box (review of #244, B1).
+    previewClip: ['#uikit-preview-mic-button', '#uikit-preview-camera-button'].map(id => {
+      const button = document.querySelector(id);
+      if (!button) return null;
+      const visible = el => { let r = el.getBoundingClientRect(), v = { l: r.left, t: r.top, r: r.right, b: r.bottom };
+        for (let a = el.parentElement; a; a = a.parentElement) { const c = getComputedStyle(a); if (c.overflow !== 'visible' || c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = a.getBoundingClientRect(); v = { l: Math.max(v.l, q.left), t: Math.max(v.t, q.top), r: Math.min(v.r, q.right), b: Math.min(v.b, q.bottom) }; } }
+        return { whole: v.r - v.l >= r.width - 0.5 && v.b - v.t >= r.height - 0.5, width: Math.round(r.width), height: Math.round(r.height) }; };
+      const icon = button.querySelector('svg');
+      return { button: visible(button), icon: icon ? visible(icon) : null };
+    }),
+    // UI/UX audit step 2, P0-3.
+    labels: ['speaker', 'mic', 'camera'].map(name => { const select = document.querySelector(`#uikit-preview-${name}-select`); const c = select ? getComputedStyle(select.parentElement, '::before').content : 'none'; return c && c !== 'none' && c !== 'normal' ? c.replace(/^"|"$/g, '') : null; }),
+    captions: ['mic', 'camera'].map(name => { const b = document.querySelector(`#uikit-preview-${name}-button`); const c = b ? getComputedStyle(b, '::after').content : 'none'; return c && c !== 'none' && c !== 'normal' ? c.replace(/^"|"$/g, '') : null; }),
+    optionTexts: [...document.querySelectorAll('#uikit-preview-speaker-select option, #uikit-preview-mic-select option')].map(o => o.textContent.trim()) };
 });
+// P0-3 on a phone: one choice per row (same left edge, each below the other), ≥ 44 px, its
+// French name before it; in portrait the preview buttons ≥ 44 px with their caption.
+// Everywhere: no « Same as System ». On a computer: no name, no caption, one row.
+const deviceRowsGood = (l, phone, portrait) => {
+  const [a, b, c] = l.devices;
+  if (!a || !b || !c || l.optionTexts.includes('Same as System')) return false;
+  if (!phone) return l.labels.every(x => x === null) && l.captions.every(x => x === null) && a.y === b.y && b.y === c.y;
+  return l.labels.join('|') === DEVICE_NAMES.join('|') && l.devices.every(d => d.height >= 44) && a.y < b.y && b.y < c.y && a.x === b.x && b.x === c.x
+    && (!portrait || (l.previewButtons.every(x => x && x.height >= 44) && (l.viewport.height >= 600 ? l.captions.join('|') === 'Son|Caméra' : l.captions.every(x => x === null))));
+};
 const prejoinGood = l => { const screen = screenOf(l); return l.scroll.height <= l.viewport.height + 1 && l.scroll.width <= l.viewport.width + 1
   && inside(l.room, screen) && inside(l.join, screen) && inside(l.join, l.room) && l.joinReached && l.cardScrollTop === 0
   && inside(l.name, screen) && l.nameLocked && l.devices.every(d => inside(d, screen) && inside(d, l.room))
-  && inside(l.preview, l.room) && l.preview.height >= PREJOIN_PREVIEW_MIN && l.previewButtons.every(b => inside(b, l.preview)); };
+  && inside(l.preview, l.room) && l.preview.height >= PREJOIN_PREVIEW_MIN && l.previewButtons.every(b => inside(b, l.preview))
+  && l.previewClip.every(c => c && c.button.whole && (!c.icon || c.icon.whole)); };
 async function prejoinCheck() {
   const seen = {};
   const look = async (page, key) => {
     await page.getByRole('button', { name: 'Rejoindre le cours' }).waitFor({ timeout: 60000 });
     let l = await prejoinOf(page);
     for (const end = Date.now() + 10000; !prejoinGood(l) && Date.now() < end;) { await page.waitForTimeout(500); l = await prejoinOf(page); }
-    seen[key] = { ok: prejoinGood(l), ...l };
+    const phone = l.viewport.width < 1024, portrait = l.viewport.height > l.viewport.width;
+    seen[key] = { ok: prejoinGood(l), rows: deviceRowsGood(l, phone, portrait), ...l };
     if (process.env.OL_CLASSROOM_LAYOUT_SHOTS) await page.screenshot({ path: `${process.env.OL_CLASSROOM_LAYOUT_SHOTS}/L0-${key}.png`, mask: [page.getByText(/ehtest-/)] }).catch(() => {});
   };
   const visit = async (options, sizes) => {
@@ -431,11 +477,13 @@ async function prejoinCheck() {
     } finally { await context.close().catch(() => {}); }
   };
   await visit({ viewport: PREJOIN_SIZES[0] }, PREJOIN_SIZES);
-  await visit(PHONE, [PHONE.viewport]);
+  await visit(PHONE, PREJOIN_PORTRAIT);
   await visit({ ...PHONE, viewport: PREJOIN_LANDSCAPE[0] }, PREJOIN_LANDSCAPE);
   report.layout.points['L0. before joining'] = seen;
   pass(`L0. before joining, at ${Object.keys(seen).join(', ')}: « Rejoindre le cours » is wholly on the screen and inside the room without any scroll; the locked name, the three device choices and the camera preview (≥ ${PREJOIN_PREVIEW_MIN} px) are on the screen`,
     Object.values(seen).every(entry => entry.ok), Object.fromEntries(Object.entries(seen).map(([key, entry]) => [key, { ok: entry.ok, room: entry.room, join: entry.join, joinReached: entry.joinReached, cardScrollTop: entry.cardScrollTop, preview: entry.preview, nameLocked: entry.nameLocked, devices: entry.devices.map(d => d && d.y + d.height) }])));
+  pass(`P0-3. before joining on a phone (${Object.keys(seen).filter(k => +k.split('x')[0] < 1024).join(', ')}): one device choice per row, ≥ 44 px, with « ${DEVICE_NAMES.join(' », « ')} » before it; in portrait the preview buttons ≥ 44 px with « Son » / « Caméra » (no caption under 600 px high); « Same as System » nowhere${Object.values(seen).some(entry => entry.optionTexts.includes('Identique au système')) ? ', « Identique au système » instead' : ' (this browser\'s devices have names, so the toolkit offers no system default here; the French text is proven by the lifecycle test)'}; on a computer (${Object.keys(seen).filter(k => +k.split('x')[0] >= 1024).join(', ')}) the row of three as before`,
+    Object.values(seen).every(entry => entry.rows), Object.fromEntries(Object.entries(seen).map(([key, entry]) => [key, { rows: entry.rows, labels: entry.labels, captions: entry.captions, heights: entry.devices.map(d => d && d.height), ys: entry.devices.map(d => d && d.y), previewButtons: entry.previewButtons.map(b => b && b.height), defaultShown: [...new Set(entry.optionTexts.filter(t => /syst/i.test(t)))] }])));
 }
 // L6. Inside a group on a phone (review of #210, item 7 and N5): the toolkit's phone
 // header prints the session's technical name and Zoom's own name for the group, and the
@@ -458,13 +506,16 @@ const phoneHeaderOf = page => page.evaluate(session => {
   const shownBox = el => { for (let e = el; e && e !== header.parentElement; e = e.parentElement) { const c = getComputedStyle(e); if (c.display === 'none' || c.visibility !== 'visible' || parseFloat(c.opacity) === 0) return false; } return true; };
   const added = [...header.querySelectorAll('*')].flatMap(el => ['::before', '::after'].map(pseudo => { const c = getComputedStyle(el, pseudo); return shownBox(el) && parseFloat(c.fontSize) > 0 ? c.content : 'none'; })).filter(c => c && c !== 'none' && c !== 'normal').map(c => c.replace(/^"|"$/g, ''));
   const leave = header.querySelector('button.bg-red-500');
-  const centre = leave ? (b => document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))(leave.getBoundingClientRect()) : null;
+  const reached = el => { if (!el) return false; const b = el.getBoundingClientRect(); const centre = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!centre && (centre === el || el.contains(centre)); };
+  const back = document.querySelector('[data-testid="room-group-back"]'), quit = document.querySelector('[data-testid="room-leave"]');
   const all = [...texts, ...added];
-  return { viewport: { width: innerWidth, height: innerHeight }, header: box(header), leave: box(leave), leaveReached: !!leave && !!centre && (centre === leave || leave.contains(centre)),
+  return { viewport: { width: innerWidth, height: innerHeight }, header: box(header), toolkitLeave: leave ? getComputedStyle(leave).display : 'absent',
+    back: box(back), backText: back?.innerText.trim() || null, backReached: reached(back), quit: box(quit), quitText: quit?.innerText.trim() || null, quitReached: reached(quit),
     technical: all.filter(text => text.includes(session) || /subsession/i.test(text)).map(text => text.replace(session, '<session>')), label: added.join(' ') || null, texts: texts.map(text => text.replace(session, '<session>')) };
 }, run);
 async function phoneGroupHeaderCheck(phone) {
-  const good = h => !!h && h.technical.length === 0 && /^Groupe( \d+)?$/.test(h.label || '') && inside(h.leave, screenOf(h)) && inside(h.leave, h.header) && h.leaveReached;
+  const good = h => !!h && h.technical.length === 0 && /^Groupe( \d+)?$/.test(h.label || '') && h.toolkitLeave === 'none'
+    && h.backText === 'Revenir à la salle principale' && inside(h.back, screenOf(h)) && h.back.height >= 44 && h.backReached && inside(h.quit, screenOf(h)) && h.quitReached;
   let h = null;
   for (const end = Date.now() + 15000; Date.now() < end;) {
     const l = await layoutOf(phone);
@@ -475,7 +526,7 @@ async function phoneGroupHeaderCheck(phone) {
   }
   if (process.env.OL_CLASSROOM_LAYOUT_SHOTS) await phone.screenshot({ path: `${process.env.OL_CLASSROOM_LAYOUT_SHOTS}/L6-phone.png`, mask: [phone.getByText(/ehtest-/)] }).catch(() => {});
   report.layout.points['L6. the phone header in a group'] = h;
-  pass('L6. inside a group on a phone (390 × 844): the toolkit\'s header shows no technical session name and no « Subsession » but « Groupe n », and its red leave button is wholly on the screen, inside the header, and reached by a tap', good(h), h || {});
+  pass('L6. inside a group on a phone (390 × 844): the toolkit\'s header shows no technical session name and no « Subsession » but « Groupe n »; its red leave button is hidden (step 2, P0-4) and the room bar has « Revenir à la salle principale » (≥ 44 px) and « Quitter », both on the screen and reached by a tap', good(h), h || {});
 }
 // `wanted[who]`: 'board' or 'share' when that view must be big; polled, since the whiteboard
 // and the share settle to their size a moment after they appear.
@@ -629,21 +680,18 @@ const groupsWindow = async teacher => { if (!(await teacher.locator(POPPER).coun
 // The body text of a page, for what the toolkit shows (messages, dialogs).
 const textOf = page => page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
 const dialogOf = (page, id) => page.evaluate(selector => { const el = document.querySelector(selector); const box = el?.closest('div.fixed') || el?.parentElement?.parentElement; return box ? box.innerText.replace(/\s+/g, ' ').trim().slice(0, 200) : null; }, id);
-// The phone's leave control is the red button of the toolkit's phone header. Zoom hides
-// the phone's controls a few seconds after the last touch, so the button is clicked
-// through the DOM, which is what a tap does once they are shown.
-const phoneLeaveControl = page => page.locator('#uikit-mobile-header button.bg-red-500').evaluate(button => button.click());
+// The toolkit's phone leave window, if anything opened it (step 2: nothing should).
+// UI/UX audit step 2 (P0-4): on a phone the toolkit's red leave button is hidden; the room
+// bar has « Revenir à la salle principale » inside a group when Zoom would take it.
+const phoneBarOf = page => page.evaluate(() => {
+  const leave = document.querySelector('#uikit-mobile-header button.bg-red-500'), back = document.querySelector('[data-testid="room-group-back"]');
+  return { toolkitLeave: leave ? getComputedStyle(leave).display : 'absent', back: back ? { text: back.innerText.trim(), disabled: back.disabled, height: Math.round(back.getBoundingClientRect().height) } : null };
+});
+const phoneBack = page => page.evaluate(() => { const back = document.querySelector('[data-testid="room-group-back"]'); if (!back || back.disabled) return false; back.click(); return true; });
 const phoneLeaveDialog = page => page.evaluate(() => {
   const root = [...document.querySelectorAll('body > .zoom-ui-toolkit-root')].find(el => /Leave|Quitter|principale|Main/i.test(el.innerText));
   return root ? { text: root.innerText.replace(/\s+/g, ' ').trim().slice(0, 200), buttons: [...root.querySelectorAll('button')].map(b => ({ text: b.textContent.trim(), title: b.title })) } : null;
 });
-const phoneDialogButton = (page, test) => page.evaluate(source => {
-  const wanted = new Function('b', `return (${source})(b)`);
-  const root = [...document.querySelectorAll('body > .zoom-ui-toolkit-root')].find(el => /Leave|Quitter|principale|Main/i.test(el.innerText));
-  const button = [...(root?.querySelectorAll('button') || [])].find(b => wanted({ text: b.textContent.trim(), title: b.title }));
-  if (button) button.click();
-  return !!button;
-}, test.toString());
 
 // Create two groups for assignment by hand and set the options, in the toolkit's window.
 async function prepareGroups(teacher, record, { allowReturn, minutes }) {
@@ -778,6 +826,8 @@ async function groupsPass(pages, { name, allowReturn, minutes, closedBy, assignF
   });
   await step(teacher, 'the teacher gets the help request', () => teacher.locator('#uikit-subsession-ask-for-help-confirm-message').waitFor({ timeout: 20000 }));
   record.helpRequest = (await teacher.locator('#uikit-subsession-ask-for-help-confirm-message').innerText()).replace(/\s+/g, ' ');
+  // Step 2, P2-11: the teacher's help window is titled « Demande d’aide » (the watcher may take a frame).
+  for (const end = Date.now() + 3000; Date.now() < end;) { record.helpTitle = await teacher.locator('div#uikit-subsession-ask-for-help-confirm h2').first().innerText().catch(() => null); if (record.helpTitle === 'Demande d’aide') break; await teacher.waitForTimeout(200); }
   await step(teacher, 'the teacher joins the group that asked', () => teacher.locator('button#uikit-subsession-ask-for-help-confirm').click());
   const visiting = await untilWhere(teacher, w => w.inGroup, 40000);
   if (visiting) await audioBack(record, 'teacher visits the group', teacher, teacherBefore.audio);
@@ -798,9 +848,9 @@ async function groupsPass(pages, { name, allowReturn, minutes, closedBy, assignF
   const teacherBack = await untilWhere(teacher, w => !w.inGroup && w.status === 2 && w.toolbar.length >= teacherBefore.toolbar.length, 40000);
   await audioBack(record, 'teacher back from the visit', teacher, teacherBefore.audio);
   const teacherAfter = await where(teacher);
-  pass(`${tag} G3. a learner asks for help; the teacher gets the dialog, joins that group and returns with a complete toolbar`,
-    visiting && together && teacherBack && missing(teacherBefore, teacherAfter).length === 0,
-    { request: record.helpRequest, visiting, together, teacherBack, toolbarMissing: missing(teacherBefore, teacherAfter), toolbarAdded: added(teacherBefore, teacherAfter), toolbarAfter: teacherAfter.toolbar });
+  pass(`${tag} G3. a learner asks for help; the teacher gets the dialog titled « Demande d’aide », joins that group and returns with a complete toolbar`,
+    visiting && together && teacherBack && missing(teacherBefore, teacherAfter).length === 0 && record.helpTitle === 'Demande d’aide',
+    { request: record.helpRequest, helpTitle: record.helpTitle, visiting, together, teacherBack, toolbarMissing: missing(teacherBefore, teacherAfter), toolbarAdded: added(teacherBefore, teacherAfter), toolbarAfter: teacherAfter.toolbar });
   strays.push(...await everyoneStill('after the visit'));
 
   // G4. The toolkit's own leave control inside a group: one tap takes nobody out of the lesson.
@@ -811,25 +861,27 @@ async function groupsPass(pages, { name, allowReturn, minutes, closedBy, assignF
   await learner.waitForTimeout(3000);
   const menuStays = await learner.locator('#leave-meeting-button').isVisible();
   const learnerAfterTap = await where(learner);
-  await phoneLeaveControl(phone);
-  await phone.waitForTimeout(800);
+  // The phone (step 2, P0-4): no toolkit leave control on screen; the bar has the return only when Zoom would take it.
+  let phoneBar = await phoneBarOf(phone);
+  for (const end = Date.now() + 10000; Date.now() < end && !!phoneBar.back !== allowReturn;) { await phone.waitForTimeout(500); phoneBar = await phoneBarOf(phone); }
   const phoneDialog = await phoneLeaveDialog(phone);
   const phoneAfterTap = await where(phone);
-  record.leaveControl = { computer: menu, phone: phoneDialog };
+  record.leaveControl = { computer: menu, phone: phoneBar, phoneToolkitDialog: phoneDialog };
   record.leaveControl.computerMenuStillVisibleAfter3s = menuStays;
   const oneTapSafe = menuStays && learnerAfterTap.inGroup && learnerAfterTap.phase === 'in_room' && learnerAfterTap.inMeeting && phoneAfterTap.inGroup && phoneAfterTap.phase === 'in_room' && phoneAfterTap.inMeeting;
-  const offersReturn = { computer: menu.some(item => item.id === 'leave-subsession-button'), phone: !!phoneDialog?.buttons.some(b => /principale/.test(b.title)) };
+  const offersReturn = { computer: menu.some(item => item.id === 'leave-subsession-button'), phone: phoneBar.back?.text === 'Revenir à la salle principale' && phoneBar.back.height >= 44 };
+  const phoneToolkitLeaveHidden = phoneBar.toolkitLeave === 'none' && !phoneDialog;
   if (allowReturn) {
     await step(learner, 'the learner returns with « Revenir à la salle principale »', () => learner.locator('#leave-subsession-button').click({ timeout: 10000 }));
-    const phoneTapped = await phoneDialogButton(phone, b => /principale/.test(b.title));
+    const phoneTapped = await phoneBack(phone);
     const back = { learner: await untilWhere(learner, w => !w.inGroup, 40000), phone: phoneTapped && await untilWhere(phone, w => !w.inGroup, 40000) };
     for (const p of ['learner', 'phone']) await audioBack(record, `${p} returns with « Revenir à la salle principale »`, movers[p], before[p].audio);
     // Still assigned, so the toolkit invites again: the toolbar must have every control it had before the groups and at the first invitation.
     await untilWhere(learner, w => w.toolbar.length >= atInvitation.learner.toolbar.length, 20000);
     await untilWhere(phone, w => w.toolbar.length >= atInvitation.phone.toolbar.length, 20000);
     const after = { learner: await where(learner), phone: await where(phone) };
-    pass(`${tag} G4. with the return allowed: one tap on the toolkit's leave control leaves nobody out of the lesson; it offers « Revenir à la salle principale », which brings each back to the main room with a complete toolbar`,
-      oneTapSafe && offersReturn.computer && offersReturn.phone && menu.find(item => item.id === 'leave-subsession-button')?.text === 'Revenir à la salle principale' && menu.find(item => item.id === 'leave-meeting-button')?.text === 'Quitter le cours'
+    pass(`${tag} G4. with the return allowed: one tap on the computer's leave control leaves nobody out of the lesson and offers « Revenir à la salle principale »; the phone has no toolkit leave control and the room bar's « Revenir à la salle principale »; each brings the participant back to the main room with a complete toolbar`,
+      oneTapSafe && phoneToolkitLeaveHidden && offersReturn.computer && offersReturn.phone && menu.find(item => item.id === 'leave-subsession-button')?.text === 'Revenir à la salle principale' && menu.find(item => item.id === 'leave-meeting-button')?.text === 'Quitter le cours'
         && back.learner && back.phone && ['learner', 'phone'].every(p => missing(atInvitation[p], after[p]).length === 0 && missing(before[p], after[p]).length === 0),
       { oneTapSafe, leaveControl: record.leaveControl, back, toolbarMissing: Object.fromEntries(['learner', 'phone'].map(p => [p, [...new Set([...missing(atInvitation[p], after[p]), ...missing(before[p], after[p])])]])),
         toolbarAdded: Object.fromEntries(['learner', 'phone'].map(p => [p, added(before[p], after[p])])), toolbarAfter: { learner: after.learner.toolbar, phone: after.phone.toolbar } });
@@ -837,11 +889,10 @@ async function groupsPass(pages, { name, allowReturn, minutes, closedBy, assignF
     // Nothing to return with: close what the tap opened, and check that both are still there.
     await learner.keyboard.press('Escape');
     await learner.mouse.click(640, 300);
-    await phoneDialogButton(phone, b => b.text === 'Fermer');
     await learner.waitForTimeout(1500);
     const after = { learner: await where(learner), phone: await where(phone) };
-    pass(`${tag} G4. with the return NOT allowed: one tap on the toolkit's leave control leaves nobody out of the lesson, and the toolkit offers no return to the main room; both are still in their group`,
-      oneTapSafe && !offersReturn.computer && !offersReturn.phone && after.learner.inGroup && after.phone.inGroup && after.learner.phase === 'in_room' && after.phone.phase === 'in_room',
+    pass(`${tag} G4. with the return NOT allowed: one tap on the computer's leave control leaves nobody out of the lesson and offers no return; the phone has no toolkit leave control and no return in the room bar; both are still in their group`,
+      oneTapSafe && phoneToolkitLeaveHidden && !phoneBar.back && !offersReturn.computer && !offersReturn.phone && after.learner.inGroup && after.phone.inGroup && after.learner.phase === 'in_room' && after.phone.phase === 'in_room',
       { oneTapSafe, leaveControl: record.leaveControl, stillInGroup: { learner: after.learner.inGroup, phone: after.phone.inGroup } });
   }
   // The page's own « Quitter le cours »: it asks, and staying keeps the room (asked from
@@ -932,9 +983,8 @@ async function boardAcrossGroups(pages) {
 
   // Back to the main room: the phone asks, the presenter answers, the notice appears again.
   const returnAt = Date.now();
-  await phoneLeaveControl(phone);
-  await phone.waitForTimeout(800);
-  const tapped = await phoneDialogButton(phone, b => /principale/.test(b.title));
+  for (const end = Date.now() + 10000; Date.now() < end && !(await phoneBarOf(phone)).back;) await phone.waitForTimeout(500);
+  const tapped = await phoneBack(phone);
   const back = tapped && await untilWhere(phone, w => !w.inGroup, 40000);
   record.whiteboardStillOpenAfterReturn = await boardOpen();
   const noticeBack = record.whiteboardStillOpenAfterReturn ? await readOnlyNotice('phone', returnAt, 40000)
@@ -1158,6 +1208,20 @@ async function mediaPart(pages) {
   record.annotation.learner = { undo: learnerUndo, presenterInk: [ink0, ink1], teacherDarkPixels: [teacherDark0, teacherDark1] };
   pass(`${tag} M4b. annotation: the learner's pencil stroke on the shared tab appears on the teacher's screen`, learnerUndo === true && ink1 - ink0 >= 300 && teacherDark1 - teacherDark0 >= 300, record.annotation.learner);
   record.annotation.phoneControls = await phone.evaluate(() => [...document.querySelectorAll('[id^="uikit-annotation-"]')].filter(b => b.offsetParent !== null).map(b => b.id));
+
+  // M4c (step 2, P2-8). « Ouvrir le tableau blanc » during the share asks to stop it, with « Annuler », not « Fermer »; « Annuler » keeps the share.
+  await step(teacher, 'ask for the whiteboard during the share', () => teacher.getByRole('button', { name: 'Ouvrir le tableau blanc' }).first().click({ timeout: 10000 }));
+  const stopShareQuestion = () => teacher.evaluate(() => {
+    const box = [...document.querySelectorAll('div.rounded-2xl')].find(d => d.offsetParent !== null && /tableau blanc/i.test(d.querySelector('p')?.textContent || ''));
+    return box ? { title: box.querySelector('h2')?.textContent.trim() || null, message: box.querySelector('p').textContent.trim(), buttons: [...box.querySelectorAll('button')].map(b => b.textContent.trim()).filter(Boolean) } : null;
+  });
+  let question = null;
+  for (const end = Date.now() + 8000; Date.now() < end && !question?.buttons.includes('Annuler');) { await teacher.waitForTimeout(300); question = await stopShareQuestion(); }
+  const cancelled = question ? await teacher.evaluate(() => { const box = [...document.querySelectorAll('div.rounded-2xl')].find(d => d.offsetParent !== null && /tableau blanc/i.test(d.querySelector('p')?.textContent || '')); const b = [...box.querySelectorAll('button')].find(x => x.textContent.trim() === 'Annuler'); if (b) b.click(); return !!b; }) : false;
+  await teacher.waitForTimeout(1500);
+  record.stopShareQuestion = { ...question, cancelled, gone: !(await stopShareQuestion()), stillSharing: await teacher.evaluate(() => window.zmClient.getCurrentUserInfo()?.sharerOn === true) };
+  pass(`${tag} M4c. « Ouvrir le tableau blanc » during the share asks to stop it with « Annuler » (not « Fermer »); « Annuler » closes the question and keeps the share`,
+    !!question && question.buttons.includes('Annuler') && !question.buttons.includes('Fermer') && cancelled && record.stopShareQuestion.gone && record.stopShareQuestion.stillSharing, record.stopShareQuestion);
 
   // Stop the share with the toolkit's own control; the microphone comes back as it was.
   await step(teacher, 'stop the share', () => teacher.locator('#stop-screen-share-btn').click({ timeout: 10000 }));

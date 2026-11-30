@@ -380,13 +380,15 @@ try {
   await ask.waitFor();
   await mover.getByTestId('room-leave-stay').click();
   await ask.waitFor({ state: 'detached' });
-  // Outside the room (here: a refused join) the link does not ask.
+  // Outside the room (here: a refused join) the card is the one exit (audit step 2, P1-11):
+  // the top link is gone and the card's « Quitter » does not ask.
   await mover.goto(`${origin}/?lesson=l8&person=p1`);
   await joined(mover, 1);
   await mover.getByRole('button', { name: 'Rejoindre le cours' }).click();
   await mover.evaluate(() => window.__zoom.emit('connection-change', { state: 'Fail', errorCode: 200 }));
   await mover.getByTestId('room-refused').waitFor();
-  await Promise.all([mover.waitForURL(`${origin}/portal`), mover.getByTestId('room-leave').click()]);
+  assert.equal(await mover.getByTestId('room-leave').count(), 0, 'one exit while a card is shown');
+  await Promise.all([mover.waitForURL(`${origin}/portal`), mover.getByTestId('room-card-quit').click()]);
   ok('groups: a move keeps the participant in the room; « Quitter le cours » asks first in the room and in a group, and only there');
 
   // Raise hand « Lever la main » (PR D). A fake SDK client: the participant list, this
@@ -679,6 +681,125 @@ try {
   assert.equal(await ended.tab.evaluate(() => /native code/.test(Function.prototype.toString.call(console.log))), true, 'the original console.log is back');
   ok('[Reliability PR] « Retirer » (both reasons) shows the removed text with « Quitter » only; Zoom\'s 3009 refusal shows it with « Quitter » (#200 N3); after a newer device it is the card; « Terminer pour tous » shows the ended text with « Quitter » only; the token-log wrapper is gone after the room');
   for (const d of [first, second, teacher, retry, child, parent, parentFirst, childSecond, replaced, replacing, ended]) await d.ctx.close();
+  }
+
+  // UI/UX audit step 2 (P0-3, P0-4, P2-8, P2-11), on the toolkit's markup as the pinned
+  // bundle draws it (check-zoom-toolkit-facts.mjs holds the facts).
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const tab = await ctx.newPage();
+    tab.on('pageerror', error => errors.push(String(error?.message || error)));
+    await tab.goto(`${origin}/?lesson=l20&person=p20`);
+    await joined(tab, 1);
+    // The pre-join card's device row and preview buttons, as the toolkit draws them.
+    await tab.evaluate(() => {
+      const option = (id, label) => `<option value="${id}">${label}</option>`;
+      const choice = (name, options, test) => `<div class="w-1/3 px-1"><div class="flex flex-col gap-2"><div class="relative"><div class="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none z-10"><div class="rounded-full p-1"><svg width="16" height="16"></svg></div></div><select class="py-2 pr-2 text-sm rounded border w-full appearance-none" style="padding-left: 2.5rem; text-overflow: ellipsis;" id="uikit-preview-${name}-select">${options}</select></div>${test ? `<button class="w-full" id="uikit-preview-uikit-preview-test-${name}">${test}</button>` : ''}</div></div>`;
+      const card = document.createElement('div');
+      card.innerHTML = `<div class="flex flex-col items-center justify-center w-full"><div class="rounded-lg shadow-lg py-4 px-6 w-full max-w-md"><h2 id="uikit-preview-title">Rejoindre le cours</h2>`
+        + `<div class="mb-4 flex items-center justify-center"><div class="w-2/3 relative"><input id="uikit-preview-name-input" disabled value="Amal B."></div></div>`
+        + `<div class="flex items-center justify-center"><div class="mb-4 relative aspect-video" style="width: 190px; aspect-ratio: 3 / 4;"><video-player-container></video-player-container><div class="absolute bottom-4 left-0 right-0 flex justify-center space-x-4"><button id="uikit-preview-mic-button" class="text-white bg-red-500/100"><svg width="16" height="16"></svg></button><button id="uikit-preview-camera-button" class="text-white bg-red-500/100"><svg width="16" height="16"></svg></button></div></div></div>`
+        + `<div class="flex justify-between mb-6 bg-white">${choice('speaker', option('default', 'Same as System') + option('s2', 'Haut-parleur iPhone'), 'Tester le haut-parleur')}${choice('mic', option('default', 'Same as System') + option('m2', 'iPhone Microphone'), 'Tester le micro')} ${choice('camera', option('c1', 'Front Camera'), null)}</div>`
+        + `<div class="flex justify-center items-center py-4 mb-2"><button id="uikit-preview-join-button">Rejoindre le cours</button></div></div></div>`;
+      window.__zoom.container.appendChild(card);
+    });
+    const devices = () => tab.evaluate(() => ['speaker', 'mic', 'camera'].map(name => {
+      const select = document.querySelector(`#uikit-preview-${name}-select`), box = select.getBoundingClientRect();
+      return { name, x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height), fontSize: getComputedStyle(select).fontSize,
+        label: getComputedStyle(select.parentElement, '::before').content, shown: select.options[select.selectedIndex].textContent, options: [...select.options].map(o => o.textContent),
+        icon: getComputedStyle(select.parentElement.firstElementChild).display };
+    }));
+    const preview = () => tab.evaluate(() => ['mic', 'camera'].map(name => { const b = document.querySelector(`#uikit-preview-${name}-button`), r = b.getBoundingClientRect(); return { height: Math.round(r.height), width: Math.round(r.width), caption: getComputedStyle(b, '::after').content }; }));
+    await tab.waitForFunction(() => document.querySelector('#uikit-preview-speaker-select').options[0].textContent === 'Identique au système');
+    let d = await devices();
+    assert.deepEqual(d.map(x => x.label), ['"Haut-parleur"', '"Micro"', '"Caméra"'], 'each device choice has its French name before it');
+    assert.ok(d.every(x => x.height >= 44 && x.fontSize === '16px' && x.icon === 'none'), `one choice per row, 44 px, 16 px text: ${JSON.stringify(d)}`);
+    assert.ok(d[0].y < d[1].y && d[1].y < d[2].y && d[0].x === d[1].x && d[1].x === d[2].x && d[0].width === d[2].width, 'one per row, the same width');
+    assert.deepEqual(d.map(x => x.shown), ['Identique au système', 'Identique au système', 'Front Camera'], '« Same as System » is French in the choices');
+    assert.deepEqual(d[1].options, ['Identique au système', 'iPhone Microphone'], 'only that label changes');
+    let p = await preview();
+    assert.deepEqual(p.map(x => x.caption), ['"Son"', '"Caméra"']);
+    assert.ok(p.every(x => x.height >= 44), `the preview buttons are 44 px high: ${JSON.stringify(p)}`);
+    // A computer: the row of three as before, no label, no caption.
+    await tab.setViewportSize({ width: 1366, height: 768 });
+    d = await devices();
+    assert.ok(d.every(x => x.label === 'none' && x.icon !== 'none' && x.fontSize === '14px') && d[0].y === d[1].y && d[1].y === d[2].y, `a computer keeps its three choices in one row: ${JSON.stringify(d)}`);
+    p = await preview();
+    assert.ok(p.every(x => x.caption === 'none'), 'no caption on a computer');
+    // Landscape phone: the rows stay, the two test buttons give way.
+    await tab.setViewportSize({ width: 800, height: 360 });
+    d = await devices();
+    assert.ok(d.every(x => x.label !== 'none' && x.height >= 44) && d[0].y < d[1].y, 'landscape: still one per row with its name');
+    assert.equal(await tab.evaluate(() => getComputedStyle(document.querySelector('#uikit-preview-uikit-preview-test-speaker')).display), 'none', 'landscape: the test buttons give way');
+    await tab.setViewportSize({ width: 390, height: 844 });
+    assert.notEqual(await tab.evaluate(() => getComputedStyle(document.querySelector('#uikit-preview-uikit-preview-test-speaker')).display), 'none', 'portrait: « Tester le haut-parleur » is there');
+    await tab.setViewportSize({ width: 390, height: 664 });
+    assert.equal(await tab.evaluate(() => getComputedStyle(document.querySelector('#uikit-preview-uikit-preview-test-speaker')).display), 'none', 'a short portrait screen: the test buttons give way');
+    d = await devices();
+    assert.ok(d.every(x => x.label !== 'none' && x.height >= 44) && d[0].y < d[1].y, 'a short portrait screen: still one per row with its name');
+    await tab.setViewportSize({ width: 320, height: 568 });
+    p = await preview();
+    assert.ok(p.every(x => x.caption === 'none' && x.height >= 44 && x.width >= 44), `under 37.5rem: 44 × 44 preview buttons without a caption: ${JSON.stringify(p)}`);
+    await tab.setViewportSize({ width: 390, height: 844 });
+    // The toolkit's phone header: its red leave button is hidden on a phone only.
+    await tab.evaluate(() => { const h = document.createElement('header'); h.className = 'uikit-mobile-header flex'; h.id = 'uikit-mobile-header'; h.innerHTML = '<div class="flex items-center"><button class="text-theme-text-button bg-red-500 p-2 rounded-full">x</button></div>'; window.__zoom.container.appendChild(h); });
+    const headerLeave = () => tab.evaluate(() => getComputedStyle(document.querySelector('#uikit-mobile-header button.bg-red-500')).display);
+    assert.equal(await headerLeave(), 'none', 'phone: the toolkit\'s red leave button is hidden');
+    await tab.setViewportSize({ width: 1024, height: 768 });
+    assert.notEqual(await headerLeave(), 'none', 'from lg (a tablet in landscape, a computer) it is the toolkit\'s again');
+    await tab.setViewportSize({ width: 390, height: 844 });
+    // The two dialogs: the stop-share question says « Annuler », the teacher's help window « Demande d’aide »; another dialog keeps « Fermer ».
+    await tab.evaluate(() => {
+      const dialog = (id, title, message) => `<div class="fixed inset-0"><div class="rounded-2xl shadow-2xl p-8 w-full max-w-lg"${id ? ` id="${id}"` : ''}><div class="flex items-start mb-6"><div></div><div class="flex-1 mt-1"><h2>${title}</h2></div></div><div class="mb-8 pl-16"><p>${message}</p></div><div class="flex justify-end"><button>Fermer</button><button>OK</button></div></div></div>`;
+      const layer = document.createElement('div');
+      layer.id = 'step2-dialogs';
+      layer.innerHTML = dialog('', 'Arrêter le partage d’écran ?', 'L’ouverture du tableau blanc arrêtera votre partage d’écran. Voulez-vous continuer ?')
+        + dialog('uikit-subsession-ask-for-help-confirm', 'Rejoindre le groupe', 'Amal B., dans Groupe 1, demande de l’aide.')
+        + dialog('', 'Rejoindre le groupe', 'Rejoindre Groupe 2 ?');
+      document.body.appendChild(layer);
+    });
+    await tab.waitForFunction(() => document.querySelector('#uikit-subsession-ask-for-help-confirm h2')?.textContent === 'Demande d’aide');
+    const dialogs = await tab.evaluate(() => [...document.querySelectorAll('div.rounded-2xl')].map(d => ({ title: d.querySelector('h2').textContent, buttons: [...d.querySelectorAll('button')].map(b => b.textContent) })));
+    assert.deepEqual(dialogs, [{ title: 'Arrêter le partage d’écran ?', buttons: ['Annuler', 'OK'] }, { title: 'Demande d’aide', buttons: ['Fermer', 'OK'] }, { title: 'Rejoindre le groupe', buttons: ['Fermer', 'OK'] }],
+      'only the stop-share question\'s « Fermer » and the help window\'s title change');
+    await tab.evaluate(() => { document.getElementById('step2-dialogs').remove(); document.querySelector('#uikit-preview-join-button').closest('.items-center.justify-center.w-full').remove(); });
+    // « Revenir à la salle principale »: in the phone bar inside a group, when Zoom would take it.
+    await tab.getByRole('button', { name: 'Rejoindre le cours' }).first().click();
+    await tab.evaluate(() => { window.__zoom.connect(); window.__zoom.calls.length = 0; });
+    const back = tab.getByTestId('room-group-back');
+    assert.equal(await back.count(), 0, 'main room: no return');
+    const move = (group, reason) => tab.evaluate(([g, r]) => { window.__zoom.emit('connection-change', { state: 'Reconnecting', reason: r }); window.__zoom.group = g; window.__zoom.emit('connection-change', { state: 'Connected' }); }, [group, reason]);
+    await move({ inGroup: true, allowReturn: false }, 'join breakout room');
+    await tab.waitForTimeout(150);
+    assert.equal(await back.count(), 0, 'return not allowed by the teacher: no button (the learner returns when the groups close)');
+    assert.equal(await tab.getByTestId('room-leave').isVisible(), true, '« Quitter » stays');
+    await tab.evaluate(() => { window.__zoom.group = { inGroup: true, allowReturn: true }; window.__zoom.emit('subsession-state-change', { status: 2 }); });
+    await back.waitFor();
+    assert.equal((await back.innerText()).trim(), 'Revenir à la salle principale');
+    assert.ok((await back.boundingBox()).height >= 44, 'the return is 44 px high');
+    const bar = await tab.getByTestId('room-bar').boundingBox(), leave = await tab.getByTestId('room-leave').boundingBox(), backBox = await back.boundingBox();
+    assert.ok(backBox.x >= bar.x && leave.x + leave.width <= bar.x + bar.width + 1 && backBox.x + backBox.width <= leave.x, `the return on the left, « Quitter » on the right, both in the bar: ${JSON.stringify({ bar, backBox, leave })}`);
+    await tab.evaluate(() => { window.__zoom.group.refuse = true; });
+    await back.click();
+    await tab.waitForFunction(() => window.__zoom.calls.includes('leaveSubsession'));
+    await tab.waitForFunction(() => !document.querySelector('[data-testid="room-group-back"]')?.disabled);
+    await tab.evaluate(() => { window.__zoom.group.refuse = false; window.__zoom.calls.length = 0; });
+    await back.click();
+    await tab.waitForFunction(() => window.__zoom.calls.includes('leaveSubsession'));
+    await tab.waitForFunction(() => document.querySelector('[data-testid="room-group-back"]')?.disabled === true, null, { timeout: 3000 });
+    await tab.waitForTimeout(300);
+    assert.equal(await back.isDisabled(), true, 'pending until Zoom moves the participant');
+    await move(null, 'back to main session');
+    await back.waitFor({ state: 'detached' });
+    assert.equal(await tab.evaluate(() => window.__phase), 'in_room', 'back in the main room, still in the room');
+    assert.equal((await calls(tab)).filter(c => c === 'leave' || c.startsWith('destroy')).length, 0, 'the return never leaves the lesson');
+    // A computer: the toolkit's own leave menu offers the return; the bar does not.
+    await move({ inGroup: true, allowReturn: true }, 'join breakout room');
+    await back.waitFor();
+    await tab.setViewportSize({ width: 1366, height: 768 });
+    assert.equal(await back.isVisible(), false, 'no return in the bar on a computer');
+    await ctx.close();
+    ok('UI/UX audit step 2: pre-join device choices one per row with their French name and « Identique au système », 44 px preview buttons with « Son » / « Caméra », landscape without the test buttons, a computer unchanged; the toolkit\'s phone leave button hidden below lg only; « Annuler » and « Demande d’aide » in their dialogs only; « Revenir à la salle principale » in the phone bar inside a group when Zoom would take it, pending, refused, gone after the move, never on a computer');
   }
 
   assert.deepEqual(errors, [], 'no page error');

@@ -65,10 +65,17 @@
 // into a group or back, the network) and a close end the share as far as the page knows
 // (`onShare({ active: false })`), so the next share Zoom reports gives its notice again.
 // Nothing is sent to Zoom.
+// Leaving on a phone (UI/UX audit of 2026-11-29, step 2, P0-4): the page is told whether
+// this participant is inside a group and may come back (`onGroup({ inGroup, canReturn,
+// pending })`), read with zoom-groups.mjs at each `Connected`, when the command channel
+// connects, on participant changes and on Zoom's two group events; a move (`Reconnecting`)
+// or a close says « not in a group ». `groups.back()` asks Zoom to bring the participant
+// back to the main room with the SDK's public `leaveSubsession()`; a refusal is traced
+// and the state is read again.
 
 import { whiteboardCapability, cspBlockedDetail, WHITEBOARD_SIGNAL } from './zoom-whiteboard.mjs';
-import { correctGroupTimer } from './zoom-groups.mjs';
-import { dropToolkitJwtLog, restoreToolkitJwtLog, watchDeviceMessages } from './zoom-toolkit-messages.mjs';
+import { correctGroupTimer, groupState, leaveGroup, GROUP_EVENTS } from './zoom-groups.mjs';
+import { dropToolkitJwtLog, restoreToolkitJwtLog, watchDeviceMessages, watchToolkitTexts } from './zoom-toolkit-messages.mjs';
 import { createHands, HAND_PREFIX } from './zoom-hands.mjs';
 
 export const ROOM_NEWER = 'eh-room:newer';
@@ -89,6 +96,8 @@ export function roomSettled() {
 const TOOLKIT_JOIN_TIMEOUT = /Timed out waiting for session to join/i;
 const WAITING_SENDERS = 64;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+// A return asked for and not followed by Zoom's move within this time is offered again.
+const GROUP_RETURN_WAIT_MS = 15000;
 const capped = (promise, ms) => Promise.race([Promise.resolve(promise).catch(() => {}), delay(ms)]);
 
 export function roomLog(event, detail) {
@@ -99,12 +108,13 @@ export function roomLog(event, detail) {
 
 export function startZoomRoom({ loadToolkit, preloadMedia, container, config, language, resources, joinLabel, joinTimeoutMs = 60000,
   boardAnswerMs = 2000, hands: handRole, onHands, onLeft, onError, onClosing, onWhiteboard, onJoined, onNewer, onAudio, onShare,
-  log = roomLog, win = globalThis.window }) {
+  onGroup, log = roomLog, win = globalThis.window }) {
   const s = { stopped: false, silent: false, ended: false, joined: false, attempting: false, toolkit: null, watchdog: null,
     teardown: null, settle: null, people: new Map(), groupsTraced: false, stopCameraWatch: null,
     board: { own: false, peer: false, told: null, waiting: new Set(), presenting: false, open: false, readOnly: false, traced: false, answered: -Infinity, answer: null },
     blocked: new Set(), hands: null, closed: null, jwt: false,
-    newer: { afterChannel: false, sent: -Infinity, timer: null }, audio: null, moving: false, sharing: false };
+    newer: { afterChannel: false, sent: -Infinity, timer: null }, audio: null, moving: false, sharing: false,
+    group: { inGroup: false, canReturn: false, pending: false, timer: null }, stopTexts: null };
   // Raise hand: 'teacher' for the host's page, 'learner' for everybody else; off without a role.
   if (handRole === 'teacher' || handRole === 'learner')
     s.hands = createHands({ teacher: handRole === 'teacher', win, log, onChange: state => { if (!s.silent && !s.stopped) onHands?.(state); } });
@@ -144,6 +154,31 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     if (!s.silent && !s.stopped) { try { onShare?.({ active }); } catch { /* the page's own business */ } }
   };
   const onActiveShare = payload => share(payload?.state === 'Active' && String(payload?.userId) !== String(selfId()));
+  // In a group or not, and whether Zoom would take a return now: told to the page once
+  // per change. A return in flight (`pending`) lasts until Zoom moves the participant
+  // (`Reconnecting`), refuses, or GROUP_RETURN_WAIT_MS passes.
+  const stopGroupWait = () => { if (s.group.timer) { clearTimeout(s.group.timer); s.group.timer = null; } };
+  const setGroup = next => {
+    const now = { inGroup: next.inGroup === true, canReturn: next.inGroup === true && next.canReturn === true, pending: next.inGroup === true && next.pending === true };
+    if (!now.pending) stopGroupWait();
+    if (now.inGroup === s.group.inGroup && now.canReturn === s.group.canReturn && now.pending === s.group.pending) return;
+    Object.assign(s.group, now);
+    log('group', { in: now.inGroup ? 'yes' : 'no', back: now.inGroup ? (now.canReturn ? 'yes' : 'no') : undefined, pending: now.pending ? 'yes' : undefined });
+    if (!s.silent && !s.stopped) { try { onGroup?.({ ...now }); } catch { /* the page's own business */ } }
+  };
+  const readGroup = () => { if (s.moving || s.stopped || !s.joined) return; setGroup({ ...groupState(win), pending: s.group.pending }); };
+  const backToMain = () => {
+    if (s.stopped || s.moving || !s.group.inGroup || !s.group.canReturn || s.group.pending) return false;
+    setGroup({ ...s.group, pending: true });
+    log('group return', { state: 'asked' });
+    s.group.timer = setTimeout(() => { s.group.timer = null; setGroup({ ...groupState(win), pending: false }); }, GROUP_RETURN_WAIT_MS);
+    leaveGroup(win).then(result => {
+      if (result.ok || s.stopped) return;
+      log('group return', { state: 'refused', code: result.code });
+      setGroup({ ...groupState(win), pending: false });
+    });
+    return true;
+  };
   // A join is in flight from the click on the pre-join button (or from the start, without
   // the pre-join screen) until Zoom answers; our own timer replaces the toolkit's.
   const beginAttempt = () => {
@@ -169,6 +204,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
       if (!s.groupsTraced) { s.groupsTraced = true; log('groups timer', { correction: corrected ? 'on' : 'off' }); }
       askBoard();
       s.hands?.connected();
+      readGroup();
       if (!s.silent && !s.stopped) { try { onJoined?.(); } catch { /* the page's own business */ } }
     }
     // A reconnection: a move into a group or back, or the network. Whatever the reason
@@ -176,10 +212,10 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     // the presenter's page said may be stale: forget it, and ask again once connected.
     // A share seen before the move is forgotten too (#242 review, note 2): the share Zoom
     // reports after it, in the group or back in the main room, is a new one with its notice.
-    else if (state === 'Reconnecting') { s.moving = true; s.people.clear(); log('room move', { reason: payload?.reason }); s.board.waiting.clear(); board({ told: null }); share(false); s.hands?.reconnecting(); }
+    else if (state === 'Reconnecting') { s.moving = true; s.people.clear(); log('room move', { reason: payload?.reason }); s.board.waiting.clear(); board({ told: null }); share(false); s.hands?.reconnecting(); setGroup({ inGroup: false }); }
     else if (state === 'Fail') { settled(); fail({ code: payload?.errorCode, reason: payload?.reason }); }
     else if (state === 'Closed') {
-      settled(); s.board.waiting.clear(); stopAnswer(); board({ own: false, peer: false, told: null, presenting: false }); share(false); s.hands?.closed();
+      settled(); s.board.waiting.clear(); stopAnswer(); board({ own: false, peer: false, told: null, presenting: false }); share(false); s.hands?.closed(); setGroup({ inGroup: false });
       // Closed by the host: the page shows its own text instead of the toolkit's dialog.
       s.closed = closedKind(payload?.reason);
       if (s.closed) left();
@@ -242,7 +278,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
   };
   const onCommandStatus = status => {
     if (status !== 'Connected') return;
-    askBoard(); s.hands?.commandReady();
+    askBoard(); s.hands?.commandReady(); readGroup();
     if (s.newer.afterChannel) { s.newer.afterChannel = false; queueNewer(); }
   };
   // Zoom raises the status change for a viewer too, after `peer … Start`: only the
@@ -310,10 +346,13 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
       if (believed) board({ told: from });
     }
     s.hands?.added(list);
+    readGroup();
   };
   const onRemoved = list => { people('removed', list); s.hands?.removed(list); };
   // A participant made co-host (or no longer) changes what the raise-hand button offers.
-  const onUpdated = list => { s.hands?.updated(list); readAudio(); };
+  const onUpdated = list => { s.hands?.updated(list); readAudio(); readGroup(); };
+  // Zoom's group events: a status change (opened, closing, closed) or this participant's own.
+  const onGroupEvent = () => readGroup();
   const onVisibility = () => log('page visibility', { state: win.document?.visibilityState });
   // Leaving on visibilitychange would drop a learner who only switches tab or app, and the
   // event cannot tell that from closing the page; pagehide is the exit signal.
@@ -331,6 +370,8 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     stopNewer();
     s.hands?.stop();
     stopCameraWatch();
+    stopGroupWait();
+    if (s.stopTexts) { s.stopTexts(); s.stopTexts = null; }
     container?.removeEventListener?.('click', onClick, true);
     win?.removeEventListener?.('pagehide', onPageHide);
     win?.removeEventListener?.('pageshow', onPageShow);
@@ -348,7 +389,8 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
         toolkit.off?.('whiteboard-status-change', onBoardStatus); toolkit.off?.('peer-whiteboard-state-change', onBoardPeer);
         toolkit.off?.('command-channel-message', onCommand); toolkit.off?.('command-channel-status', onCommandStatus);
         toolkit.off?.('user-updated', onUpdated); toolkit.off?.('current-audio-change', onAudioChange);
-        toolkit.off?.('active-share-change', onActiveShare); } catch { /* client gone */ }
+        toolkit.off?.('active-share-change', onActiveShare);
+        for (const event of GROUP_EVENTS) toolkit.off?.(event, onGroupEvent); } catch { /* client gone */ }
       try { await capped(toolkit.destroy(), 25000); } catch { /* already destroyed */ }
       s.toolkit = null;
       // The token-log wrapper goes with the room (section 4 of the reliability plan).
@@ -390,6 +432,8 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     // leave cap or the 25 s destroy cap ran out first, the handlers below can attach to the
     // instance that is still being destroyed; that room ends as the error card with
     // « Réessayer ».
+    // Three toolkit texts our French file cannot reach, for the whole room (see the module).
+    s.stopTexts = watchToolkitTexts(win, resources);
     s.jwt = dropToolkitJwtLog(win);
     s.stopCameraWatch = watchDeviceMessages(win, resources, (message, reason) => log(`${message} message`, { reason }));
     const joining = toolkit.joinSession(container, { ...config, language });
@@ -412,6 +456,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     toolkit.on('user-updated', onUpdated);
     toolkit.on('current-audio-change', onAudioChange);
     toolkit.on('active-share-change', onActiveShare);
+    for (const event of GROUP_EVENTS) toolkit.on(event, onGroupEvent);
     container?.addEventListener?.('click', onClick, true);
     win?.addEventListener?.('pagehide', onPageHide);
     win?.addEventListener?.('pageshow', onPageShow);
@@ -439,5 +484,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     },
     // The page confirmed a pass that superseded an older connection.
     announceNewer,
+    // « Revenir à la salle principale » in the page's phone bar. False when it did nothing.
+    groups: { back: backToMain },
   };
 }

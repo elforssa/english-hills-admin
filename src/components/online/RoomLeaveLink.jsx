@@ -10,9 +10,11 @@
 // « Quitter » and is 44 px high (UI/UX audit of 2026-11-29); its name stays « Quitter le cours ».
 // The label is one inline run (the button is a flex box: a bare text and a span would be
 // two items, and its text would read « Quitter⏎le cours »).
+// The question says the learner may come back while the lesson is open (UI/UX audit P2-9).
 import { useEffect, useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ROOM_CARD_TEXT } from '@/lib/online/room-cards.mjs';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 export default function RoomLeaveLink({ href, inRoom }) {
@@ -27,7 +29,7 @@ export default function RoomLeaveLink({ href, inRoom }) {
         <AlertDialogContent data-testid="room-leave-confirm">
           <AlertDialogHeader>
             <AlertDialogTitle>Quitter le cours ?</AlertDialogTitle>
-            <AlertDialogDescription>Vous sortirez de la salle pour tout le cours.</AlertDialogDescription>
+            <AlertDialogDescription>{ROOM_CARD_TEXT.leaveQuestion}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel data-testid="room-leave-stay">Rester dans le cours</AlertDialogCancel>

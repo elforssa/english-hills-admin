@@ -19,9 +19,20 @@
 // `viewport-fit=cover` (its layout.jsx), so the frame keeps its edges inside the phone's
 // safe area. On a computer (`lg` and wider) the page looks as before: the title with
 // « Quitter le cours », the hands under it.
+// Leaving on a phone (UI/UX audit step 2, P0-4): the toolkit's red leave button of its
+// phone header is hidden below `lg` (ZoomRoom.jsx), so this bar is the phone's way out:
+// « Quitter » always, and inside a group « Revenir à la salle principale » (the room's
+// `groups.back()`, Zoom's own return) when Zoom would take it. Learners have no hand in a
+// group, so the return takes the hand's place on the left. Not on a computer: there the
+// toolkit's leave menu offers the return, as before.
+// Cards (P1-11): while a card is shown (`card`), the card has the page's one way out and
+// this bar has no « Quitter le cours ».
 import { useLayoutEffect } from 'react';
+import { CornerUpLeft } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import RoomLeaveLink from '@/components/online/RoomLeaveLink';
 import RoomHands from '@/components/online/RoomHands';
+import { GROUP_TEXT } from '@/lib/online/zoom-groups.mjs';
 
 export const IMMERSIVE = 'immersive';
 export const CARD = 'card';
@@ -57,10 +68,12 @@ export function RoomFrame({ inRoom, children }) {
   );
 }
 
-// `hands` is the room's raise-hand state (ZoomRoom.jsx `onHands`), `link` the room's
-// handle (`link.current.hands.raise()` …).
-export function RoomHeader({ back, inRoom, hands = null, link = null }) {
+// `hands` is the room's raise-hand state (ZoomRoom.jsx `onHands`), `group` its group state
+// (`onGroup`: { inGroup, canReturn, pending }), `link` the room's handle
+// (`link.current.hands.raise()`, `link.current.groups.back()` …).
+export function RoomHeader({ back, inRoom, hands = null, group = null, card = false, link = null }) {
   const act = name => (...args) => link?.current?.hands?.[name]?.(...args);
+  const canGoBack = inRoom && group?.inGroup === true && group.canReturn === true;
   return (
     <div className={inRoom ? 'flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:gap-y-3 max-lg:min-h-11 max-lg:flex-nowrap' : 'flex items-center justify-between gap-3'} data-testid="room-bar">
       <h1 className={inRoom ? 'text-lg font-bold sm:text-xl max-lg:hidden' : 'text-lg font-bold sm:text-xl'}>Cours en ligne</h1>
@@ -69,7 +82,13 @@ export function RoomHeader({ back, inRoom, hands = null, link = null }) {
           <RoomHands state={hands} onRaise={act('raise')} onLower={act('lower')} onLowerOf={act('lowerOf')} onLowerAll={act('lowerAll')} />
         </div>
       )}
-      <RoomLeaveLink href={back} inRoom={inRoom} />
+      {canGoBack && (
+        <Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 whitespace-normal px-3 py-1 text-left leading-tight max-lg:flex-1 lg:hidden"
+          disabled={group.pending === true} onClick={() => link?.current?.groups?.back?.()} data-testid="room-group-back">
+          <CornerUpLeft aria-hidden /> <span>{GROUP_TEXT.back}</span>
+        </Button>
+      )}
+      {!card && <RoomLeaveLink href={back} inRoom={inRoom} />}
     </div>
   );
 }
