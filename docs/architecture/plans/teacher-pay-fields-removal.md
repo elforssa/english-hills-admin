@@ -421,6 +421,20 @@ Report per [AGENTS](../../../AGENTS.md#implementation-handoff): branch, exact he
 
 Implementation choices within the design: T-N1 is met by an allow-list of kept fields rather than by deleting the three keys, so the form never names them and the absence guard needs no exception for it; the permanent suite carries the migration's scan function byte for byte and the rehearsal compares the two texts; the rehearsal extracts the T2 query from the migration header and uses its answer as the declaration, so the documented query and the migration's computation cannot drift apart.
 
+## Deviation from the approved plan: three test files outside the allowed paths
+
+The plan says « pinned upgrade rehearsals: unchanged » (test inventory and the implementation contract's « Not changed » list). **That was wrong.** Three rehearsals pin their *starting* version but, for their final checks, apply every later migration or reset to the head, so once 145 exists they run it and fail (Verify 46456866186 on `c504415`, and reproduced locally):
+
+- `scripts/test-online-room-reliability-upgrade.mjs` (128 → 129, **online module test script**) and `scripts/test-online-session-evidence-upgrade.mjs` (129 → 130, **online module test script**): their row hash of `teachers` changes because the three empty columns are gone (« the acceptance left no row »).
+- `scripts/test-unused-features-removal-144-upgrade.mjs` (143 → 144): `supabase migration up` also applies 145, and its last section resets to the head, while both assert ledger 144.
+
+Edited by **owner decision of 2026-11-30**, in the owner's words « Yes, all three », relayed by the coordinator, and nothing wider:
+
+| File | Change | What it still proves |
+| --- | --- | --- |
+| `test-online-room-reliability-upgrade.mjs`, `test-online-session-evidence-upgrade.mjs` | Before the starting hash, a new assertion that no teacher holds a value in any of the three columns; the `teachers` row hash leaves out the three keys (as these files already do for `groups.class_days` of 141). No other assertion and no other online file changed | Every other column of every teacher row, and every other table, unchanged by the acceptance |
+| `test-unused-features-removal-144-upgrade.mjs` | `supabase migration up` runs from a temporary copy of the checkout's `supabase` folder (same `config.toml`, so the same local stack) holding migrations up to 144 only, since the CLI has no target version for `migration up`; the last section resets with `--version 144` | The same 143 → 144 rehearsal, unchanged in its assertions |
+
 ## Changed test assertions (none checks less about a kept object)
 
 | File | Change | Reason |
@@ -431,6 +445,8 @@ Implementation choices within the design: T-N1 is met by an allow-list of kept f
 | `test-receptionist-dossier-teaching.sql` | « the three are null » → `contract_type` null **and** the three columns do not exist | Columns gone; the refusal of a create carrying `taux_horaire` is unchanged |
 | `test-unused-features-removal.sql` | « four columns kept » → `contract_type` kept, and the three present while the ledger has no 145, absent once it has | The suite also runs at 144 inside the 143 → 144 rehearsal |
 | `test-premium-retirement-absence.mjs` | Three new rules over `src/` and the Edge Functions (`taux_horaire`, `salaire_mensuel`, the word `iban`); three line-precise exceptions, all in `src/lib/sentry-scrub.js` (the redaction pattern and the comment on long numbers) | Plan; the old form fails the extended guard |
+| `test-online-room-reliability-upgrade.mjs`, `test-online-session-evidence-upgrade.mjs` (online) | `teachers` hashed without the three keys; **added:** the three are empty on every teacher before the hash | See the deviation above (owner decision of 2026-11-30) |
+| `test-unused-features-removal-144-upgrade.mjs` | Applies only up to 144; last reset `--version 144` | See the deviation above |
 
 ## Not done by this task
 

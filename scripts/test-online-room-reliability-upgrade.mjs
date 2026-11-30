@@ -51,12 +51,15 @@ const tables = sql("select tablename from pg_tables where schemaname='public' or
 // existing rows; it is left out of the groups hash and checked empty on the old group.
 // UFR-r1 Release B (144), applied for the acceptance, drops eight tables. Each must have been
 // empty here: once gone it reads as an empty table, so a row it held before fails the comparison.
+// TPF-r1 (145), applied for the acceptance, drops teachers.taux_horaire, salaire_mensuel and iban.
+// They are checked empty on every teacher here and left out of the teachers hash (owner decision
+// of 2026-11-30 on PR #246).
 const DROPPED_BY_144 = ['learning_assessments', 'leave_requests', 'payroll', 'premium_attendance', 'premium_group_memberships',
   'premium_groups', 'premium_homework_submissions', 'premium_sessions'];
 const data = () => Object.fromEntries(tables.map(table => {
   assert(/^[a-z_0-9]+$/.test(table));
   if (DROPPED_BY_144.includes(table) && sql(`select to_regclass('public.${table}') is null`) === 't') return [table, `0:${createHash('md5').update('').digest('hex')}`];
-  const row = table === 'online_join_tokens' ? `(to_jsonb(t) - 'superseded_at' - 'provider')` : table === 'groups' ? `(to_jsonb(t) - 'class_days')` : 'to_jsonb(t)';
+  const row = table === 'teachers' ? `(to_jsonb(t) - 'taux_horaire' - 'salaire_mensuel' - 'iban')` : table === 'online_join_tokens' ? `(to_jsonb(t) - 'superseded_at' - 'provider')` : table === 'groups' ? `(to_jsonb(t) - 'class_days')` : 'to_jsonb(t)';
   return [table, sql(`select count(*)||':'||md5(coalesce(string_agg(${row}::text,'' order by ${row}::text),'')) from public.${table} t`)];
 }));
 
@@ -72,6 +75,7 @@ sql(`insert into public.teachers(id, full_name, email, contract_type) values ('$
 assert.deepEqual(Object.keys(JSON.parse(sql(`select to_jsonb(t)::text from public.online_join_tokens t where id='${id(4)}'`))).filter(k => ['superseded_at', 'provider'].includes(k)), [], 'no new column on 128');
 
 // 2. Fingerprint, then apply the file.
+assert.equal(sql(`select count(*) filter (where taux_horaire is not null or salaire_mensuel is not null or iban is not null)::text from public.teachers`), '0', 'no teacher holds a pay value before 145');
 const before = catalog(), beforeData = data();
 const beforeDefinitions = Object.fromEntries(RECREATED.map(name => [name, definition(name)]));
 for (const name of ADDED_PUBLIC) assert(!(name in before.functions), `${name} absent at 128`);
