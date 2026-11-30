@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chromium, expect } from '@playwright/test';
 import { assertLocalStack } from './lib/local-stack.mjs';
+import { printSignInDiagnostics, recordSignInDiagnostics } from './lib/browser-signin-diagnostics.mjs';
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 
 const branch=execFileSync('git',['branch','--show-current'],{encoding:'utf8'}).trim();
@@ -62,7 +63,7 @@ try {
     assert(warmed.status<500,`Cold route warmup failed for ${path}: ${warmed.status}`);
   }
 
-  browser=await chromium.launch({headless:true});
+  browser=recordSignInDiagnostics(await chromium.launch({headless:true}));
   const context=await browser.newContext({viewport:{width:1440,height:1000}});
   await context.route('**/*',route=>['localhost','127.0.0.1'].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
   const page=await context.newPage(); page.setDefaultTimeout(60000);
@@ -181,6 +182,8 @@ try {
   assert.deepEqual(pageErrors,[]); assert.deepEqual(serverErrors,[]);
   console.log('PASS director advisory controls, publish/retire and visible returned IDs and deferred broad pending-stop binding through authorized UI, fail-closed gate and no sensitive browser payloads');
   await context.close();
+} catch(error) {
+ await printSignInDiagnostics();throw error;
 } finally {
   await browser?.close();
   if(user){

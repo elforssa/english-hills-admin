@@ -11,6 +11,7 @@ import { assertLocalFeatureBranch } from './lib/assert-local-feature-branch.mjs'
 import { cancelledFetches } from './lib/webkit-cancelled-fetch.mjs';
 import { openDaySql } from './lib/centre-days.mjs';
 import { assertLocalStack } from './lib/local-stack.mjs';
+import { printSignInDiagnostics, recordSignInDiagnostics } from './lib/browser-signin-diagnostics.mjs';
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 assertLocalFeatureBranch();
 const env=Object.fromEntries(readFileSync('.env.local','utf8').split('\n').flatMap(line=>{const m=line.match(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$/);return m?[[m[1],m[2].trim().replace(/^['"]|['"]$/g,'')]]:[];}));
@@ -97,7 +98,7 @@ end $fixture$;commit;
  assert.equal(new Set(labels).size,users.length);
  const external=[],errors=[],requests=[],eventPayloads=[],workPayloads=[];
  for(const engine of [chromium,webkit]) {
-  browser=await engine.launch({headless:true});const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  browser=recordSignInDiagnostics(await engine.launch({headless:true}));const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   // Controlled browser tzdata disagreement: operational reads must still use PG.
   await ctx.addInitScript(()=>{
    const Original=Intl.DateTimeFormat;
@@ -254,6 +255,7 @@ end $fixture$;commit;
  for(const payload of eventPayloads)for(const row of payload.rows)assert.deepEqual(Object.keys(row).sort(),['assigned_to','assignee_name','display_name','end_local_date','end_local_time','ends_at','examiner_label','id','kind','lead_id','lead_version','local_date','local_time','outcome_code','outcome_enabled','placement_status','placement_test_id','stage','starts_at','student_id','task_status','task_type','task_version','updated_at','with_test']);
  console.log('PASS actual fixed RPC response shapes; no technical/score/notes/provider payload or browser Meta activity');
 } catch(error) {
+ await printSignInDiagnostics();
  console.error(phase,error.message);
  if(page&&!page.isClosed()){console.error((await page.locator('body').innerText()).slice(-4000));await page.screenshot({path:join(tmpdir(), 'hills-phase4-failure.png'),fullPage:true});}
  throw error;

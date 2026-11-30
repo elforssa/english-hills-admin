@@ -10,6 +10,7 @@ import { chromium, webkit } from '@playwright/test';
 import { assertLocalFeatureBranch } from './lib/assert-local-feature-branch.mjs';
 import { committedOpportunitiesFixture } from './lib/crm-opportunities-committed-fixture.mjs';
 import { assertLocalStack } from './lib/local-stack.mjs';
+import { printSignInDiagnostics, recordSignInDiagnostics } from './lib/browser-signin-diagnostics.mjs';
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 assertLocalFeatureBranch();
 const env=Object.fromEntries(readFileSync('.env.local','utf8').split('\n').flatMap(line=>{const m=line.match(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$/);return m?[[m[1],m[2].trim().replace(/^['"]|['"]$/g,'')]]:[];}));
@@ -59,7 +60,7 @@ try {
  sql(`update public.crm_leads set conversion_review_required=true where id='${leads[3]}'`);
  const failures=[],external=[],requests=[],acquisitions=[];
  for(const engine of (process.argv.includes('--performance-only') ? [] : [chromium,webkit])) {
-  browser=await engine.launch({headless:true});const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  browser=recordSignInDiagnostics(await engine.launch({headless:true}));const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   await ctx.route(url=>!['localhost','127.0.0.1'].includes(url.hostname),route=>{external.push(new URL(route.request().url()).hostname);return route.abort();});
   page=await ctx.newPage();page.on('response',async r=>{if(r.url().endsWith('/rpc/crm_get_operational_acquisition_summary') && r.ok())acquisitions.push(await r.json());});page.on('pageerror',e=>{failures.push(e.message);console.error('BROWSER_ERROR',engine.name(),phase,new URL(page.url()).pathname+new URL(page.url()).search.replace(/lead=[^&]+/g,'lead=synthetic'),e.name,e.message);});page.on('requestfailed',r=>{if(r.url().includes('/rest/v1/rpc/')){const data=r.postDataJSON();console.error('RPC_FAILED',engine.name(),new URL(r.url()).pathname,r.failure()?.errorText,{view:data?.p_view,layout:data?.p_layout,stage:data?.p_stage});}});page.on('request',r=>{if(r.url().includes('/rest/v1/rpc/'))requests.push(r.url().split('/').at(-1));});page.setDefaultTimeout(60000);await login(users[1]);
   await page.getByRole('heading',{name:'Opportunités'}).waitFor();await page.getByTestId('opportunity-card').first().waitFor();
@@ -141,12 +142,13 @@ try {
  load=load.replace('phone_e164) select id','phone_e164,created_by) select id').replace("lpad(i::text,8,'0') from parents","lpad(i::text,8,'0'),auth.uid() from parents");
  for(let i=1;i<=7;i++)users.push({id:'a3000000-0000-0000-0000-'+String(i).padStart(12,'0')});
  sql(load+'\ncommit;');
- browser=await chromium.launch({headless:true});const ctx=await browser.newContext({viewport:{width:1440,height:900}});page=await ctx.newPage();page.on('request',r=>{const host=new URL(r.url()).hostname;if(!['localhost','127.0.0.1'].includes(host))external.push(host);});page.setDefaultTimeout(60000);await login(users[1]);await page.getByTestId('opportunity-card').first().waitFor();
+ browser=recordSignInDiagnostics(await chromium.launch({headless:true}));const ctx=await browser.newContext({viewport:{width:1440,height:900}});page=await ctx.newPage();page.on('request',r=>{const host=new URL(r.url()).hostname;if(!['localhost','127.0.0.1'].includes(host))external.push(host);});page.setDefaultTimeout(60000);await login(users[1]);await page.getByTestId('opportunity-card').first().waitFor();
  const started=performance.now();const responsePromise=page.waitForResponse(r=>r.url().endsWith('/rpc/crm_get_opportunities')&&r.ok());await page.reload({waitUntil:'domcontentloaded'});const readResponse=await responsePromise;const result=await readResponse.json();await page.getByTestId('opportunity-card').first().waitFor();await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));const elapsed=performance.now()-started;const timing=readResponse.request().timing();console.log('Board timing',JSON.stringify({rpc_ms:timing.responseEnd,readStart_ms:timing.startTime-performance.timeOrigin-started,navigation:await page.evaluate(()=>{const t=performance.getEntriesByType('navigation')[0];return {domContentLoaded:t.domContentLoadedEventEnd,load:t.loadEventEnd};})}));
  assert.equal(result.total,10032);assert(await page.getByTestId('opportunity-card').count()<=125);console.log(`O3 first Board RPC+render on 10k fixture: ${elapsed.toFixed(1)}ms`);assert(elapsed<=1000,'first Board <=1s');await ctx.close();
  }
  assert.deepEqual(external,[],'no browser external provider requests');console.log('PASS no browser Meta or broad technical detail requests');
 } catch(error) {
+ await printSignInDiagnostics();
  console.error(error.message);
  if(page&&!page.isClosed()){console.error((await page.locator('body').innerText()).slice(-4000));await page.screenshot({path:join(tmpdir(), 'hills-phase4-failure.png'),fullPage:true});}
  throw error;

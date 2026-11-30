@@ -12,6 +12,7 @@ import { chromium } from '@playwright/test';
 import { assertLocalFeatureBranch } from './lib/assert-local-feature-branch.mjs';
 import { enrollmentSchoolYear } from '../src/lib/crm/enrollment.mjs';
 import { assertLocalStack } from './lib/local-stack.mjs';
+import { printSignInDiagnostics, recordSignInDiagnostics } from './lib/browser-signin-diagnostics.mjs';
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 assertLocalFeatureBranch();
 const env=Object.fromEntries(readFileSync('.env.local','utf8').split('\n').flatMap(line=>{const m=line.match(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$/);return m?[[m[1],m[2].trim().replace(/^['"]|['"]$/g,'')]]:[];}));
@@ -74,7 +75,7 @@ try {
   assert.equal(response.status,200);const user=await response.json();users.push({id:user.id,email,role});sql(`update public.profiles set role=${quote(role)},full_name=${quote('Accueil synthétique '+role)} where id='${user.id}'`);
  }
  actor=users[1].id;
- browser=await chromium.launch({headless:true});let context=await browser.newContext({viewport:{width:1440,height:1000}});await newPage(context);
+ browser=recordSignInDiagnostics(await chromium.launch({headless:true}));let context=await browser.newContext({viewport:{width:1440,height:1000}});await newPage(context);
  const hours=Object.fromEntries([2,3,4,5,6].map(i=>[i,[['10:00','12:30'],['15:20','20:00']]]));hours[1]=[['15:00','20:00']];hours[7]=[];rpc('create_followup_policy',{weekly_hours:hours,attempt_offsets:[0,0,1,3,5]},users[0].id);
 
  // Browser birth bound, no « Démarrage », the desk-guard preview and the paid result.
@@ -352,6 +353,7 @@ try {
  await done();assert.deepEqual(pageErrors,[]);
  console.log('PASS B1 frozen uncertain request: refetch reflecting the commit changes nothing; same key and payload replay to this dialog’s own success; one learner/enrollment/receipt; no browser errors');
 } catch(error) {
+ await printSignInDiagnostics();
  console.error(error.message);
  if(page&&!page.isClosed()){console.error((await page.locator('body').innerText()).slice(-4500));await page.screenshot({path:join(tmpdir(),'hills-rcc-a2-failure.png'),fullPage:true});}throw error;
 } finally {
