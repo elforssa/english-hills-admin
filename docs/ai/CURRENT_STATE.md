@@ -510,7 +510,8 @@ Open items:
 - **Before 144, each on its own approval:** read-only pre-checks; a full manual dump proved by two private restores (privileges compared, not only row counts); a rehearsal on the restored copy; the one Premium student changed to Standard at 09:02:07 UTC through a CLI wrapper (the owner's choice, because the reviewed script uses psql-only commands; differences limited to those lines plus added guards). No homework file existed, so the file deletion step was skipped. `payroll`, `leave_requests` and `learning_assessments` held no row.
 - **Lock time:** 0.90 s on Production against 0.19 s in rehearsal.
 - **Backup finding:** the dump files alone do not restore the ledger, the privileges or four triggers; a restore must use the kit's `restore_all.sh`. The recipe is in [WORKFLOWS](WORKFLOWS.md#production-backup-and-restore-proof).
-- **Open:** whether the two plan-value export files were taken from Production is not confirmed (the values are in the kept dump); the portal tabs of Release A were not checked on screen; restore not run. The dump and the export are kept privately until the 2026/2027 school-year closure (D5).
+- **Plan-value exports:** the two files (`id`, `plan_type` of every charge and receipt) were not taken from Production before 144; they were rebuilt from the backup dump after the release, on the owner's approval (338 and 361 rows, 2 Premium each; ids equal to Production's by a read-only check).
+- **Open:** the portal tabs of Release A were not checked on screen; restore not run. The dump and the export are kept privately until the 2026/2027 school-year closure (D5).
 - **Next (not approved):** removal of the three teacher pay columns, [plan TPF-r1](../architecture/plans/teacher-pay-fields-removal.md); it would take migration 145.
 
 ## Anonymous role privileges — released 2026-11-28 (migration 143)
