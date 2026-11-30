@@ -141,10 +141,13 @@ const HEADER = '[data-testid="zoom-room"] .uikit-mobile-header';
 // are one per row, the whole width, 44 px high (16 px text, so Safari does not zoom on
 // them), each with its French name inside the box before the device's own name (the
 // toolkit's small icon gives way to it) and an arrow at the right; « Tester le
-// haut-parleur » and « Tester le micro » stay under their choice. The two red buttons over
-// the camera preview are 44 px high with a caption under the icon, « Son » and « Caméra ».
-// In landscape (the two-column card) the rows are packed tighter and the two test buttons
-// give way, so the device choices and « Rejoindre le cours » fit on the screen.
+// haut-parleur » and « Tester le micro » stay under their choice on a tall phone. The two
+// red buttons over the camera preview are 44 px high with a caption under the icon, « Son »
+// and « Caméra ». On a portrait screen under 47.5rem (a phone's browser with its bars, e.g.
+// 390 × 664) the two test buttons give way, so the preview stays wide enough for its two
+// buttons. In landscape (the two-column card) the rows are packed tighter, the two test
+// buttons and the card's title (« Rejoindre le cours », the button's own words) give way,
+// so the three 44 px choices and « Rejoindre le cours » fit at 800 × 360.
 // Found by the ids the toolkit gives the choices and the buttons; the choices' own option
 // texts are the system's (« Same as System » is put in French by zoom-toolkit-messages.mjs).
 const DEVICES = `${CARD} > div:has(#uikit-preview-speaker-select)`;
@@ -177,11 +180,15 @@ ${Object.keys(PREVIEW_CAPTIONS).map(PREVIEW_BUTTON).join(', ')} { display: inlin
 ${Object.entries(PREVIEW_CAPTIONS).map(([name, caption]) => `${PREVIEW_BUTTON(name)}::after { content: "${caption}" !important; font-size: 0.6875rem !important; line-height: 1 !important; font-weight: 600 !important; }`).join('\n')}
 ${HEADER} button.bg-red-500 { display: none !important; }
 }
+@media ${PHONE_WIDTH} and (orientation: portrait) and (max-height: 47.5rem) {
+${DEVICES} button { display: none !important; }
+}
 @media (orientation: landscape) and (max-height: 32rem) {
 ${SCREEN} { align-items: stretch !important; }
 ${CARD} { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) auto auto auto auto minmax(0, 1fr) !important; column-gap: 1rem !important; height: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0.5rem 1rem !important; }
 ${CARD} > * { grid-column: 2 !important; margin-bottom: 0.5rem !important; }
 ${CARD} > #uikit-preview-title { grid-row: 2 !important; font-size: 1.125rem !important; line-height: 1.5rem !important; }
+${CARD} > #uikit-preview-title { display: none !important; }
 ${CARD} > div:has(#uikit-preview-name-input) { grid-row: 3 !important; }
 ${CARD} > div:has(#uikit-preview-name-input) > div { width: 100% !important; }
 ${CARD} > div:has(#uikit-preview-speaker-select) { grid-row: 4 !important; }

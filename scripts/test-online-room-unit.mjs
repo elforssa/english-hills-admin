@@ -2060,6 +2060,8 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   const landscape = style.slice(style.indexOf('@media (orientation: landscape) and (max-height: 32rem) {'));
   assert.ok(landscape.includes(`${devices} button { display: none !important; }`), 'landscape: the test buttons give way');
   assert.ok(landscape.includes(`${devices} { gap: 0.25rem !important; margin-bottom: 0.25rem !important; }`));
+  assert.ok(landscape.includes('[data-testid="zoom-room"] div:has(> #uikit-preview-title) > #uikit-preview-title { display: none !important; }'), 'landscape: the card\'s title gives way to the three 44 px rows');
+  assert.ok(style.includes(`@media (max-width: 1023.98px) and (orientation: portrait) and (max-height: 47.5rem) {\n${devices} button { display: none !important; }\n}`), 'a short portrait phone: the test buttons give way, nothing else');
   assert.equal(phone.indexOf('@media'), 0); assert.ok(style.indexOf('@media (max-width: 1023.98px)') < style.indexOf('@media (orientation: landscape)'), 'the landscape rules come last and win');
   // The labels are the French resource file's own words.
   const fr = JSON.parse(read('src/lib/online/zoom-fr-FR.json'));
