@@ -176,7 +176,8 @@ export const GROUP_LABELS = 20;
 //  - the self-view of the mobile layout (143 × 254 px portrait or 254 × 143 px landscape,
 //    dragged by a transform from the top right) is 72 × 128 px (128 × 72 px landscape), fixed
 //    in the bottom right corner just above the footer (62 px), no longer draggable, and hidden
-//    while a share or a whiteboard is on screen (`data-share`, set by the room) (P1-2);
+//    while a share or a whiteboard is on screen (`data-share`, set by the room) (P1-2); the
+//    laptop layout's self-view is never hidden (review note of #247);
 //  - below `lg`: the chat's field and the room's text fields are 16 px (Safari does not zoom
 //    on them) (P1-4), and the close buttons of the chat and participants panels, the footer's
 //    buttons and the phone « Plus » sheet are at least 44 × 44 px (P1-5);
@@ -205,7 +206,7 @@ ${SELF_VIEW} { transform: none !important; top: auto !important; left: auto !imp
 ${SELF_VIEW} { width: ${SELF_VIEW_SIZE.height} !important; height: ${SELF_VIEW_SIZE.width} !important; }
 }
 ${SELF_VIEW} > div.absolute { bottom: 0.25rem !important; left: 0.25rem !important; padding: 0 0.25rem !important; font-size: 0.75rem !important; }
-[data-testid="zoom-room"][data-share="on"] div.cursor-move:has(> video-player-container) { visibility: hidden !important; }
+[data-testid="zoom-room"][data-share="on"]:has(.uikit-footer-mobile) div.cursor-move:has(> video-player-container) { visibility: hidden !important; }
 @media ${PHONE_WIDTH} {
 ${inRoom('textarea')}, ${inRoom('input[type="text"]')}, #uikit-chat-message-input { font-size: 16px !important; }
 [id$="-popper-close-button"], ${inRoom('button[id^="uikit-footer-"]')} { min-width: 2.75rem !important; min-height: 2.75rem !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
@@ -280,7 +281,13 @@ ${POLISH_STYLE}`;
 const loadToolkit = () => import('@zoom/videosdk-ui-toolkit');
 // Below `lg` the notice lies over the top of the room, under the page's bar and inside
 // the safe area, and lets every tap through; on a computer it is a line above the room.
-const NOTICE = 'pointer-events-none z-30 rounded-lg border bg-card p-3 text-sm shadow-md max-lg:fixed max-lg:left-[max(0.5rem,env(safe-area-inset-left))] max-lg:right-[max(0.5rem,env(safe-area-inset-right))] max-lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
+const PLACE = 'pointer-events-none z-30 max-lg:fixed max-lg:left-[max(0.5rem,env(safe-area-inset-left))] max-lg:right-[max(0.5rem,env(safe-area-inset-right))] max-lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
+const NOTICE_CARD = 'rounded-lg border bg-card p-3 text-sm shadow-md';
+const NOTICE = `${PLACE} ${NOTICE_CARD}`;
+// The notice of a share or the whiteboard and the room's own short line (a group warning, a
+// teacher's message) are two cards in one place, one under the other: the line never
+// replaces nor shortens the notice (review B2 of #247; owner rule of 2026-11-30, 8 s).
+const NOTICES = `${PLACE} flex flex-col gap-2`;
 
 // « Terminer le cours » (P1-6): the room's own question before the lesson ends for everybody.
 export const END_TEXT = Object.freeze({ title: 'Terminer le cours pour tous les apprenants ?', detail: 'Tous les apprenants quittent la salle.', cancel: 'Annuler', confirm: 'Terminer pour tous' });
@@ -291,6 +298,7 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
   const [closing, setClosing] = useState(false);
   const [audio, setAudio] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [line, setLine] = useState(null);
   const [hands, setHands] = useState(null);
   const [group, setGroup] = useState(null);
   const [lost, setLost] = useState(false);
@@ -305,6 +313,7 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
     setClosing(false);
     setAudio(null);
     setNotice(null);
+    setLine(null);
     setHands(null);
     setGroup(null);
     setLost(false);
@@ -323,8 +332,9 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
       const next = noticeFor(about, { readOnly, portrait: portraitPhone(window) });
       if (next) setNotice({ ...next, at: Date.now() });
     };
-    // A line of its own (a group warning, a teacher's message), for NOTICE_MS.
-    const say = (about, text) => setNotice({ about, text, rotate: false, readOnly: false, at: Date.now() });
+    // A line of its own (a group warning, a teacher's message), for NOTICE_MS, in its own
+    // card under the notice: a newer line replaces an older line, never the notice.
+    const say = (about, text) => setLine({ about, text, at: Date.now() });
     const started = startZoomRoom({
       loadToolkit,
       // The SDK's WebRTC and annotation chunks, loaded as plain scripts (see the module).
@@ -404,6 +414,14 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
     const timer = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [noticeAt]);
+  const lineAt = line?.at ?? null;
+  useEffect(() => {
+    if (lineAt === null) return undefined;
+    const timer = setTimeout(() => setLine(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [lineAt]);
+  const showNotice = !!notice && !closing && !lost;
+  const showLine = !!line && !closing && !lost;
   useEffect(() => {
     if (!turning) return undefined;
     let query = null;
@@ -417,12 +435,21 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
       <style href="online-zoom-room" precedence="default">{ROOM_STYLE}</style>
       {showAudioHint(audio) && !closing && <p className="rounded-lg border bg-card p-2 text-sm sm:hidden" data-testid="room-audio-hint">{AUDIO_HINT_TEXT}</p>}
       {lost && !closing && <p role="status" data-testid="room-connection-lost" className={`${NOTICE} border-amber-300 bg-amber-50 text-amber-950`}>{CONNECTION_LOST_TEXT}</p>}
-      {notice && !closing && !lost && (
-        <p role="status" data-testid="room-notice" className={NOTICE}>
-          {notice.rotate && <span data-testid="room-rotate">{ROTATE_TEXT}</span>}{notice.rotate && notice.readOnly && ' '}
-          {notice.readOnly && <span data-testid="room-whiteboard-readonly">{WHITEBOARD_READ_ONLY_TEXT}</span>}
-          {notice.text && <span data-testid={`room-notice-${notice.about}`}>{notice.text}</span>}
-        </p>
+      {(showNotice || showLine) && (
+        <div data-testid="room-notices" className={NOTICES}>
+          {showNotice && (
+            <p role="status" data-testid="room-notice" className={NOTICE_CARD}>
+              {notice.rotate && <span data-testid="room-rotate">{ROTATE_TEXT}</span>}{notice.rotate && notice.readOnly && ' '}
+              {notice.readOnly && <span data-testid="room-whiteboard-readonly">{WHITEBOARD_READ_ONLY_TEXT}</span>}
+              {notice.text && <span data-testid={`room-notice-${notice.about}`}>{notice.text}</span>}
+            </p>
+          )}
+          {showLine && (
+            <p role="status" data-testid="room-line" className={NOTICE_CARD}>
+              <span data-testid={`room-notice-${line.about}`}>{line.text}</span>
+            </p>
+          )}
+        </div>
       )}
       <AlertDialog open={ending && !closing} onOpenChange={setEnding}>
         <AlertDialogContent data-testid="room-end-confirm">

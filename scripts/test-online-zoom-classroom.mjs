@@ -1429,6 +1429,49 @@ async function polishPart({ teacher, learner, phone }) {
     return { found: true, width: Math.round(r.width), height: Math.round(r.height), aboveFooter: r.bottom <= f.top + 1, label: box.querySelector(':scope > div.absolute')?.textContent ?? null };
   });
   pass('S3. the phone\'s own picture is at most 72 × 128 px, labelled « Vous », and above the footer', self.found && self.width <= 72 && self.height <= 128 && self.aboveFooter && self.label === 'Vous', self);
+  // S4 (review B2 of #247). The teacher opens the board, then writes in the chat 2 s after the
+  // phone's read-only notice appears: that notice keeps its 8 s (7–11 s) and the chat line
+  // shows too, both on screen at once.
+  const boardAt = Date.now();
+  await teacher.getByRole('button', { name: 'Ouvrir le tableau blanc' }).first().click({ timeout: 15000 });
+  let shownAt = null;
+  for (const end = Date.now() + 40000; !shownAt && Date.now() < end; await pause(200)) shownAt = report.people.phone.readOnlyNotice.find(e => e.shown && e.at >= boardAt)?.at ?? null;
+  let chatSentAfter = null, together = false;
+  if (shownAt) {
+    await pause(Math.max(0, shownAt + 2000 - Date.now()));
+    chatSentAfter = Date.now() - shownAt;
+    await teacher.evaluate(() => window.zmClient.getChatClient().sendToAll('Regardez le tableau'));
+    together = await phone.waitForFunction(() => !!document.querySelector('[data-testid="room-whiteboard-readonly"]') && document.querySelector('[data-testid="room-notice-chat"]')?.textContent === 'Nouveau message de l’enseignant dans le chat.', null, { timeout: 5000 }).then(() => true, () => false);
+  }
+  const kept8 = await readOnlyNotice('phone', boardAt, 1000);
+  pass('S4. the teacher writes in the chat 2 s after the phone\'s read-only notice appears: the notice still lasts about 8 s (7–11 s) and the chat line shows with it',
+    !!shownAt && together && kept8.appeared && kept8.timed, { chatSentAfterMs: chatSentAfter, together, ...kept8 });
+  await clearOverlays(teacher);
+  if ((await boardState(teacher)).status === 2) {
+    const download = teacher.waitForEvent('download', { timeout: 60000 }).catch(() => null);
+    await teacher.getByRole('button', { name: 'Fermer le tableau blanc' }).first().click({ timeout: 10000 }).catch(() => {});
+    await teacher.getByRole('button', { name: 'Exporter et fermer' }).first().click({ timeout: 10000 }).catch(() => {});
+    await download;
+  }
+  await until(teacher, st => st.status === 0, 30000);
+  await until(phone, st => st.sharers.length === 0, 30000);
+  // S5 (review B1 of #247). The learner writes « No other participants » and « Cancel » in the
+  // chat: the sender's and the receivers' chat lists show both exactly as written.
+  const WRITTEN = ['No other participants', 'Cancel'];
+  for (const text of WRITTEN) { await learner.evaluate(t => window.zmClient.getChatClient().sendToAll(t), text); await learner.waitForTimeout(1200); }
+  const chatPages = { learner, teacher, phone };
+  for (const page of Object.values(chatPages)) await page.locator('#uikit-footer-chat-button').first().click({ force: true, timeout: 10000 }).catch(() => {});
+  await learner.waitForTimeout(2500);
+  const lists = Object.fromEntries(await Promise.all(Object.entries(chatPages).map(async ([p, page]) => [p, await page.evaluate(() => ({
+    list: !!document.querySelector('#uikit-chat-message-list'),
+    messages: [...document.querySelectorAll('[id^="uikit-chat-message-content-"]')].map(e => e.textContent.trim()) }))])));
+  for (const [p, page] of Object.entries(chatPages)) {
+    if (p === 'phone') await page.locator('[id$="-popper-close-button"]').first().click({ force: true, timeout: 5000 }).catch(() => {});
+    else await page.locator('#uikit-footer-chat-button').first().click({ force: true, timeout: 5000 }).catch(() => {});
+  }
+  pass('S5. a chat message reading exactly « No other participants » or « Cancel » stays as written in the sender\'s and the receivers\' chat lists (never « En attente des autres participants… » or « Annuler »)',
+    Object.values(lists).every(l => l.list && WRITTEN.every(t => l.messages.includes(t)) && !l.messages.some(t => t === 'En attente des autres participants…' || t === 'Annuler')),
+    Object.fromEntries(Object.entries(lists).map(([p, l]) => [p, { list: l.list, last: l.messages.slice(-4) }])));
 }
 
 try {

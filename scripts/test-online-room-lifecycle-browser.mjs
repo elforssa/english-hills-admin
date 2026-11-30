@@ -817,6 +817,15 @@ try {
     await tab.evaluate(() => { window.__zoom.users = [{ userId: 1, self: true, isHost: true }, { userId: 2, isManager: true }, { userId: 3 }]; window.__zoom.connect(); window.__zoom.calls.length = 0; });
     await phase(tab, 'in_room');
     // The toolkit's mobile layout: the footer, the self-view, a share label, a dialog, the « Plus » sheet, the chat field.
+    // Review B1 of #247: chat messages, one sent and one received for each English text the
+    // watcher rewrites elsewhere, in the toolkit's message markup (its ids, the text in spans).
+    const CHAT_ENGLISH = ['No other participants', 'Cancel', 'Start Screen Share', 'You', 'content', 'Subsession 3',
+      'Starting screen share will stop the current whiteboard session. Do you want to continue?', 'Other are sharing with whiteboard. Please ask the host to stop whiteboard.'];
+    await tab.evaluate(texts => {
+      const one = (id, who, text) => `<div id="uikit-chat-message-${id}" class="flex flex-col"><div id="uikit-chat-message-sender-${id}" class="text-xs">${who}</div><div class="bg-gray-200 rounded-lg p-3 inline-block w-full break-words" id="uikit-chat-message-content-${id}"><div class="text-sm text-gray-700 leading-relaxed break-words w-full break-all"><span class="probe-chat-text">${text}</span></div></div></div>`;
+      window.__chatProbe = texts.map((text, i) => one(`s${i}`, 'Moi', text) + one(`r${i}`, 'Amal B.', text)).join('')
+        + `<div id="uikit-chat-message-x"><div><div><span>Amal B.'s</span></div><span class="probe-chat-text">content</span></div><button class="probe-chat-text">Cancel</button></div>`;
+    }, CHAT_ENGLISH);
     await tab.evaluate(() => {
       const c = window.__zoom.container;
       c.style.position = 'relative'; c.style.height = '600px';
@@ -824,7 +833,7 @@ try {
         + `<div id="probe-share" class="flex items-center"><div class="text-theme-text-button pl-2 max-w-[250px] truncate"><span>Amal B.'s</span></div><span class="text-theme-text-button px-2">content</span></div>`
         + `<div id="uikit-subsession-join-subsession-confirm" class="rounded-2xl shadow-2xl p-8 w-full max-w-lg"><div class="flex items-start mb-6"><div class="flex-shrink-0 w-12 h-12 rounded-full bg-red-50 flex items-center justify-center mr-4">!</div><div class="flex-1 mt-1"><h2>Rejoindre le groupe</h2></div></div><div class="mb-8 pl-16"><p>Rejoindre Subsession 2 ?</p></div></div>`
         + `<div class="fixed inset-x-0 bottom-0 z-50"><button id="probe-cancel" class="w-full text-blue-500">Cancel</button></div>`
-        + `<div id="uikit-chat-message-list"><span id="probe-chat-line">Subsession 2 is where we meet</span></div>`
+        + `<div id="uikit-chat-message-list"><span id="probe-chat-line">Subsession 2 is where we meet</span>${window.__chatProbe}</div>`
         + `<textarea id="uikit-chat-message-input" class="text-sm"></textarea>`
         + `<div class="uikit-footer-mobile" style="position: absolute; bottom: 0; left: 0; right: 0; height: 62px;"><button id="uikit-footer-chat-button" class="w-10 h-10">c</button><button id="uikit-footer-participants-button" class="flex items-center justify-center w-10 h-10"><svg id="probe-people" width="24" height="24"></svg><span id="uikit-footer-participants-button-count" class="text-sm font-medium">3</span></button></div>`);
     });
@@ -844,6 +853,13 @@ try {
     assert.equal(seen.invitation, 'Rejoindre Groupe 2 ?');
     assert.equal(seen.icon, 'none', 'no red alarm icon on the group invitation');
     assert.equal(seen.chatLine, 'Subsession 2 is where we meet', 'what people write in the chat is never rewritten');
+    // The watcher has had its turn (the self-view became « Vous »); the chat messages are as written,
+    // and stay so when the toolkit draws more of them.
+    const expectedChat = [...CHAT_ENGLISH.flatMap(text => [text, text]), 'content', 'Cancel'];
+    assert.deepEqual(await tab.evaluate(() => [...document.querySelectorAll('.probe-chat-text')].map(e => e.textContent)), expectedChat, 'B1: sent and received messages unchanged');
+    await tab.evaluate(texts => { document.getElementById('uikit-chat-message-list').insertAdjacentHTML('beforeend', texts.map((text, i) => `<div id="uikit-chat-message-n${i}"><div id="uikit-chat-message-content-n${i}" class="bg-gray-200 rounded-lg"><div class="text-sm"><span class="probe-chat-late">${text}</span></div></div></div>`).join('')); }, CHAT_ENGLISH);
+    await tab.waitForTimeout(200);
+    assert.deepEqual(await tab.evaluate(() => [...document.querySelectorAll('.probe-chat-late')].map(e => e.textContent)), CHAT_ENGLISH, 'B1: messages arriving later unchanged');
     assert.deepEqual(seen.cancel, { text: 'Annuler', height: 44, color: 'rgb(30, 73, 138)' }, '« Annuler », 44 px, navy');
     assert.equal(seen.chatFont, '16px');
     assert.ok(seen.footerButton >= 44, `footer button ${seen.footerButton} px`);
@@ -902,7 +918,41 @@ try {
     await tab.waitForFunction(() => window.__endClicks === 1);
     assert.equal((await calls(tab)).filter(c => c.startsWith('removeUser')).length, 0, 'D15: nobody is removed');
     await ctx.close();
-    ok('UI/UX audit step 3: phone self-view 72 × 128 px above the footer, « Vous », hidden during a share; « Écran de … », « Groupe n » (never in the chat), « Annuler » 44 px navy, calm invitation, 16 px chat field; « Connexion perdue — reconnexion en cours… » on a network reconnection only; group warnings 1 min and 10 s; teacher-message notice; « Terminer le cours » asks first on a phone and on a computer, and lets the toolkit end only after « Terminer pour tous »');
+    // Review B2 of #247: a learner's phone without the canvas. The teacher opens the board, then
+    // 2 s later writes in the chat and a group warning comes: the read-only notice keeps its
+    // 8 s, and the chat line shows under it, with its own 8 s.
+    const learner = await board(390, false);
+    const t0 = Date.now();
+    await learner.evaluate(() => window.__zoom.emit('command-channel-message', { senderId: '7', text: 'eh-whiteboard:open' }));
+    await line(learner).waitFor();
+    await learner.waitForTimeout(2000);
+    await learner.evaluate(() => window.__zoom.emit('chat-on-message', { sender: { userId: 7 }, message: 'Page douze' }));
+    await learner.getByTestId('room-notice-chat').waitFor({ timeout: 1000 });
+    const both = await learner.evaluate(() => ({ readOnly: !!document.querySelector('[data-testid="room-notice"] [data-testid="room-whiteboard-readonly"]'),
+      chat: document.querySelector('[data-testid="room-line"] [data-testid="room-notice-chat"]')?.textContent,
+      order: [...document.querySelector('[data-testid="room-notices"]').children].map(e => e.dataset.testid),
+      apart: (() => { const a = document.querySelector('[data-testid="room-notice"]').getBoundingClientRect(), b = document.querySelector('[data-testid="room-line"]').getBoundingClientRect(); return b.top >= a.bottom; })() }));
+    assert.deepEqual(both, { readOnly: true, chat: 'Nouveau message de l’enseignant dans le chat.', order: ['room-notice', 'room-line'], apart: true }, 'the chat line under the read-only notice, both on screen');
+    await line(learner).waitFor({ state: 'detached', timeout: 12000 });
+    const readOnlyMs = Date.now() - t0;
+    assert.ok(readOnlyMs >= 7000 && readOnlyMs <= 11000, `the read-only notice lasted ${readOnlyMs} ms (7–11 s)`);
+    assert.equal(await learner.getByTestId('room-notice-chat').count(), 1, 'the chat line is still there (its own 8 s from its own start)');
+    await learner.getByTestId('room-notice-chat').waitFor({ state: 'detached', timeout: 4000 });
+    const chatMs = Date.now() - t0;
+    assert.ok(chatMs >= 9000 && chatMs <= 13000, `the chat line went ${chatMs} ms after the board opened (2 s + 8 s)`);
+    await learner.context().close();
+    // The laptop layout keeps its self-view during a share (review note of #247): no
+    // `.uikit-footer-mobile`, a share on screen, the self-view stays visible.
+    {
+      const desk = await board(1366, true);
+      await phase(desk, 'in_room');
+      await desk.evaluate(() => window.__zoom.container.insertAdjacentHTML('beforeend', `<div class="absolute cursor-move react-draggable" id="probe-desk-self" style="width: 143px; height: 254px;"><video-player-container></video-player-container></div>`));
+      await desk.evaluate(() => window.__zoom.emit('active-share-change', { state: 'Active', userId: 2 }));
+      await desk.waitForFunction(() => document.querySelector('[data-testid="zoom-room"]')?.dataset.share === 'on');
+      assert.equal(await desk.evaluate(() => getComputedStyle(document.getElementById('probe-desk-self')).visibility), 'visible', 'laptop: the self-view stays during a share');
+      await desk.context().close();
+    }
+    ok('UI/UX audit step 3: phone self-view 72 × 128 px above the footer, « Vous », hidden during a share; « Écran de … », « Groupe n » (never in the chat), « Annuler » 44 px navy, calm invitation, 16 px chat field; « Connexion perdue — reconnexion en cours… » on a network reconnection only; group warnings 1 min and 10 s; teacher-message notice; « Terminer le cours » asks first on a phone and on a computer, and lets the toolkit end only after « Terminer pour tous »; chat messages reading those English texts unchanged, sent and received (B1); the read-only notice keeps its 8 s with the chat line under it (B2); the laptop self-view stays during a share');
   }
 
   assert.deepEqual(errors, [], 'no page error');

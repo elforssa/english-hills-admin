@@ -202,7 +202,7 @@ export function frenchToolkitTexts(root, resources) {
   // renderer keeps the node it knows. A value is never written unchanged (from === to), so
   // the watcher's own write cannot wake it again with nothing to do.
   const set = (element, from, to) => {
-    if (!element || !from || !to || from === to || element.textContent.trim() !== from) return;
+    if (!element || !from || !to || from === to || inChat(element) || element.textContent.trim() !== from) return;
     const walker = element.ownerDocument.createTreeWalker(element, 4);
     for (let text = walker.nextNode(); text; text = walker.nextNode()) if (text.nodeValue.trim() === from) { text.nodeValue = to; changed++; return; }
   };
@@ -236,7 +236,10 @@ export function frenchToolkitTexts(root, resources) {
 //    - « No other participants » (a key, already French in our file; kept for a view that
 //      would print the toolkit's default);
 //    - Zoom's own name for a group, « Subsession n », as a whole word in a text → « Groupe n »
-//      (the header already shows it so, ROOM_STYLE); a chat message is never touched.
+//      (the header already shows it so, ROOM_STYLE).
+//    None of them ever touches the chat (its message list and each message's box, CHAT):
+//    a message that reads exactly one of these texts stays as its sender wrote it
+//    (review B1 of #247), nor a field the participant types in (NO_REWRITE).
 export const TOOLKIT_ROOTS = '[data-testid="zoom-room"], .zoom-ui-toolkit-root';
 export const SELF_VIEW_LABEL = Object.freeze({ from: 'You', to: 'Vous' });
 export const SHARE_LABEL = Object.freeze({ content: 'content', of: name => `Écran de ${name}`, own: 'Votre écran' });
@@ -247,11 +250,15 @@ export const MESSAGE_TEXTS = Object.freeze({
   'No other participants': 'En attente des autres participants…',
 });
 const GROUP_NAME_TEXT = /\bSubsession (\d{1,3})\b/g;
-const NO_REWRITE = 'textarea, input, select, script, style, [contenteditable], #uikit-chat-message-list';
+// The chat: the toolkit's message list and each message's own box (ids of 2.5.0-1).
+export const CHAT = '#uikit-chat-message-list, [id^="uikit-chat-message-"]';
+const NO_REWRITE = `textarea, input, select, script, style, [contenteditable], ${CHAT}`;
+const inChat = element => !!element?.closest?.(CHAT);
+const untouchable = node => !!(node?.nodeType === 1 ? node : node?.parentElement)?.closest?.(NO_REWRITE);
 
 // One text node: written only when its whole (trimmed) value is `from`, never unchanged.
 function setText(node, from, to) {
-  if (!node || node.nodeType !== 3 || from === to || node.nodeValue.trim() !== from) return 0;
+  if (!node || node.nodeType !== 3 || from === to || node.nodeValue.trim() !== from || untouchable(node)) return 0;
   node.nodeValue = node.nodeValue.replace(from, to);
   return 1;
 }
@@ -272,7 +279,7 @@ function literalTexts(root) {
     }
     // A share's label: « content » after the span with the presenter's name.
     for (const word of each('span')) {
-      if (word.textContent !== SHARE_LABEL.content) continue;
+      if (word.textContent !== SHARE_LABEL.content || untouchable(word)) continue;
       const name = word.previousElementSibling?.querySelector?.('span');
       const text = name?.textContent || '';
       const own = text.match(/^(.*)'s \(myself\)$/), other = !own && text.match(/^(.*)'s$/);
@@ -288,7 +295,7 @@ function literalTexts(root) {
     const doc = scope.ownerDocument || scope;
     const walker = doc.createTreeWalker(scope, 4);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (!node.nodeValue.includes('Subsession ') || node.parentElement?.closest?.(NO_REWRITE)) continue;
+      if (!node.nodeValue.includes('Subsession ') || untouchable(node)) continue;
       const to = node.nodeValue.replace(GROUP_NAME_TEXT, 'Groupe $1');
       if (to !== node.nodeValue) { node.nodeValue = to; changed++; }
     }

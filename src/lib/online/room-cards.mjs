@@ -46,8 +46,12 @@ export function retryWaitMs({ reason, opensAt, offset = 0 }, now = Date.now()) {
 
 // The server's clock minus the device's, from the `Date` header of a response (whole
 // seconds) read between `sent` and `received` (device times): the server wrote it somewhere
-// in that interval, so its middle is used. 0 without a server time.
+// in that interval, so its middle is used. 0 without a server time. An offset larger than
+// MAX_SERVER_OFFSET_MS either way is not believed (a proxy's stale or wrong header) and the
+// device clock is used, as without the header (review note of #247).
+export const MAX_SERVER_OFFSET_MS = 12 * 60 * 60 * 1000;
 export function serverOffset({ date, sent, received }) {
   if (!Number.isFinite(date) || !Number.isFinite(sent) || !Number.isFinite(received) || received < sent) return 0;
-  return Math.round(date + 500 - (sent + received) / 2);
+  const offset = Math.round(date + 500 - (sent + received) / 2);
+  return Math.abs(offset) > MAX_SERVER_OFFSET_MS ? 0 : offset;
 }

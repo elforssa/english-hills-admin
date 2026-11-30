@@ -19,7 +19,7 @@ import { shellDrift, jsxOutline } from './lib/online-room-harness.mjs';
 import { AUDIO_HINT_TEXT, ROTATE_TEXT, NOTICE_MS, PORTRAIT_PHONE, showAudioHint, noticeFor, portraitPhone } from '../src/lib/online/room-notice.mjs';
 import * as cards from '../src/lib/online/room-cards.mjs';
 import { groupState, leaveGroup, GROUP_STATUS, GROUP_EVENTS, GROUP_TEXT } from '../src/lib/online/zoom-groups.mjs';
-import { frenchToolkitTexts, watchToolkitTexts, DEFAULT_DEVICE_LABEL, HELP_REQUEST_TITLE } from '../src/lib/online/zoom-toolkit-messages.mjs';
+import { frenchToolkitTexts, watchToolkitTexts, DEFAULT_DEVICE_LABEL, HELP_REQUEST_TITLE, BUTTON_TEXTS, MESSAGE_TEXTS, SELF_VIEW_LABEL, CHAT } from '../src/lib/online/zoom-toolkit-messages.mjs';
 import { CONNECTION_LOST_TEXT, CHAT_NOTICE_TEXT, GROUP_WARNINGS, groupReturnText, groupReturnLeft, groupWarningDue } from '../src/lib/online/room-notice.mjs';
 import { END_FOR_ALL, LEAVE_TOGGLE, CHAT_INPUT, NETWORK_RECONNECT } from '../src/lib/online/zoom-room-session.mjs';
 import { groupWaitSeconds } from '../src/lib/online/zoom-groups.mjs';
@@ -968,7 +968,7 @@ function fakeChannels() {
   // The room effect depends on the embed only; the page's callbacks are read through a ref.
   // The size observer (below) runs once, with no dependencies.
   const deps = [...component.matchAll(/\}, \[([^\]]*)\]\);/g)].map(m => m[1]);
-  assert.deepEqual(deps, ['token, sessionName, displayName, role', '', 'hands, closing', 'group, closing', 'noticeAt', 'turning'], 'one effect on the embed only, the size observer, the hands and the group state going up to the page, the notice timer, the turn');
+  assert.deepEqual(deps, ['token, sessionName, displayName, role', '', 'hands, closing', 'group, closing', 'noticeAt', 'lineAt', 'turning'], 'one effect on the embed only, the size observer, the hands and the group state going up to the page, the notice timer, the line timer (review B2 of #247), the turn');
   assert.match(component, /useEffect\(\(\) => \(\) => callbacks\.current\.onHands\?\.\(null\), \[\]\);/, 'no hands left on the page once the room is gone');
   assert.match(component, /useEffect\(\(\) => \(\) => callbacks\.current\.onGroup\?\.\(null\), \[\]\);/, 'no group state left on the page once the room is gone');
   // Room size (the squeezed whiteboard, owner, Production, 2026-11-22). The room box fills
@@ -2204,6 +2204,15 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   assert.equal(cards.serverOffset({ date: 1_000_000, sent: 999_000, received: 999_400 }), 1300);
   assert.equal(cards.serverOffset({ date: null, sent: 1, received: 2 }), 0);
   assert.equal(cards.serverOffset({ date: 5, sent: 10, received: 2 }), 0);
+  // A server time more than 12 h away from the device's is not believed: the device clock
+  // (review note of #247).
+  assert.equal(cards.MAX_SERVER_OFFSET_MS, 12 * 3600 * 1000);
+  const H = 3600 * 1000;
+  assert.equal(cards.serverOffset({ date: 11 * H, sent: 500, received: 500 }), 11 * H, '11 h: believed');
+  assert.equal(cards.serverOffset({ date: 12 * H, sent: 500, received: 500 }), 12 * H, 'exactly 12 h: believed');
+  assert.equal(cards.serverOffset({ date: 12 * H + 1000, sent: 500, received: 500 }), 0, 'more than 12 h ahead: the device clock');
+  assert.equal(cards.serverOffset({ date: -13 * H, sent: 0, received: 0 }), 0, 'more than 12 h behind: the device clock');
+  assert.equal(cards.retryWaitMs({ reason: 'window_closed', opensAt: '2026-11-30T18:52:00Z', offset: cards.serverOffset({ date: Date.parse('2027-01-01T00:00:00Z'), sent: Date.parse('2026-11-30T18:00:00Z'), received: Date.parse('2026-11-30T18:00:00Z') }) }, Date.parse('2026-11-30T18:00:00Z')), 52 * 60000, 'a wrong Date header a month ahead: the button still waits for the opening time');
   const now = Date.parse('2026-11-30T18:00:00Z');
   assert.equal(cards.retryWaitMs({ reason: 'window_closed', opensAt: '2026-11-30T18:52:00Z', offset: 2 * 60000 }, now), 50 * 60000, 'a device two minutes slow: the server says 50 minutes');
   assert.equal(cards.retryWaitMs({ reason: 'window_closed', opensAt: '2026-11-30T18:52:00Z', offset: -60000 }, now), 53 * 60000);
@@ -2278,6 +2287,115 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   toolkit.emit('chat-on-message', { sender: { userId: 2 } });
   win.fire('offline', {});
   assert.deepEqual(events, [], 'nothing after the room stops');
+}
+
+// 17. Review of #247 (B1): the toolkit's English literals are rewritten in the toolkit's own
+// places only, never in the chat: a message that reads exactly one of them stays as its
+// sender wrote it, in every loop of the watcher (self-view label, share label, buttons,
+// messages, « Subsession n », the step-2 dialog texts).
+{
+  const fr = JSON.parse(read('src/lib/online/zoom-fr-FR.json'));
+  class Text { constructor(value) { this.nodeType = 3; this.parentElement = null; this.nodeValue = value; } get textContent() { return this.nodeValue; } }
+  const parse = one => {
+    const m = one.trim().match(/^([a-z][\w-]*)?((?:[#.][\w-]+|\[[^\]]+\])*)$/i);
+    if (!m) return null;
+    const parts = [...m[2].matchAll(/#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:(\^?=)"([^"]*)")?\]/g)];
+    return { tag: m[1]?.toUpperCase(), parts };
+  };
+  class El {
+    constructor(tag, attrs = {}, kids = []) {
+      this.nodeType = 1; this.tagName = tag.toUpperCase(); this.attrs = { ...attrs }; this.parentElement = null; this.ownerDocument = DOC;
+      this.childNodes = kids.map(k => typeof k === 'string' ? new Text(k) : k); for (const k of this.childNodes) k.parentElement = this;
+    }
+    get id() { return this.attrs.id || ''; }
+    get children() { return this.childNodes.filter(k => k.nodeType === 1); }
+    get previousElementSibling() { const sib = this.parentElement?.children || []; const i = sib.indexOf(this); return i > 0 ? sib[i - 1] : null; }
+    get textContent() { return this.childNodes.map(k => k.textContent).join(''); }
+    matches(selector) {
+      return selector.split(',').some(one => {
+        const q = parse(one); if (!q) return false;
+        if (q.tag && q.tag !== this.tagName) return false;
+        const classes = (this.attrs.class || '').split(/\s+/);
+        return q.parts.every(([, id, cls, attr, op, value]) => id ? this.id === id : cls ? classes.includes(cls)
+          : !(attr in this.attrs) ? false : !op ? true : op === '=' ? this.attrs[attr] === value : String(this.attrs[attr]).startsWith(value));
+      });
+    }
+    *walk() { for (const k of this.children) { yield k; yield* k.walk(); } }
+    querySelectorAll(selector) { return [...this.walk()].filter(e => e.matches(selector)); }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+    closest(selector) { for (let e = this; e; e = e.parentElement) if (e.matches(selector)) return e; return null; }
+  }
+  const DOC = { createTreeWalker: root => { const texts = []; const go = e => { for (const k of e.childNodes) { if (k.nodeType === 3) texts.push(k); else go(k); } }; go(root); let i = 0; return { nextNode: () => texts[i++] || null }; } };
+  const english = [...Object.keys(BUTTON_TEXTS), ...Object.keys(MESSAGE_TEXTS), SELF_VIEW_LABEL.from, 'Subsession 2', 'content'];
+  assert.equal(english.length, 8, 'every rewritten literal is tried');
+  // The same texts in the toolkit's own places (they change) and as chat messages, sent and
+  // received, in the shapes the watcher looks for (span, p, button, the self-view box, the
+  // share label), under the message list and under a message's own box.
+  const places = () => [
+    new El('div', { class: 'cursor-move' }, [new El('video-player-container'), new El('div', { class: 'absolute' }, [SELF_VIEW_LABEL.from])]),
+    new El('div', {}, [new El('div', {}, [new El('span', {}, ["Amal B.'s"])]), new El('span', {}, ['content'])]),
+    ...Object.keys(BUTTON_TEXTS).map(text => new El('button', {}, [text])),
+    ...Object.keys(MESSAGE_TEXTS).map(text => new El('p', {}, [text])),
+    ...Object.keys(MESSAGE_TEXTS).map(text => new El('span', {}, [text])),
+    new El('span', {}, ['Rejoindre Subsession 2 ?']),
+  ];
+  const message = (id, kids) => new El('div', { id: `uikit-chat-message-${id}` }, [new El('div', { id: `uikit-chat-message-sender-${id}` }, ['Amal B.']),
+    new El('div', { id: `uikit-chat-message-content-${id}`, class: 'bg-gray-200 rounded-lg' }, [new El('div', { class: 'text-sm' }, kids)])]);
+  const chatTexts = english.map(text => new El('span', {}, [text]));
+  const sent = message('m1', [...chatTexts.slice(0, 4), ...places()]);
+  const received = message('m2', [...chatTexts.slice(4), ...places()]);
+  const list = new El('div', { id: 'uikit-chat-message-list' }, [sent, received]);
+  // A message box outside the list (a phone's chat panel drawn elsewhere) is still the chat.
+  const loose = new El('div', { id: 'uikit-chat-message-content-m3' }, places());
+  const toolkit = new El('div', { class: 'zoom-ui-toolkit-root' }, [...places(), list, loose, new El('select', { id: 'uikit-preview-mic-select' }, [new El('option', {}, ['Same as System'])])]);
+  const room = new El('div', { 'data-testid': 'zoom-room' }, places());
+  const body = new El('body', {}, [room, toolkit]);
+  assert.ok(list.matches(CHAT) && sent.matches(CHAT) && loose.matches(CHAT), 'the chat selector holds the list and each message');
+  const chatBefore = [...list.walk(), ...loose.walk()].map(e => e.textContent);
+  const changed = frenchToolkitTexts(body, fr);
+  const chatAfter = [...list.walk(), ...loose.walk()].map(e => e.textContent);
+  assert.deepEqual(chatAfter, chatBefore, 'nothing in the chat changes, sent or received');
+  for (const text of english) assert.ok(list.textContent.includes(text), `a chat message « ${text} » stays as written`);
+  // The same texts outside the chat do change: the exclusion is the chat only.
+  const outside = [room, toolkit].flatMap(scope => scope.children.filter(e => e !== list && e !== loose && !e.matches('select')));
+  const flat = outside.map(e => e.textContent).join('|');
+  for (const text of ['Vous', 'Écran de Amal B.', 'Annuler', 'Partager l’écran', 'En attente des autres participants…', 'Rejoindre Groupe 2 ?', ...Object.values(MESSAGE_TEXTS)]) assert.ok(flat.includes(text), `outside the chat: ${text}`);
+  for (const text of [SELF_VIEW_LABEL.from, ...Object.keys(BUTTON_TEXTS), ...Object.keys(MESSAGE_TEXTS), 'Subsession 2']) assert.ok(!flat.split('|').includes(text), `outside the chat, « ${text} » is replaced`);
+  assert.equal(toolkit.querySelector('option').textContent, 'Identique au système', 'the device choice still changes');
+  assert.equal(changed, 2 * (1 + 1 + 2 + 3 + 3 + 1) + 1, 'every place outside the chat, once');
+  assert.equal(frenchToolkitTexts(body, fr), 0, 'a second pass changes nothing');
+  // The step-2 dialog texts: a « Fermer » under the stop-share message inside a chat message stays.
+  const question = fr['whiteboard.stop_screen_share_confirm'];
+  const chatDialog = new El('div', { id: 'uikit-chat-message-list' }, [new El('div', { class: 'rounded-2xl' }, [new El('p', {}, [question]), new El('button', {}, ['Fermer'])])]);
+  assert.equal(frenchToolkitTexts(new El('body', {}, [chatDialog]), fr), 0, 'the dialog rule never reaches into the chat');
+  // Every loop of the watcher asks the same exclusion.
+  const watcher = read('src/lib/online/zoom-toolkit-messages.mjs');
+  assert.ok(watcher.includes("export const CHAT = '#uikit-chat-message-list, [id^=\"uikit-chat-message-\"]';"));
+  assert.ok(watcher.includes('const NO_REWRITE = `textarea, input, select, script, style, [contenteditable], ${CHAT}`;'));
+  assert.match(watcher, /node\.nodeValue\.trim\(\) !== from \|\| untouchable\(node\)\) return 0;/, 'self-view, buttons and messages (setText)');
+  assert.match(watcher, /word\.textContent !== SHARE_LABEL\.content \|\| untouchable\(word\)\) continue;/, 'the share label');
+  assert.match(watcher, /!node\.nodeValue\.includes\('Subsession '\) \|\| untouchable\(node\)\) continue;/, '« Subsession n »');
+  assert.match(watcher, /from === to \|\| inChat\(element\) \|\|/, 'the step-2 dialog texts');
+}
+
+// 18. Review of #247 (B2): the read-only notice of the whiteboard and « Tournez votre
+// téléphone » keep their 8 s; a group warning or a teacher's message is a line of its own
+// under the notice, with its own 8 s, and a newer line replaces only the older line.
+{
+  const component = read('src/components/online/ZoomRoom.jsx');
+  assert.match(component, /const say = \(about, text\) => setLine\(\{ about, text, at: Date\.now\(\) \}\);/, 'a line goes to its own state');
+  assert.ok(!/setNotice\(\{ about, text/.test(component), 'nothing else writes a line into the notice');
+  assert.match(component, /onGroupWarning: seconds => say\('group', groupReturnText\(seconds\)\),\n\s+onChat: \(\) => say\('chat', CHAT_NOTICE_TEXT\),/);
+  assert.match(component, /const lineAt = line\?\.at \?\? null;\n\s+useEffect\(\(\) => \{\n\s+if \(lineAt === null\) return undefined;\n\s+const timer = setTimeout\(\(\) => setLine\(null\), NOTICE_MS\);/, 'the line has its own 8 s');
+  assert.match(component, /const timer = setTimeout\(\(\) => setNotice\(null\), NOTICE_MS\);\n\s+return \(\) => clearTimeout\(timer\);\n\s+\}, \[noticeAt\]\);/, 'the notice keeps its timer, keyed on its own start only');
+  assert.match(component, /<p role="status" data-testid="room-notice" className=\{NOTICE_CARD\}>/);
+  assert.match(component, /<p role="status" data-testid="room-line" className=\{NOTICE_CARD\}>\n\s+<span data-testid=\{`room-notice-\$\{line\.about\}`\}>\{line\.text\}<\/span>/);
+  assert.match(component, /<div data-testid="room-notices" className=\{NOTICES\}>/);
+  assert.match(component, /const NOTICES = `\$\{PLACE\} flex flex-col gap-2`;/, 'one place, one card under the other');
+  assert.match(component, /setNotice\(null\);\n\s+setLine\(null\);/, 'both cleared when the room starts again');
+  // The self-view hidden during a share or the whiteboard: the toolkit's mobile layout only.
+  assert.ok(component.includes('[data-testid="zoom-room"][data-share="on"]:has(.uikit-footer-mobile) div.cursor-move:has(> video-player-container) { visibility: hidden !important; }'));
+  assert.ok(!component.includes('[data-testid="zoom-room"][data-share="on"] div.cursor-move'), 'never on the laptop layout');
 }
 
 console.log('online room unit regressions passed');
