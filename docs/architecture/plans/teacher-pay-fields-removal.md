@@ -1,0 +1,366 @@
+> **Status: PROPOSED, NOT APPROVED.** Revision **TPF-r1** (2026-11-30). Owner: Maroine. Risk tier: **3** (a destructive migration on Production data; staff pay and bank fields; the teacher table that the HR isolation of migration 043 protects). Baseline: `origin/main` `659ec91eaebc64b507749b469c14d0ebb1feb3f5` (PR #242), latest migration 144 on `main` and on Production, next free number **145** (re-verify at implementation). Nothing in this plan is implemented, merged, deployed or run on Production. Planned, implemented, merged, deployed and Production-verified are distinct states.
+
+# Owner summary
+
+**Removing the three teacher pay fields.** The hourly rate, the monthly salary and the IBAN leave the teacher records completely: the form, the database columns and the tests. The contract type (« Employé » / « Freelance ») stays. This is queue item 2b, the small step you scheduled after Release B.
+
+## What will change
+
+- **The teacher form (direction only).** The fields « Salaire mensuel (MAD) », « Taux horaire (MAD) » and « IBAN (virement salaire) » disappear. « Type de contrat » stays where it is.
+- **The database.** One migration (145) drops three columns of the `teachers` table: `taux_horaire`, `salaire_mensuel`, `iban`. Nothing else in the database names them: no function, view, policy, index, constraint, trigger or grant (measured, see below).
+- **The help guide.** Six sentences that say the direction completes « le contrat et la rémunération » now say « le type de contrat »; the guide version moves up.
+- **What Production holds today** (read-only counts of 2026-11-30, no value and no name read): 10 teacher records (9 active, 1 archived). **1** has an hourly rate. **0** have a monthly salary. **0** have an IBAN: the column holds an empty text on all 10 records, never an account number. The activity log holds no pay value either.
+
+## What staff/users will be able to do
+
+- Everything they do today on teachers, except entering or reading a rate, a salary or an IBAN. Reception already never saw these fields; nothing changes for her. Teachers, parents and students never saw them.
+
+## What remains restricted
+
+- No role gains anything. The full teacher record stays limited to admin and director; reception keeps her own safe command; the capability list is unchanged.
+
+## UI impact
+
+- One form loses three inputs. One hint under the reception form and six guide sentences are reworded. No page, menu entry or route is added or removed.
+
+## Database impact
+
+- One forward migration in one transaction, without `CASCADE`. It refuses to run if the number of records that hold a value differs from the number you approved, so a value typed between your decision and the release cannot be deleted by surprise.
+- Dropping a column rewrites no row. The migration proves it: the other columns of every teacher record, and the row versions, are compared before and after.
+- The lock on `teachers` lasts a fraction of a second (the table has 10 rows and nothing is rewritten).
+
+## Important security decisions
+
+- The backup is a full manual dump proved by a private restore **through the kit's `restore_all.sh`** (the finding of 2026-11-30: the dump files alone lose the migration ledger, the privileges and four triggers). The plan asks to rehearse migration 145 on that restored copy first (decision D5).
+- The release uses no psql-only command anywhere, so the reviewed files run unchanged through the usual guarded path (the lesson of step B6 of Release B).
+- No policy, grant or capability changes. The tests that prove reception, teachers, parents and students cannot read the full teacher record are kept, re-pointed at the sensitive columns that remain (`notes`, `contract_type`).
+
+## Risks / owner review points
+
+1. **Irreversible point.** After migration 145 commits, the one hourly rate exists only in the backup dump (and in an export if you ask for one, decision D1). The columns themselves can be re-created empty at any time.
+2. **A short gap for the direction (decision D4).** With one release, between the migration and the new application (minutes), saving a teacher record from the direction's form is refused with an error message. Nothing is lost; reloading the page after the deployment fixes it. A tab left open on the old form behaves the same until it is reloaded.
+3. **Old backups still hold the fields.** Every dump taken before this release contains the three columns (and the one rate). They stay private until their retention date (decision D2).
+4. After this release the application cannot be rolled back to an older build without also re-creating the three (empty) columns; a small script for that is part of the release.
+
+---
+
+# Verified current state
+
+## Baseline and evidence limits
+
+- **Code and tests:** static search of `origin/main` `659ec91` for `taux_horaire`, `salaire_mensuel`, `iban` (case-sensitive and case-insensitive), then for the wider words « salaire », « rémunération », « salary », « hourly ». Every match is listed below.
+- **Database catalogue:** read from the system catalogues of a private local database at migrations 001–144 (database container of the Release B author's stack, synthetic data, `teachers` empty; read-only selects, nothing changed there). The ledger of that database reads 144 rows, ceiling 144; it was not rebuilt from scratch by this task, so the implementation re-verifies the inventory on its own clean database (prerequisite 3).
+- **Production:** three read-only query files on 2026-11-30 (`supabase db query --linked`, `transaction_read_only` = on each time, one query per file, counts only). No value, name, e-mail address or identifier was read. Results in the next section.
+- **Not measured by this task:** that `DROP COLUMN` on `teachers` rewrites no row. The same mechanism was measured for `charges` in [UFR-r1](unused-features-removal.md#baseline-and-evidence-limits) and held on Production for migration 144; the rehearsal of 145 asserts it again for `teachers`.
+
+## Production counts (2026-11-30, read-only, counts only)
+
+| Measure | Count |
+| --- | --- |
+| Ledger | 144 rows, ceiling 144 |
+| Teacher records | 10 (9 active, 1 archived) |
+| `taux_horaire` not null | **1** (non-zero; the record is active) |
+| `salaire_mensuel` not null | **0** |
+| `iban` not null | 10, all of them empty text; **0** with any character after trimming |
+| `contract_type` not null | 10 |
+| Activity-log rows about teachers | 13; **0** list a pay column among the changed columns; **0** hold a pay value that is not `<redacted>` |
+| Objects that depend on the three columns (`pg_depend`) | 0 |
+| Functions whose body names one of the three | 0 |
+| Column-level grants on `teachers` | 0 |
+| Policies on `teachers` / triggers on `teachers` | 6 / 5 (equal to the local catalogue) |
+| Columns of `teachers` | 15 |
+
+The ten empty IBAN texts come from the form, which sends an empty text when the field is left blank. The B2 pre-check of Release B (2026-11-30) had found the same: 1 hourly rate, 0 monthly salary, 0 real IBAN.
+
+## Database inventory (catalogue at 144)
+
+`public.teachers` has 15 columns: `id`, `created_at`, `updated_at`, `full_name`, `photo_url`, `telephone`, `email`, `contract_type`, `certifications`, `niveaux_autorises`, `taux_horaire` (numeric 12,2), `salaire_mensuel` (numeric 12,2), `iban` (text), `notes`, `deleted_at`. The three pay columns are nullable, have no default, no check, no index and no comment. They were created by [001](../../../supabase/migrations/001_initial_schema.sql) and no later migration names them.
+
+| Kind | Finding |
+| --- | --- |
+| Dependencies (`pg_depend`) on the three columns | None |
+| Functions naming them (every schema, body and arguments) | None |
+| Views and materialized views | None names them; no view reads `teachers` at all |
+| Policies | None names them. `teachers` has six: restrictive `teachers soft delete filter`, `receptionist_deny`, `teachers HR staff only`; permissive `teachers admin insert`, `teachers admin select`, `teachers admin update` (the HR and admin policies were last re-created by [124](../../../supabase/migrations/124_speed_as_the_centre_grows.sql); the implementation reads the live definitions from the catalogue). They work on whole rows and are not touched |
+| Constraints, indexes, defaults, comments | None names them. The check on `contract_type` (« Employé », « Freelance ») is on a kept column |
+| Triggers on `teachers` (5) | `set_teachers_updated_at`, `log_activity_t`, `storage_teacher_binding`, `receptionist_no_truncate`, `portal_normalize_emails`. None has a column list; none names a pay column |
+| Grants | Table-level only: `postgres`, `service_role`, `authenticated` (no `anon` since 143). No column-level grant exists on `teachers` |
+| Other tables | No other table has a column of these names. The `payroll` table, which had its own `taux_horaire`, was dropped by 144 |
+| Capabilities | `view_teacher_compensation` (JavaScript `canViewTeacherCompensation`; admin and director; latest SQL definition in [144](../../../supabase/migrations/144_unused_features_removal.sql)) gates the full teacher record and the contract type. It **stays**, with its name (see design) |
+
+### Retained functions that read whole teacher rows (not rebuilt)
+
+| Function | Latest definition | Why it is safe |
+| --- | --- | --- |
+| `public.save_receptionist_teacher_operations(uuid, timestamptz, jsonb)` | [133](../../../supabase/migrations/133_receptionist_dossier_teaching.sql) | Declares `t public.teachers%rowtype` and runs `select * into t`. It reads only kept fields of `t`, inserts and updates with explicit kept columns, and its key allowlist already refuses `taux_horaire`, `salaire_mensuel` and `iban`. PL/pgSQL resolves the row type again after the table changes. Lesson of UFR-r1 review note 1: the rehearsal calls it after 145 from a new session **and** from a session that had already called it before 145 |
+| `public.log_activity()` | [144](../../../supabase/migrations/144_unused_features_removal.sql) | Uses `to_jsonb(new)` / `to_jsonb(old)` and an allowlist per table. For `teachers` the allowlist is `id`, `contract_type`, `deleted_at`, `created_at`, `updated_at`; every other value, the pay values included, has always been stored as `<redacted>`. After 145 the three keys simply no longer appear |
+| `storage_security.bind_record()`, `portal_security.normalize_emails()`, `public.set_updated_at()` | read from the catalogue at 144 | Generic trigger functions; they name no pay column |
+| `public.get_teacher_directory(uuid)`, `public.get_teacher_operations(uuid, integer, integer)` | 124, 133 | Fixed projections with named kept columns |
+
+The other functions that mention `teachers` (online, portal, messaging, storage, `soft_delete_teacher`, `get_my_teacher_id`, `apply_pending_role`, `save_receptionist_group`) select named kept columns. The online functions are listed for completeness and are not touched.
+
+### Past activity-log rows
+
+`activity_log` keeps, for each teacher change, the list of changed column names and a redacted before/after picture. Production holds 13 teacher rows; none lists a pay column and none holds a pay value. Nothing is to be cleaned.
+
+## Application inventory (main at `659ec91`)
+
+| Kind | File | Finding |
+| --- | --- | --- |
+| The only reader and writer | [`src/components/teachers/TeacherForm.jsx`](../../../src/components/teachers/TeacherForm.jsx) | Initial state carries the three keys (lines 45–46); the direction's save turns the two numbers into values (line 123) and sends the whole form to `entities.Teacher.create` / `update`; three inputs (lines 168–173), shown only to roles with `canViewTeacherCompensation`. The reception path (`saveViaCommand`) never sends them. The hint for reception (line 161) says « Le contrat et la rémunération sont complétés par la direction. » |
+| Pages that load the full record | `src/app/(admin)/teachers/page.jsx`, `src/app/(admin)/teachers/[id]/page.jsx`, `src/app/(admin)/reports/page.jsx`, `src/app/(admin)/dashboard/page.jsx` | They read `select *` or a count for admin and director and **display** only kept fields (contract type badge and line, names, counts). No pay value is shown anywhere outside the form. Not changed |
+| Lists, exports, API routes | — | No list column, no CSV or PDF export, no API route (`src/app/api/admin` holds only `invite` and `update-role`) and no Edge Function names the three fields |
+| Help guide | [`src/app/(admin)/helpdesk/GuideContent.jsx`](../../../src/app/(admin)/helpdesk/GuideContent.jsx) | Eight sentences speak of teacher pay (lines 124, 276, 1345, 1363, 1524, 1661, 2048, 2120 at this baseline). Six describe pay as something the direction completes or holds in the platform and are reworded; two (lines 124 and 276: reception never handles « les salaires ») stay true as general statements and are reworded only if the implementer finds them misleading |
+| Kept on purpose | [`src/lib/sentry-scrub.js`](../../../src/lib/sentry-scrub.js) | Its redaction list names `iban`, `salaire` and `taux_horaire`. Redacting more is harmless and protects old events; unchanged |
+| Not touched | `src/app/(admin)/online/page.jsx` | The sentence « Base de la paie manuelle » describes pay done outside the platform; online module, not touched |
+| Capability | [`src/lib/roleAccess.mjs`](../../../src/lib/roleAccess.mjs) | `canViewTeacherCompensation` is used by the form, the two teacher pages, the reports page and the dashboard. Unchanged |
+
+## Tests, fixtures and scripts that name the three fields
+
+| File | What names them | Handling |
+| --- | --- | --- |
+| `scripts/test-batch3a-security.mjs` | The « hidden » column list; the synthetic HR fixture; reads by privileged roles that compare `iban` and `salaire_mensuel`; forged updates of the three; REST probes `select=iban`, `iban=eq.…`, `order=salaire_mensuel` | The three names leave the list and the fixture. Every probe is kept and re-pointed at `notes` and `contract_type`, the sensitive columns that remain, so the denial matrix per role checks as much as before. One new case: a request that names a removed column is answered as an unknown column for every role, director included |
+| `scripts/test-receptionist-batch1.sql` | Fixture insert; the check that her projection has none of the four HR keys; refusal of `{"iban":"changed"}` by her command; a direct `update … set iban` | Fixture without the three. The projection check keeps `contract_type` and still names the three (absent keys stay absent). The command refusal **stays unchanged** (an unknown key is still refused). The direct update is re-pointed at `notes` |
+| `scripts/test-receptionist-browser.mjs` | Fixture insert (line 105); a raw REST read of the pay columns as reception (line 633); two stored-value checks after her create and edit (lines 727, 735); a forbidden-keys pattern (line 848) | Fixture without the three; the raw read asks for `notes` and `contract_type`; the stored-value checks compare `contract_type` and `notes`; the forbidden-keys pattern is unchanged |
+| `scripts/test-receptionist-dossier-teaching.sql` | Refusal of a create that carries `taux_horaire` (line 236); a check that the three are null on the record she created (line 249) | The refusal stays unchanged. The null check becomes: `contract_type` is null and the three columns do not exist |
+| `scripts/test-unused-features-removal.sql` | « teacher pay columns kept » (line 194, expects four columns) | Becomes: `contract_type` kept, the three absent |
+| `scripts/test-premium-retirement-absence.mjs` | A comment about the pay fields of the form | The guard gains three rules for `src/` (below); the comment is updated |
+| `scripts/test-speed-as-the-centre-grows-fixture.sql`, `scripts/test-unused-features-removal-144-upgrade.mjs` | `salaire_brut` / `salaire_net` of the dropped `payroll` table, at pinned versions | Unchanged: they name payroll columns, not teacher columns, and run at their own pinned version |
+| Pinned upgrade rehearsals (`*-upgrade.mjs`, `test-receptionist-permissions-equivalence-local.mjs`) | Any that insert a teacher with pay columns do so at a pinned version where the columns exist | Unchanged; ceilings are read from the migration folder since 142 |
+| `scripts/rollback/*`, `scripts/fixtures/*`, `supabase/manual/*`, `supabase/seed*`, Edge Functions, `scripts/migrateData.js` | No match | Unchanged |
+| Historical documents | [receptionist Batch 1 permissions](completed/receptionist-batch1-permissions.md) (the HR column list of 2026-09), [receptionist permissions](receptionist-permissions.md) (item 18) | Unchanged: dated records |
+
+# Owner decisions already made (binding)
+
+From the owner's messages recorded in [OWNER_DECISIONS](../../ai/OWNER_DECISIONS.md#saas-work-queue--decisions-2026-11-28) and the [ledger](../../ai/SAAS_LEDGER.md):
+
+1. Payroll is deleted permanently (Release B, 2026-11-30). The `teachers` table and the directory stay.
+2. The three pay columns were kept through Release B; their removal is the next small step after it (2026-11-28). `contract_type` stays.
+3. Backup means a full manual dump proved by a private restore. Since 2026-11-30 the proof uses the kit's `restore_all.sh`.
+4. One database change at a time. Migration 144 is released and no other migration is unreleased, so this step may take 145.
+5. The online module is not touched.
+6. Ledger and closeout records ride in the next pull request that goes to an independent review.
+
+# Scope and non-goals
+
+**In scope:** the three columns, the form, the guide sentences, the tests and guards that name them, the release steps, the closeout documents.
+
+**Non-goals:** `contract_type` and its check; the capability `canViewTeacherCompensation` / `view_teacher_compensation` (kept, same name, same roles); any policy, grant or role; the reception teacher command; the teacher directory; the Sentry redaction list; the online module; any other SaaS step; any Production read or change by the implementation task.
+
+# Design
+
+## Application (same pull request as the migration, see D4)
+
+- `TeacherForm.jsx`: remove the three keys from the initial state, the number conversion on save, and the three inputs. « Type de contrat » keeps its place. The reception hint becomes « Le type de contrat est complété par la direction. ».
+- The new form works against **both** database shapes: it never names the three fields, and an edit only sends back what the loaded record contains. So the new application is safe before and after migration 145.
+- The old form does **not** work against the new database for one action: the direction's save sends `taux_horaire`, `salaire_mensuel` and `iban`, which the API then refuses as unknown columns. It fails closed, with the ordinary error message, and writes nothing. This is the gap of risk 2 and the subject of D4.
+- `GuideContent.jsx`: reword the six sentences (« le contrat et la rémunération » → « le type de contrat »; « contrat et salaire : direction » → « type de contrat : direction »; « Contrats, salaires, archivage » → « Contrats, archivage »), raise the guide version and date. Check the pictures under `public/helpdesk/`: reception's form never showed the fields, so none is expected to change.
+- The capability keeps its name. It still means « sees the full teacher record, contract type included ». Renaming it would change both capability lists, migration 145 and five screens for no behaviour; it is left out on purpose.
+- The absence guard (`scripts/test-premium-retirement-absence.mjs`) gains three rules over `src/`: the tokens `taux_horaire`, `salaire_mensuel` and the whole word `iban`. One line-precise exception: the redaction pattern of `src/lib/sentry-scrub.js`.
+
+## Migration 145
+
+File `supabase/migrations/145_teacher_pay_fields_removal.sql` (number re-verified at implementation). It holds its own `begin` / `commit`, as 122 and 144 do; the release wrapper strips those two lines. No `CASCADE`. No function, policy, grant or trigger is created, replaced or dropped.
+
+### Order of operations
+
+1. `set local lock_timeout = '5s'`, then `lock table public.teachers in access exclusive mode`.
+2. **Catalogue preconditions (fail closed).** Raise unless all hold:
+   - the three columns exist on `public.teachers` with the types of the inventory;
+   - no object depends on any of them (`pg_depend`);
+   - no function body, view, policy, constraint, index, trigger definition, default or comment in any schema (except `pg_catalog`, `information_schema`, `pg_toast*`, `pg_temp*`) names `taux_horaire`, `salaire_mensuel` or the whole word `iban`;
+   - `teachers` has no column-level grant.
+3. **Data guard (fail closed).** Count the records with a value: `taux_horaire` not null; `salaire_mensuel` not null; `iban` with at least one character after trimming. Raise unless the three counts are all zero **or** equal the counts the operator declared in the setting `tpf.acknowledged_values` (a JSON object, column name to count). On a new or CI database the counts are zero and nothing is declared. On Production the release wrapper declares the counts the owner approved (today 1, 0, 0), so a value added after the approval stops the release.
+4. **Starting picture** into a temporary table: the count of `teachers`; a SHA-256 over the twelve kept columns of every record ordered by id; a SHA-256 over `id`, `xmin`, `ctid`; the count of `activity_log` rows about `teachers`; the table's ACL, policies (names, commands, roles, expressions) and trigger definitions as one hash.
+5. `alter table public.teachers drop column taux_horaire, drop column salaire_mensuel, drop column iban;`
+6. **Ending picture** compared with step 4; raise on any difference. Equal row-version hashes prove no record was written; an equal activity-log count proves no trigger fired.
+7. **Catalogue scan:** the search of step 2 again, now also over column names. Expected result: nothing, with **no** named exception. `teachers` must have exactly the twelve kept columns and the `contract_type` check.
+8. `notify pgrst, 'reload schema';`
+
+### Why a declared count instead of a separate data step
+
+Release B emptied its one Premium student first, through its own exported and reversible step. Here that would mean an update of teacher records, which moves their `updated_at` (the version the forms compare), writes activity-log rows and fires the storage and e-mail triggers, all to blank fields that are dropped a moment later. The declared count gives the same protection (nothing is deleted that you did not see as a count) without writing any record.
+
+### What stays physically in the table
+
+Dropping a column removes it from the catalogue; the old bytes stay inside each stored record until that record is next rewritten by an ordinary change. No SQL can read them. For 10 records, with one rate and no IBAN, the plan recommends leaving it so (decision D6).
+
+### Lock impact
+
+`teachers` is locked exclusively from step 1 to the commit. Every read of the table (teacher directory, group pages, reports, the online and portal functions) and every insert that references a teacher waits for that moment. Nothing is rewritten and the table has 10 rows. Migration 144 took 0.19 s in rehearsal and 0.90 s on Production, so the rehearsal figure is a floor: expect well under two seconds, with a 5-second lock timeout that aborts the whole migration, changing nothing, if another session holds the table. Finance tables are not locked. Run it outside reception hours (release note B-N3 of Release B).
+
+## Restore script
+
+`scripts/rollback/145_teacher_pay_fields_restore.sql`: re-creates the three columns, nullable and **empty**, with the 001 types, and reloads the API schema. It lets the previous application build save a teacher again. It does not bring any value back and says so in its header; values return only from an export or the dump, by hand, with their own approval. It is rehearsed in CI and never run without approval.
+
+## Release shape
+
+**Recommended: one pull request, one release** (migration first, application merged within minutes), decision D4.
+
+- The change is one form and three columns that nothing else reads. A separate application release would need its own pull request, independent review, merge approval and waiting day for a ten-line change.
+- The new application is correct on both database shapes, so the order « migration, then merge » leaves no moment where data can be wrong. The only effect of the short gap is a refused save on one form used by two roles, shown as an error.
+- It keeps the rule « no merge before the migration is applied » that 143 and 144 followed.
+
+The two-release shape of UFR-r1 (application first, database a working day later) removes that gap completely and is offered as option B.
+
+## Backup
+
+A full manual dump (`supabase db dump`: roles, schema, data including sign-in data), taken with no application write in progress, in a new private kit folder outside the repository, **restored through the kit's `restore_all.sh`** into a private database and compared with Production: table list, per-table row counts, the migration ledger, and privileges for tables, functions and columns. The recipe is written in [WORKFLOWS](../../ai/WORKFLOWS.md#production-backup-and-restore-proof). Production offers no automatic backup, so this dump is the only copy of the one hourly rate after the release (unless D1 = B) and the only way back for anything else.
+
+## Release sequence and owner gates
+
+| Step | Owner gate | Action |
+| --- | --- | --- |
+| T0 | Approval of this plan, with D1–D6 answered | — |
+| T1 | (same approval) | Implementation on one pull request; CI including the 144 → 145 rehearsal; independent review launched by the owner. The pull request is not merged yet |
+| T2 | « Approve the read-only pre-checks » | Counts of this plan again (the three value counts, ledger ceiling 144, dependencies, column grants, catalogue preconditions) and the starting picture of step 4. Counts only, to the owner. A count different from the one approved in D1 is a stop: you decide again |
+| T3 | « Approve the backup » | Full dump and restore proof through `restore_all.sh`. If D5 = A, the rehearsal of the wrapper on the restored copy follows under the same gate; the copy is destroyed the same day |
+| T4 | « Approve the export » (only if D1 = B) | One file by a read-only query: teacher id and the three values, only for records that hold a value. Row count and SHA-256 computed by the server and compared by hand with the saved file (release note B-N2 of Release B). The file goes to the private kit folder, never to the repository, a pull request, a log or a chat |
+| T5 | « Approve release 145 » | Guarded wrapper built from the reviewed file: ledger guard (ceiling exactly 144), the body without its own `begin` / `commit`, the declared counts, ledger row 145, a dry run that must end in `DRYRUN_OK`, then one real run. Read-only checks afterwards: ledger 001–145, twelve columns, the scan empty, the pictures equal, anonymous privileges unchanged |
+| T6 | Same gate as T5 | Merge within minutes; deployment; on-screen check by the owner: open and save a teacher as director (no pay field, contract type still there), and reception's « Ajouter » form |
+| T7 | — | Closeout record, carried by the next pull request that goes to an independent review (standing rule) |
+
+No psql-only command (`\copy`, `\set`, `\i`) appears in the migration, the export query or the restore script, so every reviewed file runs as written through `supabase db query --linked` and its wrapper differs from it only by the guard header, the two transaction lines and the ledger row. No step runs during an online test window if one is scheduled by then.
+
+# Security boundaries
+
+- Roles, RLS policies, grants and capabilities are unchanged; the migration compares the table's ACL, policies and triggers before and after and raises on a difference.
+- `anon` gains nothing: the anonymous-privileges suite of 143 passes after 145.
+- The HR isolation of 043 keeps its tests. Every probe that used a pay column as its « secret » is re-pointed at `notes` or `contract_type`; none is deleted. The pull request lists each changed assertion and states that none checks less about a kept object.
+- The reception command keeps refusing the three keys (they are simply unknown keys now); those two refusals stay in the suites unchanged.
+- An export (D1 = B) and every dump contain staff personal data. They stay in the owner's private storage. No Production credential is stored in the repository.
+- No RLS is disabled, no test is weakened, no `service_role` shortcut is added.
+
+# Invariants
+
+1. `contract_type`, its check and every other kept column of `teachers` are unchanged, for every record. Proved by the hash inside the migration and read again after it.
+2. Migration 145 writes no teacher record and no activity-log row.
+3. No function, policy, grant, trigger or capability is created, changed or dropped.
+4. No value is deleted that the owner did not approve as a count (data guard).
+5. The JavaScript and SQL capability lists stay equal (neither changes).
+6. No `CASCADE`. Every guard fails closed.
+7. Every Production read, backup, export, migration and merge has its own owner approval.
+
+# Test strategy
+
+- **144 → 145 upgrade rehearsal** (`scripts/test-teacher-pay-fields-145-upgrade.mjs`, wired into `verify.yml`): reset to 144; seed synthetic teachers through the real paths (one with a rate, one with a salary, one with an IBAN text, one with an empty IBAN, one archived) and their activity-log rows; open a session that calls the reception teacher command once. Then:
+  - 145 refuses with values present and no declaration; refuses with a wrong declaration; in both cases the table, the data and the catalogue are unchanged;
+  - 145 applies with the right declaration; the three columns are gone; the scan is empty; the before/after pictures are equal (kept columns, row versions, activity-log count, ACL, policies, triggers);
+  - the reception command works after 145 from a new session and from the session opened before it; `get_teacher_directory` and `get_teacher_operations` answer as before;
+  - through the API: the direction creates and edits a teacher without the three keys; a request naming a removed column is refused for every role; the denial matrix of the full record is unchanged for reception, teacher, parent, student and signed-out callers;
+  - a second apply is refused (the columns are absent: precondition); the restore script re-creates three empty columns and a payload of the previous form is accepted again; 145 then applies again with no declaration;
+  - a clean 001 → 145 database and the upgraded one have the same catalogue (objects, definitions, grants).
+- **Fresh database:** a reset to the head passes with nothing declared.
+- **Permanent suite** `scripts/test-teacher-pay-fields-removal.sql` (rollback-only block): the scan query; the exact twelve columns; the `contract_type` check; no column-level grant on `teachers`; table ACL without `anon`; six policies and five triggers by name; `view_teacher_compensation` still held by director and admin only.
+- **Capability parity** (`scripts/test-capability-parity.mjs`): unchanged and green, since neither list changes.
+- **Column privileges:** the permanent suite's grant checks above, plus the anonymous-privileges suite of 143, unchanged and green.
+- **Existing suites after their listed edits:** `test-batch3a-security.mjs`, `test-receptionist-batch1.sql`, `test-receptionist-browser.mjs`, `test-receptionist-dossier-teaching.sql`, `test-unused-features-removal.sql`.
+- **Application:** `npm test` (with the extended absence guard), `npm run lint`, `npm run build`; local browser walk-through with synthetic data: the direction's create and edit, reception's create and edit, the teacher page and the list badge.
+- Local runs follow the [local stack guard](../../ai/WORKFLOWS.md#local-stack-guard-follow-ups-142) on a private stack; GitHub Verify is the reference for the full shards.
+
+# Recovery, and what becomes irreversible when
+
+| Step | Undo | Irreversible? |
+| --- | --- | --- |
+| Pre-checks, backup, export | Nothing to undo | No |
+| Migration 145, failure during the run | The transaction rolls back; nothing changed | No |
+| Migration 145, after commit: the shape | The restore script re-creates three empty columns, with approval | No |
+| Migration 145, after commit: the values | Only from the export (D1 = B) or the dump, typed back by hand | **Yes** for the stored values |
+| Merge | Redeploy the previous build **and** run the restore script; otherwise the previous form cannot save | — |
+
+# Stop conditions
+
+Stop and report, without trying another approach, if:
+
+- the catalogue at implementation differs from this inventory (an object that depends on or names a pay column, a column-level grant, a ledger ceiling other than 144);
+- a value count at T2 or at release differs from the count approved in D1;
+- the before/after pictures differ in any rehearsal;
+- a denial test fails for a reason other than a removed column name;
+- the private restore does not match Production, privileges included;
+- a wrapper run answers anything other than `DRYRUN_OK` on its dry run;
+- an online test window is scheduled over a release step;
+- Production access, a credential or real data would be needed by the implementation task;
+- the owner changes a decision.
+
+# Documentation to update at closeout
+
+After Production verification, in the next reviewed pull request: [CURRENT_STATE](../../ai/CURRENT_STATE.md) (release record, ledger 001–145), [SECURITY_RULES](../../ai/SECURITY_RULES.md) (the sentences on teacher pay fields and compensation rows), [FEATURE_INDEX](../FEATURE_INDEX.md) (the Teachers row), this plan (implementation and release records, then moved to completed), the [plans index](README.md), [OWNER_DECISIONS](../../ai/OWNER_DECISIONS.md) and the [ledger](../../ai/SAAS_LEDGER.md).
+
+# Owner decisions required
+
+Each: options, consequence, recommendation, what it blocks.
+
+**D1 — The values that exist today: export them privately first, or simply delete them.**
+Production holds one hourly rate, no monthly salary and no IBAN.
+- **A (recommended): delete, with no export file.** The one rate stays readable on screen (the teacher's form, director account) until the release, so you can note it yourself if you want it; it also stays inside the backup dump until that dump's retention date.
+- **B: export first.** One private file with the teacher's id and the value, with a count and a checksum (step T4).
+- Blocks: the release (T4, T5), not the implementation. Your answer also fixes the counts the migration will accept: 1 rate, 0 salary, 0 IBAN.
+
+**D2 — Where such private copies are kept, and for how long.**
+This covers the export of D1 = B and, in any case, the new backup dump; the earlier dumps (the kit of 2026-11-30 and the older ones) also contain the three columns.
+- **A (recommended): in the private release-kit folder on your computer, access limited to you, until the 2026/2027 school-year closure,** the rule you chose for Release B (D5 of UFR-r1). Then deleted.
+- **B: another place or date you name.**
+- Blocks: T3.
+
+**D3 — Does anything outside the platform still need a teacher's IBAN?**
+The platform holds no IBAN today, so nothing can be lost. The question is whether anyone (you, an accountant, a bank file) expected to find or enter IBANs here in the future.
+- **A (recommended): no. Bank details live outside the platform,** with whoever pays the teachers; the platform stops offering the field.
+- **B: yes, somewhere.** Then tell us where they are needed, and the field is not removed until that place exists outside the platform. The rate and the salary can still go.
+- Blocks: implementation (the scope of the migration).
+
+**D4 — One release or two.**
+- **A (recommended): one pull request, one release:** migration 145, then the merge within minutes. For those minutes, and in any tab left open on the old form, a save of a teacher record by the direction is refused with an error; nothing is lost and a reload fixes it. Done outside reception hours.
+- **B: two releases, as for UFR-r1:** first the form (no database change), then the migration at least one working day later. No refused save at all; one more pull request, review and approval.
+- Blocks: implementation.
+
+**D5 — Rehearse migration 145 on the private restored copy of Production before applying it.**
+- **A (recommended): yes,** as for 144 (D2 of UFR-r1). The copy exists anyway for the backup proof; the rehearsal shows the real counts, the real guard and the real timing. The copy is destroyed the same day.
+- **B: no;** rely on the synthetic rehearsal and the dry run inside the wrapper.
+- Blocks: T3 only.
+
+**D6 — The old bytes inside the stored records.**
+After the drop, the removed values stay physically inside the 10 stored records until each is next changed; no query can read them.
+- **A (recommended): leave it.** One rate, no IBAN; ordinary edits rewrite the records over time.
+- **B: rewrite the table once after the release** (a separately approved maintenance step, exclusive lock on `teachers` for a moment). Whether the usual guarded path can run that command is not verified; it would be checked on a private copy first.
+- Blocks: nothing.
+
+---
+
+## IMPLEMENTATION CONTRACT
+
+### Scope
+
+Remove the three teacher pay fields exactly as designed above, in the release shape the owner chooses in D4, applying D3 as answered. Do not widen scope to `contract_type`, the capability name, any policy or grant, the online module or any other SaaS step.
+
+### Prerequisites
+
+1. This plan approved by the owner at an exact head SHA, with D1–D6 answered (D1, D2, D5 and D6 may stay open for the implementation; D3 and D4 may not).
+2. Fresh `origin/main`; a dedicated branch; never `main`. No other migration unreleased.
+3. Re-verify the next free migration number, and re-run the inventory queries of this plan on a clean local database at the head before writing the migration. Any difference is a stop condition.
+4. Local Supabase on a private stack, synthetic data, external e-mail off. No Production access.
+
+### Allowed paths (D4 = A)
+
+- Add: `supabase/migrations/145_teacher_pay_fields_removal.sql`; `scripts/rollback/145_teacher_pay_fields_restore.sql`; `scripts/test-teacher-pay-fields-145-upgrade.mjs`; `scripts/test-teacher-pay-fields-removal.sql`; their steps in `.github/workflows/verify.yml` (wiring only; a workflow change uses the full lane).
+- Modify: `src/components/teachers/TeacherForm.jsx`; `src/app/(admin)/helpdesk/GuideContent.jsx`; a picture under `public/helpdesk/` only if it shows a pay field; `scripts/test-batch3a-security.mjs`; `scripts/test-receptionist-batch1.sql`; `scripts/test-receptionist-browser.mjs`; `scripts/test-receptionist-dossier-teaching.sql`; `scripts/test-unused-features-removal.sql`; `scripts/test-premium-retirement-absence.mjs`; this plan (implementation record), the [plans index](README.md), [CURRENT_STATE](../../ai/CURRENT_STATE.md) (an « implemented on a pull request » entry) and the [ledger](../../ai/SAAS_LEDGER.md).
+- Not changed: deployed migrations 001–144; `src/lib/roleAccess.mjs`; `src/lib/sentry-scrub.js`; `src/lib/entities.js`; the teacher pages, reports and dashboard; everything under `src/**/online*`, the Zoom code and the online migrations and tests; the receptionist manifests and fixtures; historical rollback scripts; pinned upgrade rehearsals.
+- If D4 = B: the first pull request holds only the two `src/` files, the absence guard and its documents, with no file under `supabase/`; the second holds the rest.
+
+### Invariants
+
+The seven invariants above, in full.
+
+### Acceptance
+
+1. The 144 → 145 rehearsal passes every bullet of the test strategy; the scan is empty with no exception; the pictures are equal; a clean database and an upgraded one end with the same catalogue.
+2. The permanent suite, the capability parity test, the anonymous-privileges suite and the edited suites pass; `npm test`, lint and build pass; the walk-through evidence is in the pull request.
+3. The pull request description lists: the migration file name, the answers to D3 and D4 applied, every removed or changed test assertion with its reason and a statement that none checks less about a kept object, and the Production steps left to the release task.
+4. Changed-Markdown link, secret and whitespace checks pass.
+
+### Stop conditions
+
+As listed in « Stop conditions ».
+
+### Docs and status reporting
+
+Report per [AGENTS](../../../AGENTS.md#implementation-handoff): branch, exact head SHA, pull request, tier and reason, checks with results tied to the SHA, self-check done, plan revision (TPF-r1), migration file name, open decisions. Add an implementation record to this plan. Do not mark any Production state before a dated release record exists. Independent review is mandatory and is launched by the owner.
