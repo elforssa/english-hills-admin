@@ -208,7 +208,7 @@ ${SELF_VIEW} > div.absolute { bottom: 0.25rem !important; left: 0.25rem !importa
 [data-testid="zoom-room"][data-share="on"] div.cursor-move:has(> video-player-container) { visibility: hidden !important; }
 @media ${PHONE_WIDTH} {
 ${inRoom('textarea')}, ${inRoom('input[type="text"]')}, #uikit-chat-message-input { font-size: 16px !important; }
-[id$="-popper-close-button"], ${inRoom('[id^="uikit-footer-"]')} { min-width: 2.75rem !important; min-height: 2.75rem !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+[id$="-popper-close-button"], ${inRoom('button[id^="uikit-footer-"]')} { min-width: 2.75rem !important; min-height: 2.75rem !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
 ${inRoom('div.fixed.inset-x-0.bottom-0 button')} { min-height: 2.75rem !important; }
 ${CHAT_CONTROLS} { min-width: 2.75rem !important; min-height: 2.75rem !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
 .uikit-chat-receiver-select__control { min-height: 2.75rem !important; }

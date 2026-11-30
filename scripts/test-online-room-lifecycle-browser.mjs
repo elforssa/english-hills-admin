@@ -826,7 +826,7 @@ try {
         + `<div class="fixed inset-x-0 bottom-0 z-50"><button id="probe-cancel" class="w-full text-blue-500">Cancel</button></div>`
         + `<div id="uikit-chat-message-list"><span id="probe-chat-line">Subsession 2 is where we meet</span></div>`
         + `<textarea id="uikit-chat-message-input" class="text-sm"></textarea>`
-        + `<div class="uikit-footer-mobile" style="position: absolute; bottom: 0; left: 0; right: 0; height: 62px;"><button id="uikit-footer-chat-button" class="w-10 h-10">c</button></div>`);
+        + `<div class="uikit-footer-mobile" style="position: absolute; bottom: 0; left: 0; right: 0; height: 62px;"><button id="uikit-footer-chat-button" class="w-10 h-10">c</button><button id="uikit-footer-participants-button" class="flex items-center justify-center w-10 h-10"><svg id="probe-people" width="24" height="24"></svg><span id="uikit-footer-participants-button-count" class="text-sm font-medium">3</span></button></div>`);
     });
     await tab.waitForFunction(() => document.querySelector('#probe-self > div.absolute')?.firstChild?.textContent === 'Vous');
     const seen = await tab.evaluate(() => {
@@ -836,7 +836,8 @@ try {
       return { self: { width: Math.round(r.width), height: Math.round(r.height), transform: getComputedStyle(self).transform, aboveFooter: r.bottom <= f.top + 1 },
         share: document.getElementById('probe-share').innerText.replace(/\s+/g, ' ').trim(), invitation: document.querySelector('#uikit-subsession-join-subsession-confirm p').textContent, icon: getComputedStyle(icon).display,
         chatLine: document.getElementById('probe-chat-line').textContent, cancel: { text: cancel.textContent, height: Math.round(cancel.getBoundingClientRect().height), color: getComputedStyle(cancel).color },
-        chatFont: getComputedStyle(document.getElementById('uikit-chat-message-input')).fontSize, footerButton: Math.round(document.getElementById('uikit-footer-chat-button').getBoundingClientRect().height) };
+        chatFont: getComputedStyle(document.getElementById('uikit-chat-message-input')).fontSize, footerButton: Math.round(document.getElementById('uikit-footer-chat-button').getBoundingClientRect().height),
+        people: { icon: Math.round(document.getElementById('probe-people').getBoundingClientRect().width), count: Math.round(document.getElementById('uikit-footer-participants-button-count').getBoundingClientRect().width) } };
     });
     assert.deepEqual(seen.self, { width: 72, height: 128, transform: 'none', aboveFooter: true }, 'phone self-view: 72 × 128 px, fixed above the footer');
     assert.equal(seen.share, 'Écran de Amal B.');
@@ -846,6 +847,7 @@ try {
     assert.deepEqual(seen.cancel, { text: 'Annuler', height: 44, color: 'rgb(30, 73, 138)' }, '« Annuler », 44 px, navy');
     assert.equal(seen.chatFont, '16px');
     assert.ok(seen.footerButton >= 44, `footer button ${seen.footerButton} px`);
+    assert.ok(seen.people.icon === 24 && seen.people.count < 44, `the participants button keeps its icon beside the count: ${JSON.stringify(seen.people)}`);
     // A share on screen hides the self-view.
     await tab.evaluate(() => window.__zoom.emit('active-share-change', { state: 'Active', userId: 2 }));
     await tab.waitForFunction(() => getComputedStyle(document.getElementById('probe-self')).visibility === 'hidden');
