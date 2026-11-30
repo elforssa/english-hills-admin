@@ -118,10 +118,15 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     log('audio', { joined: joined ? 'yes' : 'no' });
     if (!s.silent && !s.stopped) { try { onAudio?.(joined); } catch { /* the page's own business */ } }
   };
-  const readAudio = () => {
+  // At the first `Connected` the SDK may not have filled `audio` in yet: nobody has joined
+  // audio before the toolkit's question, so an unknown state then counts as « no audio ».
+  // Later reads (`user-updated`, a reconnection) report only a state the SDK gives.
+  const readAudio = ({ first = false } = {}) => {
+    if (s.moving) return;
     let info = null;
     try { info = win?.zmClient?.getCurrentUserInfo?.() || null; } catch { /* client gone */ }
     if (info && typeof info.audio === 'string') audio(info.audio !== '');
+    else if (first && s.audio === null) audio(false);
   };
   const onAudioChange = payload => {
     if (s.moving) return;
@@ -154,7 +159,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     log('connection', { state, code: payload?.errorCode, reason: payload?.reason });
     if (state === 'Connected') {
       s.joined = true; s.moving = false; settled();
-      readAudio();
+      readAudio({ first: true });
       if (!s.board.traced) { s.board.traced = true; const { capable, source } = whiteboardCapability(win); log('whiteboard available', { available: capable ? 'yes' : 'no', source }); }
       stopCameraWatch();
       const corrected = correctGroupTimer(win, seconds => log('groups open', { timer: seconds ? `${seconds}s` : 'off' }));
@@ -301,7 +306,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
   };
   const onRemoved = list => { people('removed', list); s.hands?.removed(list); };
   // A participant made co-host (or no longer) changes what the raise-hand button offers.
-  const onUpdated = list => { s.hands?.updated(list); };
+  const onUpdated = list => { s.hands?.updated(list); readAudio(); };
   const onVisibility = () => log('page visibility', { state: win.document?.visibilityState });
   // Leaving on visibilitychange would drop a learner who only switches tab or app, and the
   // event cannot tell that from closing the page; pagehide is the exit signal.

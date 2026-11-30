@@ -952,11 +952,11 @@ function fakeChannels() {
   // the width. Only the « turn your phone » part asks the window (room-notice.mjs).
   assert.match(component, /\{notice\.readOnly && <span data-testid="room-whiteboard-readonly">\{WHITEBOARD_READ_ONLY_TEXT\}<\/span>\}/);
   assert.match(component, /tell\('board', open, board\.readOnly === true\)/);
-  assert.ok(!/innerWidth|matchMedia|sm:hidden[^\n]*whiteboard/.test(component), 'the read-only line is not keyed on the window width');
+  assert.ok(!/innerWidth|matchMedia|sm:hidden[^\n]*whiteboard/.test(component.replace('window.matchMedia(PORTRAIT_PHONE)', '')), 'the read-only line is not keyed on the window width (the only media query is the « turn » part\'s)');
   // The room effect depends on the embed only; the page's callbacks are read through a ref.
   // The size observer (below) runs once, with no dependencies.
   const deps = [...component.matchAll(/\}, \[([^\]]*)\]\);/g)].map(m => m[1]);
-  assert.deepEqual(deps, ['token, sessionName, displayName, role', '', 'hands, closing', 'notice'], 'one effect on the embed only, the size observer, the hands going up to the page, the notice timer');
+  assert.deepEqual(deps, ['token, sessionName, displayName, role', '', 'hands, closing', 'noticeAt', 'turning'], 'one effect on the embed only, the size observer, the hands going up to the page, the notice timer, the turn');
   assert.match(component, /useEffect\(\(\) => \(\) => callbacks\.current\.onHands\?\.\(null\), \[\]\);/, 'no hands left on the page once the room is gone');
   // Room size (the squeezed whiteboard, owner, Production, 2026-11-22). The room box fills
   // what the page frame leaves (a definite height for the toolkit's h-full), never a
@@ -1073,7 +1073,7 @@ function fakeChannels() {
   const leave = read('src/components/online/RoomLeaveLink.jsx');
   // In the phone room's bar the word is « Quitter »; the name stays « Quitter le cours », and
   // a computer still reads « Quitter le cours ».
-  assert.match(leave, /<a href=\{href\} data-testid="room-leave" aria-label="Quitter le cours" onClick=\{event => \{ if \(inRoom\) \{ event\.preventDefault\(\); setAsking\(true\); \} \}\}><LogOut \/> Quitter\{inRoom \? <span className="max-lg:hidden"> le cours<\/span> : ' le cours'\}<\/a>/);
+  assert.match(leave, /<a href=\{href\} data-testid="room-leave" aria-label="Quitter le cours" onClick=\{event => \{ if \(inRoom\) \{ event\.preventDefault\(\); setAsking\(true\); \} \}\}><LogOut \/> <span>Quitter\{inRoom \? <span className="max-lg:hidden"> le cours<\/span> : ' le cours'\}<\/span><\/a>/);
   assert.match(leave, /<AlertDialogTitle>Quitter le cours \?<\/AlertDialogTitle>/);
   assert.match(leave, /<AlertDialogDescription>Vous sortirez de la salle pour tout le cours\.<\/AlertDialogDescription>/);
   assert.match(leave, /<AlertDialogAction asChild><a href=\{href\} data-testid="room-leave-yes">Quitter le cours<\/a><\/AlertDialogAction>/);
@@ -1813,12 +1813,19 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   toolkit.emit('current-audio-change', { action: 'join' });
   toolkit.emit('active-share-change', { state: 'Active', userId: 7 });
   assert.deepEqual([audio.length, shares.length], [3, 2], 'nothing after the room stopped');
-  // Without the SDK client (or an older one) the state stays unknown: no hint.
+  // The real SDK may not have filled `audio` in at the first Connected (seen with the
+  // real toolkit, 2026-11-29): nobody has joined audio before the question, so « no audio »;
+  // `user-updated` then reads the SDK's own state again.
   const calls2 = [], toolkit2 = fakeToolkit(calls2), audio2 = [];
   const r2 = open(toolkit2, calls2, [], { onAudio: joined => audio2.push(joined) });
+  let me2 = { userId: 3 };
+  r2.win.zmClient = { getCurrentUserInfo: () => me2, getAllUser: () => [me2] };
   await r2.room.ready;
   toolkit2.connect();
-  assert.deepEqual(audio2, []);
+  assert.deepEqual(audio2, [false], 'unknown at the first Connected: no audio');
+  me2 = { userId: 3, audio: 'computer' };
+  toolkit2.emit('user-updated', [{ userId: 3, audio: 'computer' }]);
+  assert.deepEqual(audio2, [false, true], 'user-updated reads the joined audio');
   await r2.room.stop();
 
   // The texts and rules (room-notice.mjs).
@@ -1854,6 +1861,8 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   const component = read('src/components/online/ZoomRoom.jsx');
   assert.match(component, /onShare: share => tell\('share', share\.active === true\),\n\s+onAudio: setAudio,/);
   assert.match(component, /const next = noticeFor\(about, \{ readOnly, portrait: portraitPhone\(window\) \}\);/);
+  assert.ok(component.includes("if (about === 'share' && boardOpen.current) return;"), 'the whiteboard (also a share for Zoom) keeps its own notice');
+  assert.ok(component.includes('window.matchMedia(PORTRAIT_PHONE)') && component.includes('current?.readOnly ? { ...current, rotate: false } : null'), 'turning the phone takes the « turn » part away');
   assert.match(component, /const timer = setTimeout\(\(\) => setNotice\(null\), NOTICE_MS\);/);
   assert.match(component, /if \(!active\) \{ setNotice\(current => \(current\?\.about === about \? null : current\)\); return; \}/, 'it goes when what it is about stops');
   for (const piece of ['pointer-events-none', 'max-lg:fixed', 'max-lg:left-[max(0.5rem,env(safe-area-inset-left))]', 'max-lg:right-[max(0.5rem,env(safe-area-inset-right))]', 'max-lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]'])

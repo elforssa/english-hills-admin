@@ -36,7 +36,7 @@ import '@zoom/videosdk-ui-toolkit/dist/videosdk-ui-toolkit.css';
 import { startZoomRoom } from '@/lib/online/zoom-room-session.mjs';
 import { preloadZoomMediaChunks } from '@/lib/online/zoom-media-chunks.mjs';
 import { WHITEBOARD_READ_ONLY_TEXT } from '@/lib/online/zoom-whiteboard.mjs';
-import { AUDIO_HINT_TEXT, ROTATE_TEXT, NOTICE_MS, showAudioHint, noticeFor, portraitPhone } from '@/lib/online/room-notice.mjs';
+import { AUDIO_HINT_TEXT, ROTATE_TEXT, NOTICE_MS, PORTRAIT_PHONE, showAudioHint, noticeFor, portraitPhone } from '@/lib/online/room-notice.mjs';
 import frFR from '@/lib/online/zoom-fr-FR.json';
 
 export const ROOM_LANGUAGE = 'fr-FR';
@@ -187,8 +187,11 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
     setHands(null);
     boardOpen.current = false;
     // A share or a whiteboard starting: one notice; it goes when what it is about stops.
+    // Zoom also reports the open whiteboard as a share: the board's notice (with its
+    // read-only line) is not replaced by the share's.
     const tell = (about, active, readOnly) => {
       if (!active) { setNotice(current => (current?.about === about ? null : current)); return; }
+      if (about === 'share' && boardOpen.current) return;
       const next = noticeFor(about, { readOnly, portrait: portraitPhone(window) });
       if (next) setNotice({ ...next, at: Date.now() });
     };
@@ -252,11 +255,23 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
   // The hands go up to the page's bar; none while the room closes.
   useEffect(() => { callbacks.current.onHands?.(closing ? null : hands); }, [hands, closing]);
   useEffect(() => () => callbacks.current.onHands?.(null), []);
+  // The notice goes after NOTICE_MS; the « turn your phone » part goes as soon as the
+  // phone is turned (the read-only line keeps its time).
+  const noticeAt = notice?.at ?? null;
+  const turning = notice?.rotate === true;
   useEffect(() => {
-    if (!notice) return undefined;
+    if (noticeAt === null) return undefined;
     const timer = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [notice]);
+  }, [noticeAt]);
+  useEffect(() => {
+    if (!turning) return undefined;
+    let query = null;
+    try { query = window.matchMedia(PORTRAIT_PHONE); } catch { return undefined; }
+    const onTurn = () => { if (!query.matches) setNotice(current => (current?.readOnly ? { ...current, rotate: false } : null)); };
+    query.addEventListener?.('change', onTurn);
+    return () => query.removeEventListener?.('change', onTurn);
+  }, [turning]);
   return (
     <>
       <style href="online-zoom-room" precedence="default">{ROOM_STYLE}</style>
