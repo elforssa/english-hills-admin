@@ -746,7 +746,7 @@ try {
     const headerLeave = () => tab.evaluate(() => getComputedStyle(document.querySelector('#uikit-mobile-header button.bg-red-500')).display);
     assert.equal(await headerLeave(), 'none', 'phone: the toolkit\'s red leave button is hidden');
     await tab.setViewportSize({ width: 1024, height: 768 });
-    assert.notEqual(await headerLeave(), 'none', 'from lg (a tablet in landscape, a computer) it is the toolkit\'s again');
+    assert.equal(await headerLeave(), 'none', 'step 3, item 9: hidden from lg too (an iPad with the toolkit\'s mobile layout); a computer never draws this header');
     await tab.setViewportSize({ width: 390, height: 844 });
     // The two dialogs: the stop-share question says « Annuler », the teacher's help window « Demande d’aide »; another dialog keeps « Fermer ».
     await tab.evaluate(() => {
@@ -796,10 +796,111 @@ try {
     // A computer: the toolkit's own leave menu offers the return; the bar does not.
     await move({ inGroup: true, allowReturn: true }, 'join breakout room');
     await back.waitFor();
+    await tab.setViewportSize({ width: 1024, height: 768 });
+    assert.equal(await back.isVisible(), true, 'step 3, item 9: an iPad with the toolkit\'s mobile layout (its header on the page) keeps the return in the bar');
+    await tab.evaluate(() => document.getElementById('uikit-mobile-header').remove());
     await tab.setViewportSize({ width: 1366, height: 768 });
     assert.equal(await back.isVisible(), false, 'no return in the bar on a computer');
     await ctx.close();
-    ok('UI/UX audit step 2: pre-join device choices one per row with their French name and « Identique au système », 44 px preview buttons with « Son » / « Caméra », landscape without the test buttons, a computer unchanged; the toolkit\'s phone leave button hidden below lg only; « Annuler » and « Demande d’aide » in their dialogs only; « Revenir à la salle principale » in the phone bar inside a group when Zoom would take it, pending, refused, gone after the move, never on a computer');
+    ok('UI/UX audit step 2: pre-join device choices one per row with their French name and « Identique au système », 44 px preview buttons with « Son » / « Caméra », landscape without the test buttons, a computer unchanged; the toolkit\'s phone leave button hidden; « Annuler » and « Demande d’aide » in their dialogs only; « Revenir à la salle principale » in the phone bar inside a group when Zoom would take it, pending, refused, gone after the move, never on a computer');
+  }
+
+  // UI/UX audit step 3 (polish), on the toolkit's markup as the pinned bundle draws it
+  // (check-zoom-toolkit-facts.mjs holds the facts).
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const tab = await ctx.newPage();
+    tab.on('pageerror', error => errors.push(String(error?.message || error)));
+    await tab.goto(`${origin}/?lesson=l21&person=p21&role=host`);
+    await joined(tab, 1);
+    await tab.getByRole('button', { name: 'Rejoindre le cours' }).click();
+    await tab.evaluate(() => { window.__zoom.users = [{ userId: 1, self: true, isHost: true }, { userId: 2, isManager: true }, { userId: 3 }]; window.__zoom.connect(); window.__zoom.calls.length = 0; });
+    await phase(tab, 'in_room');
+    // The toolkit's mobile layout: the footer, the self-view, a share label, a dialog, the « Plus » sheet, the chat field.
+    await tab.evaluate(() => {
+      const c = window.__zoom.container;
+      c.style.position = 'relative'; c.style.height = '600px';
+      c.insertAdjacentHTML('beforeend', `<div class="absolute rounded-lg overflow-hidden shadow-lg cursor-move react-draggable" id="probe-self" style="visibility: visible; width: 143px; height: 254px; transform: translate(219px, 80px);"><video-player-container></video-player-container><div class="absolute bottom-2 left-2 bg-black bg-opacity-50 text-theme-text-button px-2 py-1 text-sm rounded">You<span class="text-red-500 text-sm ml-2"></span></div></div>`
+        + `<div id="probe-share" class="flex items-center"><div class="text-theme-text-button pl-2 max-w-[250px] truncate"><span>Amal B.'s</span></div><span class="text-theme-text-button px-2">content</span></div>`
+        + `<div id="uikit-subsession-join-subsession-confirm" class="rounded-2xl shadow-2xl p-8 w-full max-w-lg"><div class="flex items-start mb-6"><div class="flex-shrink-0 w-12 h-12 rounded-full bg-red-50 flex items-center justify-center mr-4">!</div><div class="flex-1 mt-1"><h2>Rejoindre le groupe</h2></div></div><div class="mb-8 pl-16"><p>Rejoindre Subsession 2 ?</p></div></div>`
+        + `<div class="fixed inset-x-0 bottom-0 z-50"><button id="probe-cancel" class="w-full text-blue-500">Cancel</button></div>`
+        + `<div id="uikit-chat-message-list"><span id="probe-chat-line">Subsession 2 is where we meet</span></div>`
+        + `<textarea id="uikit-chat-message-input" class="text-sm"></textarea>`
+        + `<div class="uikit-footer-mobile" style="position: absolute; bottom: 0; left: 0; right: 0; height: 62px;"><button id="uikit-footer-chat-button" class="w-10 h-10">c</button></div>`);
+    });
+    await tab.waitForFunction(() => document.querySelector('#probe-self > div.absolute')?.firstChild?.textContent === 'Vous');
+    const seen = await tab.evaluate(() => {
+      const self = document.getElementById('probe-self'), r = self.getBoundingClientRect(), f = document.querySelector('.uikit-footer-mobile').getBoundingClientRect();
+      const icon = document.querySelector('#uikit-subsession-join-subsession-confirm > div:first-child > div:first-child');
+      const cancel = document.getElementById('probe-cancel');
+      return { self: { width: Math.round(r.width), height: Math.round(r.height), transform: getComputedStyle(self).transform, aboveFooter: r.bottom <= f.top + 1 },
+        share: document.getElementById('probe-share').innerText.replace(/\s+/g, ' ').trim(), invitation: document.querySelector('#uikit-subsession-join-subsession-confirm p').textContent, icon: getComputedStyle(icon).display,
+        chatLine: document.getElementById('probe-chat-line').textContent, cancel: { text: cancel.textContent, height: Math.round(cancel.getBoundingClientRect().height), color: getComputedStyle(cancel).color },
+        chatFont: getComputedStyle(document.getElementById('uikit-chat-message-input')).fontSize, footerButton: Math.round(document.getElementById('uikit-footer-chat-button').getBoundingClientRect().height) };
+    });
+    assert.deepEqual(seen.self, { width: 72, height: 128, transform: 'none', aboveFooter: true }, 'phone self-view: 72 × 128 px, fixed above the footer');
+    assert.equal(seen.share, 'Écran de Amal B.');
+    assert.equal(seen.invitation, 'Rejoindre Groupe 2 ?');
+    assert.equal(seen.icon, 'none', 'no red alarm icon on the group invitation');
+    assert.equal(seen.chatLine, 'Subsession 2 is where we meet', 'what people write in the chat is never rewritten');
+    assert.deepEqual(seen.cancel, { text: 'Annuler', height: 44, color: 'rgb(30, 73, 138)' }, '« Annuler », 44 px, navy');
+    assert.equal(seen.chatFont, '16px');
+    assert.ok(seen.footerButton >= 44, `footer button ${seen.footerButton} px`);
+    // A share on screen hides the self-view.
+    await tab.evaluate(() => window.__zoom.emit('active-share-change', { state: 'Active', userId: 2 }));
+    await tab.waitForFunction(() => getComputedStyle(document.getElementById('probe-self')).visibility === 'hidden');
+    await tab.evaluate(() => window.__zoom.emit('active-share-change', { state: 'Inactive', userId: 2 }));
+    await tab.waitForFunction(() => getComputedStyle(document.getElementById('probe-self')).visibility === 'visible');
+    // P1-7: the connection-lost line, at once, and gone on reconnection; a group move is not a loss.
+    await tab.evaluate(() => window.__zoom.emit('connection-change', { state: 'Reconnecting', reason: 'failover' }));
+    const lost = tab.getByTestId('room-connection-lost');
+    await lost.waitFor({ timeout: 1000 });
+    assert.equal(await lost.innerText(), 'Connexion perdue — reconnexion en cours…');
+    await tab.evaluate(() => window.__zoom.emit('connection-change', { state: 'Connected' }));
+    await lost.waitFor({ state: 'detached', timeout: 1000 });
+    await tab.evaluate(() => { window.__zoom.group = { inGroup: true }; window.__zoom.emit('connection-change', { state: 'Reconnecting', reason: 'join breakout room' }); });
+    await tab.waitForTimeout(300);
+    assert.equal(await lost.count(), 0, 'a move into a group is not a lost connection');
+    await tab.evaluate(() => window.__zoom.emit('connection-change', { state: 'Connected' }));
+    // P1-8: the warnings from Zoom's countdown inside a group.
+    await tab.getByTestId('room-group-back').waitFor();
+    await tab.evaluate(() => window.__zoom.emit('subsession-countdown', { countdown: 60 }));
+    await tab.getByTestId('room-notice-group').waitFor({ timeout: 1000 });
+    assert.equal(await tab.getByTestId('room-notice-group').innerText(), 'Retour à la salle principale dans 1 min');
+    await tab.evaluate(() => window.__zoom.emit('closing-subsession-countdown', { countdown: 10 }));
+    await tab.waitForFunction(() => document.querySelector('[data-testid="room-notice-group"]')?.textContent === 'Retour à la salle principale dans 10 s');
+    await tab.evaluate(() => { window.__zoom.group = null; window.__zoom.emit('connection-change', { state: 'Reconnecting', reason: 'back to main session' }); window.__zoom.emit('connection-change', { state: 'Connected' }); });
+    // P1-4: a manager's chat message while the chat field is not on the page.
+    await tab.evaluate(() => document.getElementById('uikit-chat-message-input').remove());
+    await tab.evaluate(() => window.__zoom.emit('chat-on-message', { sender: { userId: 3 }, message: 'x' }));
+    await tab.waitForTimeout(200);
+    assert.equal(await tab.getByTestId('room-notice-chat').count(), 0, 'a learner\'s message: no notice');
+    await tab.evaluate(() => window.__zoom.emit('chat-on-message', { sender: { userId: 2 }, message: 'Page douze' }));
+    await tab.getByTestId('room-notice-chat').waitFor({ timeout: 1000 });
+    assert.equal(await tab.getByTestId('room-notice-chat').innerText(), 'Nouveau message de l’enseignant dans le chat.');
+    // P1-6 on a phone: « Quitter » offers « Terminer le cours pour tous » to the Zoom host, then the question.
+    await tab.getByTestId('room-leave').evaluate(link => link.click());
+    await tab.getByTestId('room-leave-end').click();
+    await tab.getByTestId('room-end-confirm').waitFor();
+    await tab.getByTestId('room-end-cancel').click();
+    await tab.getByTestId('room-end-confirm').waitFor({ state: 'detached' });
+    assert.equal(await tab.evaluate(() => window.__phase), 'in_room');
+    // P1-6 on a computer: the toolkit's own item is held for the question; the confirmation lets it through once.
+    await tab.setViewportSize({ width: 1366, height: 768 });
+    await tab.evaluate(() => { window.__endClicks = 0; const item = document.createElement('button'); item.id = 'end-for-all-button'; item.textContent = 'Terminer le cours'; item.addEventListener('click', () => { window.__endClicks++; }); window.__zoom.container.appendChild(item); });
+    await tab.locator('#end-for-all-button').click();
+    await tab.getByTestId('room-end-confirm').waitFor();
+    assert.equal(await tab.evaluate(() => window.__endClicks), 0, 'the toolkit never saw the first click');
+    assert.match(await tab.getByTestId('room-end-confirm').innerText(), /Terminer le cours pour tous les apprenants \?[\s\S]*Annuler[\s\S]*Terminer pour tous/);
+    await tab.getByTestId('room-end-cancel').click();
+    await tab.getByTestId('room-end-confirm').waitFor({ state: 'detached' });
+    assert.equal(await tab.evaluate(() => window.__endClicks), 0, '« Annuler »: nothing ends');
+    await tab.locator('#end-for-all-button').click();
+    await tab.getByTestId('room-end-yes').click();
+    await tab.waitForFunction(() => window.__endClicks === 1);
+    assert.equal((await calls(tab)).filter(c => c.startsWith('removeUser')).length, 0, 'D15: nobody is removed');
+    await ctx.close();
+    ok('UI/UX audit step 3: phone self-view 72 × 128 px above the footer, « Vous », hidden during a share; « Écran de … », « Groupe n » (never in the chat), « Annuler » 44 px navy, calm invitation, 16 px chat field; « Connexion perdue — reconnexion en cours… » on a network reconnection only; group warnings 1 min and 10 s; teacher-message notice; « Terminer le cours » asks first on a phone and on a computer, and lets the toolkit end only after « Terminer pour tous »');
   }
 
   assert.deepEqual(errors, [], 'no page error');
