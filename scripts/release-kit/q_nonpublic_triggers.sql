@@ -1,0 +1,2 @@
+set transaction read only;
+select current_setting('transaction_read_only') as ro, (select coalesce(jsonb_agg(jsonb_build_array(t.tgrelid::regclass::text, t.tgname, p.oid::regprocedure::text, t.tgenabled) order by 1), '[]') from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace join pg_proc p on p.oid=t.tgfoid where not t.tgisinternal and n.nspname in ('auth','storage','realtime','supabase_migrations','cron','vault','net')) as r;

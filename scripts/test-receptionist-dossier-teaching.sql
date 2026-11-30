@@ -245,9 +245,12 @@ select pg_temp.ok((select notes = 'RPW D note' and email = 'new.810@example.test
 select public.save_receptionist_teacher_operations(pg_temp.id(810), pg_temp.tupd(pg_temp.id(810)),
   jsonb_build_object('email', 'changed.810@example.test', 'notes', 'RPW D note 2'));
 select pg_temp.owner();
+-- TPF-r1 (145): the three pay columns no longer exist; the contract type stays empty.
 select pg_temp.ok((select email = 'changed.810@example.test' and notes = 'RPW D note 2' and contract_type is null
-  and taux_horaire is null and salaire_mensuel is null and iban is null from public.teachers where id = pg_temp.id(810)),
-  'items 18-19: saved, never a pay field');
+  from public.teachers where id = pg_temp.id(810))
+  and not exists (select 1 from pg_attribute where attrelid = 'public.teachers'::regclass and not attisdropped
+    and attname in ('taux_horaire', 'salaire_mensuel', 'iban')),
+  'items 18-19: saved, never a contract type; the pay columns do not exist');
 -- A live invitation locks the e-mail; an expired one does not; a linked login locks it.
 insert into public.pending_roles(id, email, role, teacher_id, expires_at) values (pg_temp.id(410), 'changed.810@example.test', 'teacher', pg_temp.id(810), now() + interval '1 day');
 select pg_temp.act(3);
