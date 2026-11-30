@@ -287,11 +287,12 @@ const LINE_SPAN = [NOTICE_MS - 1000, NOTICE_MS + 3000];
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function readOnlyNotice(label, since, ms = 30000) {
   const log = () => report.people[label].readOnlyNotice;
-  let shown = null;
-  for (const end = Date.now() + ms; !shown && Date.now() < end; await pause(250)) shown = log().find(e => e.shown && e.at >= since) || null;
+  // Each wait reads the log at least once: a check made after the notice already went
+  // (5b runs after the strokes) finds both entries at once.
+  const first = async (find, until) => { for (;;) { const found = find(); if (found || Date.now() >= until) return found || null; await pause(250); } };
+  const shown = await first(() => log().find(e => e.shown && e.at >= since), Date.now() + ms);
   if (!shown) return { appeared: false, seconds: null, timed: false };
-  let gone = null;
-  for (const end = shown.at + LINE_SPAN[1] + 2000; !gone && Date.now() < end; await pause(250)) gone = log().find(e => !e.shown && e.at > shown.at) || null;
+  const gone = await first(() => log().find(e => !e.shown && e.at > shown.at), shown.at + LINE_SPAN[1] + 2000);
   const lasted = gone ? gone.at - shown.at : null;
   return { appeared: true, seconds: lasted === null ? null : Math.round(lasted / 100) / 10, timed: lasted !== null && lasted >= LINE_SPAN[0] && lasted <= LINE_SPAN[1] };
 }
