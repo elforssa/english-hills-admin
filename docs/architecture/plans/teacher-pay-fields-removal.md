@@ -1,4 +1,4 @@
-> **Status: APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-11-30, at head `1ecbaecaab000830fb7f577290dc3737e3753848`, in the owner's words « Approve as recommended »; see the [approval record](#approval-record)). Revision **TPF-r1** (2026-11-30). Owner: Maroine. Risk tier: **3** (a destructive migration on Production data; staff pay and bank fields; the teacher table that the HR isolation of migration 043 protects). Baseline: `origin/main` `659ec91eaebc64b507749b469c14d0ebb1feb3f5` (PR #242), latest migration 144 on `main` and on Production, next free number **145** (re-verify at implementation). Nothing in this plan is implemented, merged, deployed or run on Production. Planned, implemented, merged, deployed and Production-verified are distinct states.
+> **Status: APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-11-30, at head `1ecbaecaab000830fb7f577290dc3737e3753848`, in the owner's words « Approve as recommended »; see the [approval record](#approval-record)). Revision **TPF-r1** (2026-11-30). Owner: Maroine. Risk tier: **3** (a destructive migration on Production data; staff pay and bank fields; the teacher table that the HR isolation of migration 043 protects). Baseline: `origin/main` `659ec91eaebc64b507749b469c14d0ebb1feb3f5` (PR #242), latest migration 144 on `main` and on Production, next free number **145** (re-verify at implementation). **Implemented on PR #246, not released** (see the [implementation record](#implementation-record)); nothing is merged, deployed or run on Production. Planned, implemented, merged, deployed and Production-verified are distinct states.
 
 # Owner summary
 
@@ -393,3 +393,45 @@ As listed in « Stop conditions ».
 ### Docs and status reporting
 
 Report per [AGENTS](../../../AGENTS.md#implementation-handoff): branch, exact head SHA, pull request, tier and reason, checks with results tied to the SHA, self-check done, plan revision (TPF-r1), migration file name, open decisions. Add an implementation record to this plan. Do not mark any Production state before a dated release record exists. Independent review is mandatory and is launched by the owner.
+
+---
+
+# Implementation record
+
+**IMPLEMENTED ON A PULL REQUEST, NOT RELEASED** (2026-11-30). Author session `teacher-pay-impl` (Opus 5.5), branch `claude/feat-teacher-pay-fields-removal-8cb0fc`, PR #246, one pull request (D4 = A). Base `origin/main` `a0e32ba` (PR #245). Migration 145 is not applied anywhere but private local databases; nothing is merged; no Production access of any kind was made by this task. The exact head, the CI run and the local evidence are in the pull request's handoff.
+
+## Prerequisites re-verified
+
+- Next free number: **145** (`supabase/migrations` ends at 144 on fresh `origin/main` `a0e32ba`; no other migration unreleased).
+- Inventory on a clean private local database at 001–144 (stack `tpf145`, synthetic data): the 15 columns and types of the inventory; 0 dependencies on the three columns; 0 functions in any schema naming them (body, name or arguments); 0 policies, constraints, indexes, triggers, defaults or comments naming them; 0 views reading `teachers`; 0 column-level grants; ACL `postgres`, `authenticated`, `service_role` (no `anon`); the six policies and five triggers by name; no other table with a column of these names; `view_teacher_compensation` held by director and admin. Equal to the plan: no stop condition.
+
+## What was built
+
+| Requirement | Where |
+| --- | --- |
+| Migration 145: lock first (`lock_timeout` 5 s), fail-closed preconditions (types, `pg_depend`, all-schema name scan, column grants), data guard with declared counts **and** the T-N2 hash, starting and ending pictures, drop without `CASCADE`, scan again over column names with no exception, exactly twelve columns and the `contract_type` check, `notify pgrst`; its own `begin` / `commit`; no psql-only command | [`145_teacher_pay_fields_removal.sql`](../../../supabase/migrations/145_teacher_pay_fields_removal.sql) |
+| T-N2: the T2 query is written in the migration header (counts and hash only); the operator declares `{"taux_horaire": n, "salaire_mensuel": n, "iban": n, "sha256": "…"}` in `tpf.acknowledged_values`; the migration recomputes both under its lock. With no valued record nothing is declared and the hash is not checked | same file, header and step 3 |
+| T-N1: the direction's save sends an explicit list of the kept editable fields (`DIRECTION_FIELDS`), so a record loaded before 145 never sends the three keys back; the three inputs are gone; the reception hint says « Le type de contrat est complété par la direction. » | [`TeacherForm.jsx`](../../../src/components/teachers/TeacherForm.jsx) |
+| T-N3: restore script with the header on what follows a restore on Production | [`145_teacher_pay_fields_restore.sql`](../../../scripts/rollback/145_teacher_pay_fields_restore.sql) |
+| T-N4: reviewed copy of the kit's restore tooling, byte-identical to the kit of 2026-11-30 (its `SHA256SUMS` lists six of the ten files and they match), and how a new kit obtains and verifies it | [`scripts/release-kit/`](../../../scripts/release-kit/README.md); recipe in [WORKFLOWS](../../ai/WORKFLOWS.md#production-backup-and-restore-proof) |
+| Guide 2.9: the six sentences of the plan, plus the two of lines 124 and 276 (« Jamais les salaires » and « les salaires des enseignants » among the things that « existent dans la plateforme »), which became misleading once the platform holds no salary | [`GuideContent.jsx`](../../../src/app/(admin)/helpdesk/GuideContent.jsx) |
+| 144 → 145 rehearsal and permanent suite, wired into Verify (shard `upgrades-from-129-to-141` and `sql-and-concurrency`) | [`test-teacher-pay-fields-145-upgrade.mjs`](../../../scripts/test-teacher-pay-fields-145-upgrade.mjs), [`test-teacher-pay-fields-removal.sql`](../../../scripts/test-teacher-pay-fields-removal.sql) |
+| Test gap 1: the clean-versus-upgraded comparison keys columns by relation and name and skips dropped entries; the rehearsal shows the two tables hold a different number of dropped entries while the catalogue compares equal | rehearsal, step 6 |
+| Test gap 2: the scan runs over every schema but the system ones and found nothing locally (Supabase platform schemas included). A platform match on Production can only be seen on the restored copy (D5 rehearsal, step T3), before T5 | migration steps 2 and 7 |
+
+Implementation choices within the design: T-N1 is met by an allow-list of kept fields rather than by deleting the three keys, so the form never names them and the absence guard needs no exception for it; the permanent suite carries the migration's scan function byte for byte and the rehearsal compares the two texts; the rehearsal extracts the T2 query from the migration header and uses its answer as the declaration, so the documented query and the migration's computation cannot drift apart.
+
+## Changed test assertions (none checks less about a kept object)
+
+| File | Change | Reason |
+| --- | --- | --- |
+| `test-batch3a-security.mjs` | The three names leave `hidden` and the HR fixture; the two privileged reads compare `notes` and `contract_type`; the embedded read compares `notes`; the five forged patches become `contract_type` (twice), `notes` (twice) and `email`; the four directory probes use `notes` and `contract_type`. **Added:** for every role and the signed-out caller, `select` of each removed column answers 400 / `42703`, and a PATCH naming one answers 400 / `PGRST204` and writes nothing | Columns gone; every probe kept and re-pointed at the sensitive columns left. `safe()` still asserts the exact key set of the directory |
+| `test-receptionist-batch1.sql` | Fixture without the three; direct `update … set iban` → `set notes` | Columns gone. The projection check still names the three keys, and the command's refusal of `{"iban":"changed"}` is unchanged |
+| `test-receptionist-browser.mjs` | Fixture without the three; the raw REST read as reception asks for `contract_type,notes`; the two stored-value checks compare `contract_type` and `notes` | Columns gone. The hidden-label check and the forbidden-keys pattern are unchanged |
+| `test-receptionist-dossier-teaching.sql` | « the three are null » → `contract_type` null **and** the three columns do not exist | Columns gone; the refusal of a create carrying `taux_horaire` is unchanged |
+| `test-unused-features-removal.sql` | « four columns kept » → `contract_type` kept, and the three present while the ledger has no 145, absent once it has | The suite also runs at 144 inside the 143 → 144 rehearsal |
+| `test-premium-retirement-absence.mjs` | Three new rules over `src/` and the Edge Functions (`taux_horaire`, `salaire_mensuel`, the word `iban`); three line-precise exceptions, all in `src/lib/sentry-scrub.js` (the redaction pattern and the comment on long numbers) | Plan; the old form fails the extended guard |
+
+## Not done by this task
+
+The release steps T2–T7 (pre-checks, backup and D5 rehearsal, release of 145, merge and deployment, closeout), each on its own owner approval. A tab still showing the previous build's form is refused on save after 145 until it is reloaded (the rehearsal proves the refusal writes nothing).
