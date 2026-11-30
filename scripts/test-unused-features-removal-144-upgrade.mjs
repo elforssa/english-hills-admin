@@ -91,6 +91,19 @@ create function pg_temp.reserve(n integer, request_key uuid) returns jsonb langu
   return r;
 end $$;
 `;
+// premium_sessions accepts Saturdays and Sundays only (premium_sessions_weekend_check, 051),
+// so the workshop session is booked on the Saturday 7 to 13 days after the base date,
+// whatever weekday the lane runs on. The base is current_date; UFR_UPGRADE_BASE_DATE
+// (YYYY-MM-DD, local weekday proofs only) replaces it.
+const BASE_DATE = (process.env.UFR_UPGRADE_BASE_DATE || '').trim();
+if (BASE_DATE && !/^\d{4}-\d{2}-\d{2}$/.test(BASE_DATE)) throw new Error(`UFR_UPGRADE_BASE_DATE must be YYYY-MM-DD, got ${BASE_DATE}`);
+const BASE = BASE_DATE ? `date '${BASE_DATE}'` : 'current_date';
+const saturdayAfter = d => `(${d} + ((6 - extract(isodow from ${d})::integer + 7) % 7) + 7)`;
+assert.equal(sql(`select bool_and(extract(isodow from ${saturdayAfter('d')}) = 6 and ${saturdayAfter('d')} - d between 7 and 13)
+  from generate_series(${BASE}, ${BASE} + 6, interval '1 day') g(t), lateral (select t::date) x(d)`), 't',
+  'every weekday of the base week maps to a Saturday 7 to 13 days later');
+const SESSION_DATE = sql(`select ${saturdayAfter(BASE)}`);
+console.log(`Base date ${sql(`select ${BASE} || ' (isodow ' || extract(isodow from ${BASE}) || ')'`)}, workshop session ${SESSION_DATE}`);
 const put = (k, v) => `insert into ufr144_rehearsal.fx values ('${k}', ${v}) on conflict (k) do update set v = excluded.v;`;
 const get = k => json(`select v from ufr144_rehearsal.fx where k = '${k}'`);
 
@@ -125,7 +138,7 @@ set local session_replication_role = origin;
 select pg_temp.act(3);
 select public.create_receptionist_premium_group('${id(0x500)}', 'UFR144 atelier', '${id(0x100)}', 6::smallint, '10:00');
 select public.save_receptionist_premium_membership('${id(0x501)}', null, '${id(0x500)}', '${id(0x200)}', current_date);
-select public.save_receptionist_premium_session('${id(0x502)}', null, jsonb_build_object('premium_group_id', '${id(0x500)}', 'scheduled_date', current_date + 7));
+select public.save_receptionist_premium_session('${id(0x502)}', null, jsonb_build_object('premium_group_id', '${id(0x500)}', 'scheduled_date', date '${SESSION_DATE}'));
 select public.save_receptionist_premium_attendance('${id(0x502)}', '${id(0x200)}', 'Present');
 -- A homework file: reserved by the director, uploaded, then bound by the submission.
 select pg_temp.act(1);
