@@ -3,19 +3,53 @@
 // The frame of the lesson room page (src/app/(admin)/online/room/[id]/page.jsx), shared
 // with the room harness (scripts/lib/online-room-harness.mjs), so the real-Zoom scripts
 // measure the room in the boxes the app gives it.
-// In the room the frame is exactly as tall as the screen below the phone's top bar (the
-// dynamic viewport where the browser has it, so a phone's address bar does not push the
-// toolkit's footer off the screen; never less than 32rem, below which the page scrolls),
-// and wider than the other states: the room (ZoomRoom.jsx) takes whatever height is left
-// under the title and the hands. The toolkit sizes its video area, the whiteboard and a
-// shared screen from that height; with only a minimum height it fell back to its own
-// 300 px and squeezed the whiteboard into a strip (owner, Production, 2026-11-22).
+// In the room the frame is exactly as tall as the screen (the dynamic viewport where the
+// browser has it, so a phone's address bar does not push the toolkit's footer off the
+// screen, and never taller than the screen: no scroll in landscape either), and wider
+// than the other states: the room (ZoomRoom.jsx) takes whatever height is left under the
+// bar. The toolkit sizes its video area, the whiteboard and a shared screen from that
+// height; with only a minimum height it fell back to its own 300 px and squeezed the
+// whiteboard into a strip (owner, Production, 2026-11-22).
+// Immersive phone room (UI/UX audit of 2026-11-29, step 1, P0-1 and P0-2): while the room
+// is on the page the frame marks <body> with `data-room="immersive"`; below `lg`
+// globals.css then hides the app's own top bar and its 56 px space (Sidebar.jsx and the
+// admin layout carry `data-shell` hooks; neither file knows about the room). The title
+// row and the hands row become one 44 px bar: « Lever la main » (or the teacher's
+// « Mains levées ») on the left, « Quitter » on the right. The room path alone sets
+// `viewport-fit=cover` (its layout.jsx), so the frame keeps its edges inside the phone's
+// safe area. On a computer (`lg` and wider) the page looks as before: the title with
+// « Quitter le cours », the hands under it.
+import { useLayoutEffect } from 'react';
 import RoomLeaveLink from '@/components/online/RoomLeaveLink';
+import RoomHands from '@/components/online/RoomHands';
 
-const IN_ROOM = 'max-w-standard gap-2 p-2 sm:gap-3 sm:p-3 [&>*]:shrink-0 h-[max(32rem,calc(100vh-3.5rem))] supports-[height:100dvh]:h-[max(32rem,calc(100dvh-3.5rem))] lg:h-[max(32rem,100vh)] lg:supports-[height:100dvh]:h-[max(32rem,100dvh)]';
-const ELSEWHERE = 'max-w-4xl gap-4 p-3 sm:p-6 min-h-[calc(100vh-3.5rem)]';
+export const IMMERSIVE = 'immersive';
+export const CARD = 'card';
+// The frame's padding never lets the bars or the room under a notch, the Dynamic Island
+// or the home indicator; with no safe area (every computer) it is the 0.5rem / 0.75rem it was.
+const SAFE = 'pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] sm:pr-[max(0.75rem,env(safe-area-inset-right))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pl-[max(0.75rem,env(safe-area-inset-left))]';
+const IN_ROOM = `max-w-standard gap-2 sm:gap-3 [&>*]:shrink-0 h-screen supports-[height:100dvh]:h-dvh ${SAFE}`;
+// The other states (opening, refused, window closed, cancelled, left, removed, ended,
+// superseded, another tab) are cards under the app's top bar; on this route the screen
+// reaches under a notch too, so their sides and bottom stay in the safe area, and the
+// top bar grows by the top inset (globals.css, body[data-room='card']). With no safe area
+// they are the p-3 / sm:p-6 they were.
+const CARD_SAFE = 'pt-3 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:pt-6 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]';
+const ELSEWHERE = `max-w-4xl gap-4 ${CARD_SAFE} min-h-[calc(100vh-3.5rem-env(safe-area-inset-top))]`;
+
+// Before the first paint, so the top bar never shows above a frame as tall as the screen.
+// Outside the room the mark is `card`: the top bar stays, inside the safe area.
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? () => {} : useLayoutEffect;
+export function useImmersiveRoom(inRoom) {
+  useIsomorphicLayoutEffect(() => {
+    const mark = inRoom ? IMMERSIVE : CARD;
+    document.body.dataset.room = mark;
+    return () => { if (document.body.dataset.room === mark) delete document.body.dataset.room; };
+  }, [inRoom]);
+}
 
 export function RoomFrame({ inRoom, children }) {
+  useImmersiveRoom(inRoom);
   return (
     <div className={`mx-auto flex w-full flex-col ${inRoom ? IN_ROOM : ELSEWHERE}`} data-testid="room-frame">
       {children}
@@ -23,10 +57,18 @@ export function RoomFrame({ inRoom, children }) {
   );
 }
 
-export function RoomHeader({ back, inRoom }) {
+// `hands` is the room's raise-hand state (ZoomRoom.jsx `onHands`), `link` the room's
+// handle (`link.current.hands.raise()` …).
+export function RoomHeader({ back, inRoom, hands = null, link = null }) {
+  const act = name => (...args) => link?.current?.hands?.[name]?.(...args);
   return (
-    <div className="flex items-center justify-between gap-3">
-      <h1 className="text-lg font-bold sm:text-xl">Cours en ligne</h1>
+    <div className={inRoom ? 'flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:gap-y-3 max-lg:min-h-11 max-lg:flex-nowrap' : 'flex items-center justify-between gap-3'} data-testid="room-bar">
+      <h1 className={inRoom ? 'text-lg font-bold sm:text-xl max-lg:hidden' : 'text-lg font-bold sm:text-xl'}>Cours en ligne</h1>
+      {inRoom && hands?.available && (
+        <div className="min-w-0 max-lg:flex-1 lg:order-last lg:basis-full" data-testid="room-bar-hands">
+          <RoomHands state={hands} onRaise={act('raise')} onLower={act('lower')} onLowerOf={act('lowerOf')} onLowerAll={act('lowerAll')} />
+        </div>
+      )}
       <RoomLeaveLink href={back} inRoom={inRoom} />
     </div>
   );

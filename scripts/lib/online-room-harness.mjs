@@ -44,10 +44,10 @@ import { createPassWatcher, closedOutcome, tookOverNotice, ROOM_PASS_TEXT } from
 function AdminShell({ children }) {
   return (
     <div className="flex min-h-screen bg-background">
-      <div className="lg:hidden fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b bg-background px-4" data-testid="harness-top-bar" />
+      <div className="lg:hidden fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b bg-background px-4" data-shell="top-bar" data-testid="harness-top-bar" />
       <div className="operational operational-sidebar hidden lg:flex flex-col w-60 min-h-screen flex-shrink-0" style={{ backgroundColor: '#1d2b4f' }} data-testid="harness-sidebar" />
       <main id="main-content" className="flex-1 overflow-auto min-w-0 lg:ml-0">
-        <div className="pt-14 lg:pt-0">{children}</div>
+        <div className="pt-14 lg:pt-0" data-shell="top-bar-space">{children}</div>
       </main>
     </div>
   );
@@ -68,6 +68,7 @@ const rpc = async (name, args) => {
 function App() {
   const [state, setState] = useState({ phase: 'checking' });
   const [tookOver, setTookOver] = useState(null);
+  const [hands, setHands] = useState(null);
   const [, rerender] = useState(0);
   const guard = useRef(null);
   const displaced = useRef(false);
@@ -130,7 +131,7 @@ function App() {
   return (
     <AdminShell><RoomFrame inRoom={state.phase === 'in_room'}>
       <p data-testid="phase" className="sr-only">{state.phase}</p>
-      <RoomHeader back="/portal" inRoom={state.phase === 'in_room'} />
+      <RoomHeader back="/portal" inRoom={state.phase === 'in_room'} hands={state.phase === 'in_room' ? hands : null} link={roomLink} />
       {state.phase === 'other_tab' && <div data-testid="room-other-tab"><p>Vous êtes déjà connecté à ce cours dans un autre onglet.</p><button onClick={takeThisTab}>Utiliser cet onglet</button></div>}
       {state.phase === 'displaced' && <p data-testid="room-displaced">Ce cours est maintenant ouvert dans un autre onglet.</p>}
       {state.phase === 'superseded' && <div data-testid="room-superseded"><p>{ROOM_PASS_TEXT.superseded}</p><button onClick={join}>{ROOM_PASS_TEXT.useThisDevice}</button></div>}
@@ -138,8 +139,7 @@ function App() {
       {state.phase === 'ended' && <div data-testid="room-ended"><p>{ROOM_PASS_TEXT.ended}</p><a href="/portal">{ROOM_PASS_TEXT.quit}</a></div>}
       {state.phase === 'left' && state.reason && <p data-testid="room-left-reason">{state.reason}</p>}
       {state.phase === 'in_room' && tookOver && <p className="rounded-lg border bg-card p-3 text-sm" role="status" data-testid="room-took-over">{tookOver}</p>}
-      {state.phase === 'in_room' && <p className="rounded-lg border bg-card p-3 text-sm sm:hidden" data-testid="room-audio-hint">Touchez l’icône casque pour activer le son, puis le micro et la caméra.</p>}
-      {state.phase === 'in_room' && <ZoomRoom embed={state.embed} onLeft={onLeft} onError={onError} onJoined={onJoined} onNewer={onNewer} link={roomLink} />}
+      {state.phase === 'in_room' && <ZoomRoom embed={state.embed} onLeft={onLeft} onError={onError} onJoined={onJoined} onNewer={onNewer} onHands={setHands} link={roomLink} />}
       {state.phase === 'refused' && <div data-testid="room-refused" data-code={String(state.code)}><p>{state.room.text}</p>{state.room.retry && <button onClick={join}>Réessayer</button>}{state.room.quit && <a href="/portal">{ROOM_PASS_TEXT.quit}</a>}</div>}
     </RoomFrame></AdminShell>
   );
@@ -236,10 +236,12 @@ function readTag(source, at) {
   const text = source.slice(at, i + 1);
   const literal = text.match(/\sclassName="([^"]*)"/);
   if (literal) className = literal[1]; else if (/\sclassName=\{/.test(text)) className = '{…}';
-  return { name: name || '<>', className, end: i + 1, closing, selfClosing: source[i - 1] === '/' };
+  // The shell's hooks for the immersive phone room (globals.css) are part of the box.
+  const shell = text.match(/\sdata-shell="([^"]*)"/)?.[1] || null;
+  return { name: name || '<>', className, shell, end: i + 1, closing, selfClosing: source[i - 1] === '/' };
 }
 const isTag = (source, i) => source[i] === '<' && /[A-Za-z/>]/.test(source[i + 1] || '');
-const label = tag => tag.name + (tag.className === null ? '' : `.${tag.className}`);
+const label = tag => tag.name + (tag.className === null ? '' : `.${tag.className}`) + (tag.shell ? `[data-shell=${tag.shell}]` : '');
 export function jsxOutline(source, from, depth = 1, { last = false } = {}) {
   const start = last ? source.lastIndexOf(from) : source.indexOf(from);
   if (start < 0) throw new Error(`room harness: « ${from} » not found`);
@@ -278,13 +280,13 @@ export const SHELL_OUTLINE = [
     '  div.flex min-h-screen bg-background',
     '    Sidebar',
     '    main.flex-1 overflow-auto min-w-0 lg:ml-0',
-    '      div.pt-14 lg:pt-0',
+    '      div.pt-14 lg:pt-0[data-shell=top-bar-space]',
     '        {children}',
   ] },
   // The sidebar component's own render: the last « return ( » of the file.
   { path: 'src/components/layout/Sidebar.jsx', from: 'return (', last: true, depth: 1, lines: [
     '<>',
-    '  div.lg:hidden fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b bg-background px-4',
+    '  div.lg:hidden fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b bg-background px-4[data-shell=top-bar]',
     // « Rechercher une personne » (RWR-r5 B1): a dialog in a portal, no box in the page.
     '  {searching} PeopleSearch',
     '  {mobileOpen} div.lg:hidden fixed inset-0 z-40 flex',
@@ -295,7 +297,6 @@ export const SHELL_OUTLINE = [
     '  RoomHeader',
     '  {!valid} p.rounded-lg border bg-card p-6 text-sm',
     "  {state.phase === 'in_room' && tookOver} p.rounded-lg border bg-card p-3 text-sm",
-    "  {state.phase === 'in_room' && state.provider === 'zoom-video'} p.rounded-lg border bg-card p-3 text-sm sm:hidden",
     '  {room}',
   ] },
 ];
@@ -303,17 +304,16 @@ export const SHELL_OUTLINE = [
 const HARNESS_OUTLINE = [
   { from: '<div className="flex min-h-screen bg-background">', depth: 2, lines: [
     'div.flex min-h-screen bg-background',
-    '  div.lg:hidden fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b bg-background px-4',
+    '  div.lg:hidden fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b bg-background px-4[data-shell=top-bar]',
     '  div.operational operational-sidebar hidden lg:flex flex-col w-60 min-h-screen flex-shrink-0',
     '  main.flex-1 overflow-auto min-w-0 lg:ml-0',
-    '    div.pt-14 lg:pt-0',
+    '    div.pt-14 lg:pt-0[data-shell=top-bar-space]',
   ] },
   { from: "<RoomFrame inRoom={state.phase === 'in_room'}>", depth: 1, keep: inRoom, lines: [
     'RoomFrame',
     '  p.sr-only',
     '  RoomHeader',
     "  {state.phase === 'in_room' && tookOver} p.rounded-lg border bg-card p-3 text-sm",
-    "  {state.phase === 'in_room'} p.rounded-lg border bg-card p-3 text-sm sm:hidden",
     "  {state.phase === 'in_room'} ZoomRoom",
   ] },
 ];

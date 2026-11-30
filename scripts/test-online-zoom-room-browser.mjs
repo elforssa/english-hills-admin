@@ -149,9 +149,15 @@ try {
   const prejoin = page.getByRole('button', { name: 'Rejoindre le cours' });
   await prejoin.waitFor({ timeout: 60000 });
   const nameInput = page.locator('[data-testid="zoom-room"] input').first();
-  const hint = await page.getByTestId('room-audio-hint').innerText().catch(() => '');
-  pass('pre-join screen: French, display label locked, phone hint shown', (await nameInput.inputValue()) === 'Amal B.' && await nameInput.isDisabled()
-    && hint === 'Touchez l’icône casque pour activer le son, puis le micro et la caméra.', { name: await nameInput.inputValue(), locked: await nameInput.isDisabled(), hint });
+  // Phone room (UI/UX audit of 2026-11-29, step 1): no audio hint before joining, and the
+  // page is immersive (no app top bar, no « Cours en ligne » title, the room right under the bar).
+  const hintCount = await page.getByTestId('room-audio-hint').count();
+  const shell = await page.evaluate(() => ({ topBar: (el => !!el && getComputedStyle(el).display !== 'none')(document.querySelector('[data-shell="top-bar"]')),
+    immersive: document.body.dataset.room === 'immersive', title: [...document.querySelectorAll('h1')].some(h => h.offsetParent !== null && h.textContent.trim() === 'Cours en ligne'),
+    roomTop: Math.round(document.querySelector('[data-testid="zoom-room"]').getBoundingClientRect().top),
+    viewport: document.querySelector('meta[name="viewport"]')?.content || null }));
+  pass('pre-join screen: French, display label locked, no audio hint; immersive phone room (no top bar, no title, room near the top, viewport-fit=cover)', (await nameInput.inputValue()) === 'Amal B.' && await nameInput.isDisabled()
+    && hintCount === 0 && shell.immersive && !shell.topBar && !shell.title && shell.roomTop <= 60 && /viewport-fit=cover/.test(shell.viewport || ''), { name: await nameInput.inputValue(), locked: await nameInput.isDisabled(), hintCount, ...shell });
   // Review of #210, N2: in the built application (its stylesheet order is not the room
   // harness's), on this 390 × 844 phone, the join button is wholly on the screen and
   // inside the room without any scroll, and a tap at its centre reaches it.
@@ -177,7 +183,7 @@ try {
   report.cspBlocked = cspBlocked;
   const jwtError = report.console.some(c => /Verify JWT|JOIN_MEETING_FAILED/i.test(c.text));
   const wsHosts = [...new Set(report.websockets.map(w => w.host))];
-  const toolkitUi = /Rejoindre l’audio|Aucun autre participant|Participants/.test(text) && !/Join Audio|No other participants/.test(text);
+  const toolkitUi = /Activer le son|Aucun autre participant|Participants/.test(text) && !/Join Audio|No other participants/.test(text);
   pass('toolkit joined the Zoom session under the room CSP', wsHosts.some(h => h.endsWith('zoom.us')) && !jwtError && toolkitUi && !text.includes('n’a pas pu être ouverte'),
     { websocketHosts: wsHosts, toolkitUi, jwtError, cspBlockedCount: cspBlocked.length });
   const zoomBlocked = cspBlocked.filter(b => b.blocked.includes('zoom.us'));
@@ -197,9 +203,13 @@ try {
   report.sessionNameElements = await page.evaluate(ref => [...document.querySelectorAll('body *')].filter(el => el.children.length === 0 && (el.textContent || '').includes(ref))
     .map(el => ({ tag: el.tagName, cls: String(el.className).slice(0, 120), parents: [el.parentElement, el.parentElement?.parentElement, el.parentElement?.parentElement?.parentElement].map(p => p ? `${p.tagName}.${String(p.className).slice(0, 80)}` : '').join(' < ') })), roomRef);
   pass('the technical session name is not displayed to the learner', !(await page.evaluate(() => document.body.innerText)).includes(roomRef), { elements: report.sessionNameElements.slice(0, 3) });
-  // Dismiss the toolkit's audio prompt if it is still up, so that Quitter is clickable.
-  const notNow = page.getByRole('button', { name: 'Pas maintenant' });
+  // Dismiss the toolkit's audio question if it is still up, so that Quitter is clickable;
+  // without sound the hint shows, in its new words (P1-1).
+  const notNow = page.getByRole('button', { name: 'Plus tard' });
   if (await notNow.count()) await notNow.first().click().catch(() => {});
+  const audioOff = await page.evaluate(() => window.zmClient?.getCurrentUserInfo?.()?.audio === '');
+  const hintAfter = await page.getByTestId('room-audio-hint').innerText({ timeout: 5000 }).catch(() => '');
+  pass('in the room without sound: the hint « Pas de son ? Touchez le casque en bas à gauche. »', !audioOff || hintAfter === 'Pas de son ? Touchez le casque en bas à gauche.', { audioOff, hint: hintAfter });
 
   // Quitter: full document navigation back to the portal.
   await page.evaluate(() => { window.__eh_spa_marker = 'room'; });

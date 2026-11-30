@@ -56,6 +56,21 @@
   body { @apply bg-background text-foreground font-inter antialiased; }
 }
 
+/* The online lesson room on a phone or a tablet (RoomFrame.jsx sets body[data-room]):
+   the app's top bar and its space give way to the room's own bar. Hooks, not routes:
+   Sidebar.jsx and the admin layout only carry data-shell. */
+@media not all and (min-width: 1024px) {
+  body[data-room='immersive'] [data-shell='top-bar'] { display: none; }
+  body[data-room='immersive'] [data-shell='top-bar-space'] { padding-top: 0; }
+}
+/* The room route's other states (body[data-room='card']): that route's viewport reaches
+   under a notch (viewport-fit=cover), so the top bar and its space grow by the safe area;
+   with none (every other device) they are the 3.5rem and 1rem they were. */
+@media not all and (min-width: 1024px) {
+  body[data-room='card'] [data-shell='top-bar'] { height: calc(3.5rem + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
+  body[data-room='card'] [data-shell='top-bar-space'] { padding-top: calc(3.5rem + env(safe-area-inset-top)); }
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
