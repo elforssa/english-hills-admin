@@ -36,12 +36,19 @@
 // buttons are 44 px with a caption, and the toolkit's red leave button of its phone header
 // is hidden; the page's bar has « Quitter » and, inside a group, « Revenir à la salle
 // principale » (`onGroup`, `link.current.groups.back()`).
+// Polish (step 3): « Terminer le cours » asks « Terminer le cours pour tous les apprenants ? »
+// first, from the toolkit's menu on a computer and from « Quitter » on a phone
+// (`link.current.end`); « Connexion perdue — reconnexion en cours… » while Zoom reconnects
+// for the network; a warning 60 s and 10 s before the groups' timer brings everybody back;
+// a short notice for a teacher's chat message while the chat is closed. On the toolkit's
+// mobile layout the self-view is small, in the bottom corner, and hidden during a share.
 import { useEffect, useRef, useState } from 'react';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import '@zoom/videosdk-ui-toolkit/dist/videosdk-ui-toolkit.css';
 import { startZoomRoom } from '@/lib/online/zoom-room-session.mjs';
 import { preloadZoomMediaChunks } from '@/lib/online/zoom-media-chunks.mjs';
 import { WHITEBOARD_READ_ONLY_TEXT } from '@/lib/online/zoom-whiteboard.mjs';
-import { AUDIO_HINT_TEXT, ROTATE_TEXT, NOTICE_MS, PORTRAIT_PHONE, showAudioHint, noticeFor, portraitPhone } from '@/lib/online/room-notice.mjs';
+import { AUDIO_HINT_TEXT, ROTATE_TEXT, NOTICE_MS, PORTRAIT_PHONE, CONNECTION_LOST_TEXT, CHAT_NOTICE_TEXT, showAudioHint, noticeFor, portraitPhone, groupReturnText } from '@/lib/online/room-notice.mjs';
 import frFR from '@/lib/online/zoom-fr-FR.json';
 
 export const ROOM_LANGUAGE = 'fr-FR';
@@ -95,7 +102,7 @@ export const featuresFor = role => (role === 'host' ? FEATURES : Object.freeze({
 //    (Zoom's numbered names up to GROUP_LABELS; a group the teacher renamed, or a later
 //    one, is « Groupe »);
 //  - with nobody else in the gallery the toolkit's pager prints « 1 / -1 »: hide the pager
-//    while the « Aucun autre participant » message is shown.
+//    while the « En attente des autres participants… » message is shown.
 // And one rule on the toolkit's own menu layer, which it draws outside the container:
 //  - the toolkit's leave menu (« Quitter le cours », « Revenir à la salle principale »,
 //    « Terminer le cours ») hides itself whenever the toolkit draws its button again, and
@@ -160,6 +167,60 @@ export const PREVIEW_CAPTIONS = Object.freeze({ mic: 'Son', camera: 'Caméra' })
 const PREVIEW_BUTTON = name => `[data-testid="zoom-room"] #uikit-preview-${name}-button`;
 const GROUP_NAME = `${HEADER} div[title]:has(> span.truncate)`;
 export const GROUP_LABELS = 20;
+// Polish (UI/UX audit of 2026-11-29, step 3), scoped like the rules above:
+//  - the toolkit's red phone-header button (the only opener of its English « Leave Session /
+//    Leave Subsession » windows) is hidden at every width: that header exists only in the
+//    toolkit's mobile layout, which a tablet keeps at 1024 px and wider (decision 3 of
+//    2026-11-30, follow-up), never on a computer; with that layout on the page the bar's
+//    « Revenir à la salle principale » shows at `lg` and wider too (item 9);
+//  - the self-view of the mobile layout (143 × 254 px portrait or 254 × 143 px landscape,
+//    dragged by a transform from the top right) is 72 × 128 px (128 × 72 px landscape), fixed
+//    in the bottom right corner just above the footer (62 px), no longer draggable, and hidden
+//    while a share or a whiteboard is on screen (`data-share`, set by the room) (P1-2);
+//  - below `lg`: the chat's field and the room's text fields are 16 px (Safari does not zoom
+//    on them) (P1-4), and the close buttons of the chat and participants panels, the footer's
+//    buttons and the phone « Plus » sheet are at least 44 × 44 px (P1-5);
+//  - the group invitation has no red alarm icon (P1-8);
+//  - below `lg` the device list's own white background (`bg-white`) is transparent, so no white
+//    strips show between the stacked device rows in the light theme (step-2 review note);
+//  - the toolkit's blue (`bg-blue-500`, white on it 3.7:1) and the chat's names (`#007AFF`, 4.0:1
+//    on its grey) are our navy, 8.8:1 (P1-12).
+const ROOMS = ['[data-testid="zoom-room"]', '.zoom-ui-toolkit-root'];
+const inRoom = selector => ROOMS.map(room => `${room} ${selector}`).join(', ');
+// The mobile layout only (its footer is `.uikit-footer-mobile`): never the laptop view.
+const SELF_VIEW = '[data-testid="zoom-room"]:has(.uikit-footer-mobile) div.cursor-move:has(> video-player-container)';
+export const SELF_VIEW_SIZE = Object.freeze({ width: '4.5rem', height: '8rem', above: '4.5rem' });
+const INVITATION = '#uikit-subsession-join-subsession-confirm';
+// The phone panels' close button (chat, participants: `.uikit-mobile-popper-header`, 24 px), the
+// toolkit's own header buttons (36 and 40 px) and the chat's attach, send and options buttons.
+const CHAT_CONTROLS = ['.uikit-mobile-popper-header > button', inRoom('.uikit-mobile-header button'), '#uikit-chat-file-select', '#uikit-chat-send-message', '.uikit-chat-option-dropdown'].join(', ');
+// The toolkit's Tailwind blue, built so this file never names it as a class of ours (N6).
+const blue = (kind, shade) => `.${kind}-${'blue'}-${shade}`;
+const POLISH_STYLE = `${HEADER} button.bg-red-500 { display: none !important; }
+@media (min-width: 1024px) {
+body:has(${HEADER}) [data-testid="room-group-back"] { display: inline-flex !important; }
+}
+${SELF_VIEW} { transform: none !important; top: auto !important; left: auto !important; right: 0.5rem !important; bottom: ${SELF_VIEW_SIZE.above} !important; width: ${SELF_VIEW_SIZE.width} !important; height: ${SELF_VIEW_SIZE.height} !important; }
+@media (orientation: landscape) {
+${SELF_VIEW} { width: ${SELF_VIEW_SIZE.height} !important; height: ${SELF_VIEW_SIZE.width} !important; }
+}
+${SELF_VIEW} > div.absolute { bottom: 0.25rem !important; left: 0.25rem !important; padding: 0 0.25rem !important; font-size: 0.75rem !important; }
+[data-testid="zoom-room"][data-share="on"] div.cursor-move:has(> video-player-container) { visibility: hidden !important; }
+@media ${PHONE_WIDTH} {
+${inRoom('textarea')}, ${inRoom('input[type="text"]')}, #uikit-chat-message-input { font-size: 16px !important; }
+[id$="-popper-close-button"], ${inRoom('[id^="uikit-footer-"]')} { min-width: 2.75rem !important; min-height: 2.75rem !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+${inRoom('div.fixed.inset-x-0.bottom-0 button')} { min-height: 2.75rem !important; }
+${CHAT_CONTROLS} { min-width: 2.75rem !important; min-height: 2.75rem !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+.uikit-chat-receiver-select__control { min-height: 2.75rem !important; }
+}
+${INVITATION} > div:first-child > div:first-child { display: none !important; }
+${INVITATION} .pl-16 { padding-left: 0 !important; }
+${[500, 600].map(shade => inRoom(blue('bg', shade))).join(', ')} { background-color: hsl(var(--primary)) !important; }
+${inRoom(`.hover\\:${blue('bg', 600).slice(1)}:hover`)} { background-color: hsl(216 64% 26%) !important; }
+${[500, 600].map(shade => inRoom(blue('text', shade))).join(', ')} { color: hsl(var(--primary)) !important; }
+${inRoom(blue('border', 500))} { border-color: hsl(var(--primary)) !important; }
+${inRoom('.text-\\[\\#007AFF\\]')} { color: hsl(var(--primary)) !important; }
+:root[zoom-data-theme] { --color-primary: hsl(var(--primary)) !important; }`;
 const ROOM_STYLE = `[data-testid="zoom-room"] div[style*="height: 100svh"] { height: 100% !important; }
 [data-testid="zoom-room"] div[style*="width: 100vw"] { width: 100% !important; }
 ${SCREEN} { height: 100% !important; min-height: 0 !important; max-height: 100% !important; }
@@ -171,7 +232,7 @@ ${PREVIEW} > div { width: auto !important; height: 100% !important; max-width: 1
 ${PREVIEW} video-player { width: 100% !important; }
 ${CARD} > div:has(#uikit-preview-join-button) { position: sticky !important; bottom: 0 !important; z-index: 1 !important; background: inherit !important; }
 @media ${PHONE_WIDTH} {
-${DEVICES} { flex-direction: column !important; gap: 0.5rem !important; margin-bottom: 1rem !important; }
+${DEVICES} { flex-direction: column !important; gap: 0.5rem !important; margin-bottom: 1rem !important; background-color: transparent !important; }
 ${DEVICES} > div { width: 100% !important; padding: 0 !important; }
 ${DEVICES} div.relative > div { display: none !important; }
 ${DEVICES} select { height: 2.75rem !important; min-height: 2.75rem !important; padding-left: 7rem !important; padding-right: 2.25rem !important; font-size: 1rem !important; }
@@ -180,7 +241,6 @@ ${Object.entries(DEVICE_LABELS).map(([name, label]) => `${DEVICE(name)}::before 
 ${DEVICES} div.relative::after { content: "" !important; position: absolute !important; right: 0.875rem !important; top: 50% !important; width: 0.5rem !important; height: 0.5rem !important; border-right: 2px solid currentColor !important; border-bottom: 2px solid currentColor !important; transform: translateY(-70%) rotate(45deg) !important; pointer-events: none !important; opacity: 0.6 !important; }
 ${Object.keys(PREVIEW_CAPTIONS).map(PREVIEW_BUTTON).join(', ')} { display: inline-flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 0.125rem !important; min-width: 3.5rem !important; min-height: 2.75rem !important; padding: 0.25rem 0.5rem !important; }
 ${Object.entries(PREVIEW_CAPTIONS).map(([name, caption]) => `${PREVIEW_BUTTON(name)}::after { content: "${caption}" !important; font-size: 0.6875rem !important; line-height: 1 !important; font-weight: 600 !important; }`).join('\n')}
-${HEADER} button.bg-red-500 { display: none !important; }
 }
 @media ${PHONE_WIDTH} and (orientation: portrait) and (max-height: 47.5rem) {
 ${DEVICES} button { display: none !important; }
@@ -214,12 +274,16 @@ ${GROUP_NAME} > span { display: none !important; }
 ${GROUP_NAME}::before { content: "Groupe"; font-size: 1.125rem; font-weight: 600; white-space: nowrap; }
 ${Array.from({ length: GROUP_LABELS }, (_, i) => `${HEADER} div[title="Subsession ${i + 1}"]:has(> span.truncate)::before { content: "Groupe ${i + 1}"; }`).join('\n')}
 [data-testid="zoom-room"] .flex-grow.items-center.justify-between:has(.text-2xl.font-semibold.m-2) > .flex.flex-col.items-center:has(> button.rounded-full) { visibility: hidden !important; }
-.zoom-ui-toolkit-root > div[style*="visibility: hidden"][style*="z-index: 1000"]:not([style*="top: 0px"]) { visibility: visible !important; }`;
+.zoom-ui-toolkit-root > div[style*="visibility: hidden"][style*="z-index: 1000"]:not([style*="top: 0px"]) { visibility: visible !important; }
+${POLISH_STYLE}`;
 
 const loadToolkit = () => import('@zoom/videosdk-ui-toolkit');
 // Below `lg` the notice lies over the top of the room, under the page's bar and inside
 // the safe area, and lets every tap through; on a computer it is a line above the room.
 const NOTICE = 'pointer-events-none z-30 rounded-lg border bg-card p-3 text-sm shadow-md max-lg:fixed max-lg:left-[max(0.5rem,env(safe-area-inset-left))] max-lg:right-[max(0.5rem,env(safe-area-inset-right))] max-lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
+
+// « Terminer le cours » (P1-6): the room's own question before the lesson ends for everybody.
+export const END_TEXT = Object.freeze({ title: 'Terminer le cours pour tous les apprenants ?', detail: 'Tous les apprenants quittent la salle.', cancel: 'Annuler', confirm: 'Terminer pour tous' });
 
 export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, onHands, onGroup, link }) {
   const container = useRef(null);
@@ -229,8 +293,12 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
   const [notice, setNotice] = useState(null);
   const [hands, setHands] = useState(null);
   const [group, setGroup] = useState(null);
+  const [lost, setLost] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const room = useRef(null);
   const boardOpen = useRef(false);
+  const share = useRef(false);
   useEffect(() => { callbacks.current = { onLeft, onError, onJoined, onNewer, onHands, onGroup, link }; });
   const { token, sessionName, displayName, role } = embed;
   useEffect(() => {
@@ -239,7 +307,11 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
     setNotice(null);
     setHands(null);
     setGroup(null);
+    setLost(false);
+    setEnding(false);
+    setSharing(false);
     boardOpen.current = false;
+    share.current = false;
     // A share or a whiteboard starting: one notice, for NOTICE_MS; it goes sooner when
     // what it is about stops. The whiteboard's read-only line is that notice, shown each
     // time the room reports the board open again (owner, 2026-11-30: no permanent line).
@@ -251,6 +323,8 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
       const next = noticeFor(about, { readOnly, portrait: portraitPhone(window) });
       if (next) setNotice({ ...next, at: Date.now() });
     };
+    // A line of its own (a group warning, a teacher's message), for NOTICE_MS.
+    const say = (about, text) => setNotice({ about, text, rotate: false, readOnly: false, at: Date.now() });
     const started = startZoomRoom({
       loadToolkit,
       // The SDK's WebRTC and annotation chunks, loaded as plain scripts (see the module).
@@ -270,17 +344,23 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
         const open = board.open === true;
         if (open === boardOpen.current) return;
         boardOpen.current = open;
+        setSharing(open || share.current);
         tell('board', open, board.readOnly === true);
       },
-      onShare: share => tell('share', share.active === true),
+      onShare: event => { share.current = event.active === true; setSharing(share.current || boardOpen.current); tell('share', share.current); },
       onAudio: setAudio,
       hands: role === 'host' ? 'teacher' : 'learner',
       onHands: setHands,
       onGroup: setGroup,
+      onEndAsk: () => setEnding(true),
+      onConnectionLost: setLost,
+      onGroupWarning: seconds => say('group', groupReturnText(seconds)),
+      onChat: () => say('chat', CHAT_NOTICE_TEXT),
     });
     room.current = started;
     const link = callbacks.current.link;
-    const handle = { announceNewer: () => started.announceNewer(), hands: started.hands, groups: started.groups };
+    const handle = { announceNewer: () => started.announceNewer(), hands: started.hands, groups: started.groups,
+      end: { available: () => started.end.available(), ask: () => setEnding(true) } };
     if (link) link.current = handle;
     return () => {
       if (room.current === started) room.current = null;
@@ -336,14 +416,29 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
     <>
       <style href="online-zoom-room" precedence="default">{ROOM_STYLE}</style>
       {showAudioHint(audio) && !closing && <p className="rounded-lg border bg-card p-2 text-sm sm:hidden" data-testid="room-audio-hint">{AUDIO_HINT_TEXT}</p>}
-      {notice && !closing && (
+      {lost && !closing && <p role="status" data-testid="room-connection-lost" className={`${NOTICE} border-amber-300 bg-amber-50 text-amber-950`}>{CONNECTION_LOST_TEXT}</p>}
+      {notice && !closing && !lost && (
         <p role="status" data-testid="room-notice" className={NOTICE}>
           {notice.rotate && <span data-testid="room-rotate">{ROTATE_TEXT}</span>}{notice.rotate && notice.readOnly && ' '}
           {notice.readOnly && <span data-testid="room-whiteboard-readonly">{WHITEBOARD_READ_ONLY_TEXT}</span>}
+          {notice.text && <span data-testid={`room-notice-${notice.about}`}>{notice.text}</span>}
         </p>
       )}
+      <AlertDialog open={ending && !closing} onOpenChange={setEnding}>
+        <AlertDialogContent data-testid="room-end-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{END_TEXT.title}</AlertDialogTitle>
+            <AlertDialogDescription className="sr-only">{END_TEXT.detail}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11" data-testid="room-end-cancel">{END_TEXT.cancel}</AlertDialogCancel>
+            <AlertDialogAction className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90" data-testid="room-end-yes"
+              onClick={() => { room.current?.end.confirm(); }}>{END_TEXT.confirm}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {closing && <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">Fermeture de la salle…</p>}
-      <div ref={container} data-testid="zoom-room" lang="fr" hidden={closing}
+      <div ref={container} data-testid="zoom-room" lang="fr" hidden={closing} data-share={sharing ? 'on' : undefined}
         className="min-h-40 w-full flex-1 overflow-hidden rounded-xl border bg-black lg:min-h-72" />
     </>
   );

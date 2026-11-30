@@ -20,6 +20,9 @@ import { AUDIO_HINT_TEXT, ROTATE_TEXT, NOTICE_MS, PORTRAIT_PHONE, showAudioHint,
 import * as cards from '../src/lib/online/room-cards.mjs';
 import { groupState, leaveGroup, GROUP_STATUS, GROUP_EVENTS, GROUP_TEXT } from '../src/lib/online/zoom-groups.mjs';
 import { frenchToolkitTexts, watchToolkitTexts, DEFAULT_DEVICE_LABEL, HELP_REQUEST_TITLE } from '../src/lib/online/zoom-toolkit-messages.mjs';
+import { CONNECTION_LOST_TEXT, CHAT_NOTICE_TEXT, GROUP_WARNINGS, groupReturnText, groupReturnLeft, groupWarningDue } from '../src/lib/online/room-notice.mjs';
+import { END_FOR_ALL, LEAVE_TOGGLE, CHAT_INPUT, NETWORK_RECONNECT } from '../src/lib/online/zoom-room-session.mjs';
+import { groupWaitSeconds } from '../src/lib/online/zoom-groups.mjs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
@@ -92,7 +95,8 @@ function open(toolkit, calls, logs, extra = {}) {
   await room.ready;
   assert.deepEqual(calls, ['join#1', 'resources:fr-FR', 'languageList:fr-FR', 'changeLanguage:fr-FR', 'setLanguage:fr-FR',
     'onSessionClosed#1', 'onSessionDestroyed#1', 'on:connection-change#1', 'on:user-added#1', 'on:user-removed#1',
-    'on:whiteboard-status-change#1', 'on:peer-whiteboard-state-change#1', 'on:command-channel-message#1', 'on:command-channel-status#1', 'on:user-updated#1', 'on:current-audio-change#1', 'on:active-share-change#1', 'on:subsession-state-change#1', 'on:subsession-user-update#1'], 'registration order');
+    'on:whiteboard-status-change#1', 'on:peer-whiteboard-state-change#1', 'on:command-channel-message#1', 'on:command-channel-status#1', 'on:user-updated#1', 'on:current-audio-change#1', 'on:active-share-change#1',
+    'on:subsession-countdown#1', 'on:closing-subsession-countdown#1', 'on:chat-on-message#1', 'on:subsession-state-change#1', 'on:subsession-user-update#1'], 'registration order');
   assert.equal(toolkit.lastConfig.language, 'fr-FR');
   assert.deepEqual(toolkit.lastConfig.featuresOptions.preview, { enable: true, isAllowModifyName: false });
   assert.equal(win.count('pagehide'), 1, 'pagehide listener registered');
@@ -628,9 +632,13 @@ function open(toolkit, calls, logs, extra = {}) {
   assert.deepEqual(calls, [], 'a move never calls onLeft, onError or onClosing, never leaves and never destroys');
   assert.ok(!logs.some(([event]) => event === 'join attempt' || event === 'room failed' || event === 'room left'));
   // The source never looks at the reason text.
-  const source = read('src/lib/online/zoom-room-session.mjs').replace(/^\s*\/\/.*$/gm, '');
+  // Step 3 of the UI/UX audit: Zoom's group countdown events are named « …subsession-countdown »,
+  // and one reason is compared, the network's `failover` (the connection-lost line), never a move's.
+  const source = read('src/lib/online/zoom-room-session.mjs').replace(/^\s*\/\/.*$/gm, '').replace(/'(closing-)?subsession-countdown'/g, "''");
   assert.ok(!/breakout|main session|subsession/i.test(source), 'no behaviour depends on the reason text');
-  assert.equal((source.match(/payload\?\.reason/g) || []).length, 4, 'the reason is only printed (connection, room move), handed to the error mapping (on Fail) or mapped by closedKind (on Closed, reliability PR)');
+  assert.equal((source.match(/payload\?\.reason/g) || []).length, 5, 'the reason is only printed (connection, room move), handed to the error mapping (on Fail), mapped by closedKind (on Closed, reliability PR) or compared with the network failover (step 3)');
+  assert.match(source, /if \(payload\?\.reason === NETWORK_RECONNECT\) lost\(\{ network: true \}\);/);
+  assert.match(source, /export const NETWORK_RECONNECT = 'failover';/);
   // Closed still leaves, once.
   toolkit.emit('connection-change', { state: 'Closed', reason: 'ended by host' });
   toolkit.close();
@@ -927,7 +935,7 @@ function fakeChannels() {
   assert.match(french['subsession.leave_room_tips'], /salle principale/);
   // Spot checks: the screens every participant sees.
   assert.equal(french['preview.join_button'], 'Rejoindre le cours');
-  assert.equal(french['gallery.no_other_participants'], 'Aucun autre participant');
+  assert.equal(french['gallery.no_other_participants'], 'En attente des autres participants…', 'UI/UX audit step 3, P1-10');
   assert.equal(french['settings.language.fr-FR'], 'Français');
   // The toolkit ships no French itself (if it ever does, revisit this file).
   assert.ok(!/"fr-FR":\s*\{\s*translation/.test(readFileSync(new URL('../node_modules/@zoom/videosdk-ui-toolkit/dist/videosdk-ui-toolkit.min.esm.js', import.meta.url), 'utf8')));
@@ -969,7 +977,7 @@ function fakeChannels() {
   // toolkit hears a window resize whenever the room box changes size.
   // A phone in landscape has about 300 px for the room: the room's own minimum is lower
   // below `lg` (a computer keeps 18rem), so the page never scrolls (UI/UX audit P0-2).
-  assert.match(component, /data-testid="zoom-room" lang="fr" hidden=\{closing\}\n\s+className="min-h-40 w-full flex-1 overflow-hidden rounded-xl border bg-black lg:min-h-72" \/>/);
+  assert.match(component, /data-testid="zoom-room" lang="fr" hidden=\{closing\} data-share=\{sharing \? 'on' : undefined\}\n\s+className="min-h-40 w-full flex-1 overflow-hidden rounded-xl border bg-black lg:min-h-72" \/>/);
   assert.ok(!/min-h-\[70vh\]/.test(component), 'no minimum height alone');
   for (const rule of ['[data-testid="zoom-room"] div[style*="height: 100svh"] { height: 100% !important; }', '[data-testid="zoom-room"] div[style*="width: 100vw"] { width: 100% !important; }',
     '[data-testid="zoom-room"] #uikit-whiteboard-container[style*="height: 75%"] { height: max(75%, calc(100% - 8.5rem)) !important; }'])
@@ -1058,7 +1066,7 @@ function fakeChannels() {
   // The toolkit's leave menu stays visible once placed (it hides itself on every redraw,
   // every second while a group timer runs). The facts the rule rests on, in the bundle:
   // the menu layer's inline style, and the clean-up that hides it.
-  assert.match(component, /\n\.zoom-ui-toolkit-root > div\[style\*="visibility: hidden"\]\[style\*="z-index: 1000"\]:not\(\[style\*="top: 0px"\]\) \{ visibility: visible !important; \}`;/);
+  assert.match(component, /\n\.zoom-ui-toolkit-root > div\[style\*="visibility: hidden"\]\[style\*="z-index: 1000"\]:not\(\[style\*="top: 0px"\]\) \{ visibility: visible !important; \}\n\$\{POLISH_STYLE\}`;/);
   const toolkitBundle = readFileSync(TOOLKIT_BUNDLE, 'utf8');
   assert.ok(/visibility: \w+ \? "visible" : "hidden",\s*top: \w+\?\.top,\s*left: \w+\?\.left,\s*zIndex: 1e3/.test(toolkitBundle), 'the toolkit menu layer still has this inline style');
   assert.ok(/window\.removeEventListener\("orientationchange", \w+\), \w+\(!1\);\s*\};\s*\}, \[\w+, \w+, \w+\]\)/.test(toolkitBundle), 'the toolkit menu still hides itself in the clean-up of an effect that depends on its onClickOutside');
@@ -1068,17 +1076,17 @@ function fakeChannels() {
   assert.match(page, /Utiliser cet onglet/);
   assert.ok(!/Touchez l’icône casque/.test(page + component), 'the old hint is gone');
   assert.match(component, /\{showAudioHint\(audio\) && !closing && <p className="rounded-lg border bg-card p-2 text-sm sm:hidden" data-testid="room-audio-hint">\{AUDIO_HINT_TEXT\}<\/p>\}/);
-  assert.match(page, /await roomSettled\(\);\n\s+if \(displaced\.current\) return;\n\s+const result = await onlinePost\('\/api\/online\/join'/, 'a retry waits for the previous room before asking for a pass');
+  assert.match(page, /await roomSettled\(\);\n\s+if \(displaced\.current\) return;\n\s+const sent = Date\.now\(\);\n\s+const result = await onlinePost\('\/api\/online\/join'/, 'a retry waits for the previous room before asking for a pass');
   assert.ok(!/next\/link|useRouter/.test(page), 'the room page keeps full document navigation (A6)');
   // « Quitter le cours » (PR B): asks first whenever the participant is in the room, and
   // reads nothing from Zoom to decide; both ways out are plain anchors.
   // The link sits in the page frame's header (RoomFrame.jsx, shared with the room harness).
   assert.match(page, /<RoomHeader back=\{back\} inRoom=\{state\.phase === 'in_room'\} hands=\{state\.phase === 'in_room' \? hands : null\}\n\s+group=\{state\.phase === 'in_room' \? group : null\} card=\{card\} link=\{roomLink\} \/>/);
-  assert.match(read('src/components/online/RoomFrame.jsx'), /<RoomLeaveLink href=\{back\} inRoom=\{inRoom\} \/>/);
+  assert.match(read('src/components/online/RoomFrame.jsx'), /<RoomLeaveLink href=\{back\} inRoom=\{inRoom\} link=\{link\} \/>/);
   const leave = read('src/components/online/RoomLeaveLink.jsx');
   // In the phone room's bar the word is « Quitter »; the name stays « Quitter le cours », and
   // a computer still reads « Quitter le cours ».
-  assert.match(leave, /<a href=\{href\} data-testid="room-leave" aria-label="Quitter le cours" onClick=\{event => \{ if \(inRoom\) \{ event\.preventDefault\(\); setAsking\(true\); \} \}\}><LogOut \/> <span>Quitter\{inRoom \? <span className="max-lg:hidden"> le cours<\/span> : ' le cours'\}<\/span><\/a>/);
+  assert.match(leave, /<a href=\{href\} data-testid="room-leave" aria-label="Quitter le cours" onClick=\{event => \{ if \(inRoom\) \{ event\.preventDefault\(\); ask\(\); \} \}\}><LogOut \/> <span>Quitter\{inRoom \? <span className="max-lg:hidden"> le cours<\/span> : ' le cours'\}<\/span><\/a>/);
   assert.match(leave, /<AlertDialogTitle>Quitter le cours \?<\/AlertDialogTitle>/);
   assert.match(leave, /<AlertDialogDescription>\{ROOM_CARD_TEXT\.leaveQuestion\}<\/AlertDialogDescription>/);
   // UI/UX audit P2-9: the question also says the learner may come back.
@@ -1089,7 +1097,7 @@ function fakeChannels() {
   assert.match(page, /onTakeover: \(\) => \{ if \(live\) \{ displaced\.current = true; setState\(\{ phase: 'displaced' \}\); \} \}/);
   const joinBody = page.slice(page.indexOf('const join = useCallback'), page.indexOf('}, [id, student]);'));
   assert.equal((joinBody.match(/if \(displaced\.current\) return;/g) || []).length, 4, 'entry, after roomSettled, after the pass request, after the window check');
-  assert.match(joinBody, /await roomSettled\(\);\n\s+if \(displaced\.current\) return;\n\s+const result = await onlinePost/);
+  assert.match(joinBody, /await roomSettled\(\);\n\s+if \(displaced\.current\) return;\n\s+const sent = Date\.now\(\);\n\s+const result = await onlinePost/);
   assert.match(joinBody, /await onlinePost\([^\n]+\n[^\n]*\n\s+if \(displaced\.current\) return;\n\s+if \(result\.ok[ )]/);
 }
 
@@ -1453,7 +1461,7 @@ function fakeChannels() {
     assert.match(component, /hands: role === 'host' \? 'teacher' : 'learner',\n\s+onHands: setHands,/);
     // Phone room (UI/UX audit, step 1): the state goes up to the page, which draws the button
     // in its bar; the page's buttons act through the room's handle, never on Zoom.
-    assert.match(component, /const handle = \{ announceNewer: \(\) => started\.announceNewer\(\), hands: started\.hands, groups: started\.groups \};/);
+    assert.match(component, /const handle = \{ announceNewer: \(\) => started\.announceNewer\(\), hands: started\.hands, groups: started\.groups,\n\s+end: \{ available: \(\) => started\.end\.available\(\), ask: \(\) => setEnding\(true\) \} \};/);
     assert.match(component, /useEffect\(\(\) => \{ callbacks\.current\.onHands\?\.\(closing \? null : hands\); \}, \[hands, closing\]\);/);
     const bar = read('src/components/online/RoomFrame.jsx');
     assert.match(bar, /const act = name => \(\.\.\.args\) => link\?\.current\?\.hands\?\.\[name\]\?\.\(\.\.\.args\);/);
@@ -1880,7 +1888,7 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   // The component: the hint and the notice belong to the room; the notice lets taps through
   // and stays in the safe area on a phone.
   const component = read('src/components/online/ZoomRoom.jsx');
-  assert.match(component, /onShare: share => tell\('share', share\.active === true\),\n\s+onAudio: setAudio,/);
+  assert.match(component, /onShare: event => \{ share\.current = event\.active === true; setSharing\(share\.current \|\| boardOpen\.current\); tell\('share', share\.current\); \},\n\s+onAudio: setAudio,/);
   assert.match(component, /const next = noticeFor\(about, \{ readOnly, portrait: portraitPhone\(window\) \}\);/);
   assert.ok(component.includes("if (about === 'share' && boardOpen.current) return;"), 'the whiteboard (also a share for Zoom) keeps its own notice');
   assert.ok(component.includes('window.matchMedia(PORTRAIT_PHONE)') && component.includes('current?.readOnly ? { ...current, rotate: false } : null'), 'turning the phone takes the « turn » part away');
@@ -2033,21 +2041,24 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   assert.match(frame, /const canGoBack = inRoom && group\?\.inGroup === true && group\.canReturn === true;/);
   assert.match(frame, /\{canGoBack && \(\n\s+<Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 whitespace-normal px-3 py-1 text-left leading-tight max-lg:flex-1 lg:hidden"\n\s+disabled=\{group\.pending === true\} onClick=\{\(\) => link\?\.current\?\.groups\?\.back\?\.\(\)\} data-testid="room-group-back">/);
   assert.match(frame, /<span>\{GROUP_TEXT\.back\}<\/span>/);
-  assert.match(frame, /\{!card && <RoomLeaveLink href=\{back\} inRoom=\{inRoom\} \/>\}/);
+  assert.match(frame, /\{!card && <RoomLeaveLink href=\{back\} inRoom=\{inRoom\} link=\{link\} \/>\}/);
   const page = read('src/app/(admin)/online/room/[id]/page.jsx');
   assert.match(page, /onHands=\{setHands\} onGroup=\{setGroup\} link=\{roomLink\} \/>/);
-  // The scoped style: the toolkit's red header button is hidden below `lg` only, and every
-  // phone rule is inside that media query (a computer's room and pre-join are unchanged).
+  // The scoped style: every phone rule is inside that media query (a computer's room and
+  // pre-join are unchanged). Step 3 (item 9): the toolkit's red header button is hidden at
+  // every width, because its header exists only in the toolkit's mobile layout (a phone, or
+  // a tablet at 1024 px and wider); a computer never has it.
   const component = read('src/components/online/ZoomRoom.jsx');
   const styleSource = component.slice(component.indexOf('const SCREEN = '), component.indexOf('const loadToolkit'));
   const style = new Function(`${styleSource.replace(/export const/g, 'const')}; return ROOM_STYLE;`)();
   const phone = style.slice(style.indexOf('@media (max-width: 1023.98px) {'), style.indexOf('@media (orientation: landscape)'));
   assert.ok(phone.startsWith('@media (max-width: 1023.98px) {') && phone.trim().endsWith('}'), 'one block for phones');
-  assert.ok(phone.includes('[data-testid="zoom-room"] .uikit-mobile-header button.bg-red-500 { display: none !important; }'), 'the toolkit\'s phone leave button is hidden on phones');
+  assert.ok(!phone.includes('bg-red-500'), 'no longer only on phones');
+  assert.ok(style.split('\n').includes('[data-testid="zoom-room"] .uikit-mobile-header button.bg-red-500 { display: none !important; }'), 'the toolkit\'s mobile-layout leave button is hidden at every width (top level, no media query)');
   const outside = style.replace(phone, '');
   assert.ok(!/bg-red-500|uikit-preview-speaker-select|uikit-preview-mic-button/.test(outside.slice(0, outside.indexOf('@media (orientation: landscape)'))), 'no phone rule outside the phone block');
   const devices = '[data-testid="zoom-room"] div:has(> #uikit-preview-title) > div:has(#uikit-preview-speaker-select)';
-  for (const rule of [`${devices} { flex-direction: column !important; gap: 0.5rem !important; margin-bottom: 1rem !important; }`,
+  for (const rule of [`${devices} { flex-direction: column !important; gap: 0.5rem !important; margin-bottom: 1rem !important; background-color: transparent !important; }`,
     `${devices} > div { width: 100% !important; padding: 0 !important; }`,
     `${devices} select { height: 2.75rem !important; min-height: 2.75rem !important; padding-left: 7rem !important; padding-right: 2.25rem !important; font-size: 1rem !important; }`,
     `${devices} div.relative:has(> #uikit-preview-speaker-select)::before { content: "Haut-parleur"; }`,
@@ -2161,6 +2172,112 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
     assert.ok(at > 0 && page.slice(at, page.indexOf('</div>\n      )}', at)).includes('{quit}'), `${id} has « Quitter »`);
   }
   assert.match(page, /: quit\)\}/, 'a refused card without its own quit row gets « Quitter »');
+}
+
+// 16. Polish (UI/UX audit of 2026-11-29, step 3: P1-6, P1-7, P1-8, P1-4, the « Réessayer »
+// clock). The page's words, the warning arithmetic, the server clock, and the session's
+// connection-lost, group warning, chat notice and « Terminer le cours » paths.
+{
+  assert.equal(CONNECTION_LOST_TEXT, 'Connexion perdue — reconnexion en cours…');
+  assert.equal(CHAT_NOTICE_TEXT, 'Nouveau message de l’enseignant dans le chat.');
+  assert.deepEqual(GROUP_WARNINGS, [60, 10]);
+  assert.equal(groupReturnText(60), 'Retour à la salle principale dans 1 min');
+  assert.equal(groupReturnText(10), 'Retour à la salle principale dans 10 s');
+  // Seconds left before the return: the group's countdown plus Zoom's closing buffer, or the
+  // closing countdown alone.
+  assert.equal(groupReturnLeft({ countdown: 50, waitSeconds: 10 }), 60);
+  assert.equal(groupReturnLeft({ countdown: 50, closing: true, waitSeconds: 10 }), 50);
+  assert.equal(groupReturnLeft({ countdown: 70 }), 70);
+  for (const bad of [undefined, null, 'x', -1, NaN]) assert.equal(groupReturnLeft({ countdown: bad }), null, String(bad));
+  // Each warning once per visit, in order, whatever the tick rate.
+  const run = (from, to, step = 1) => { const warned = new Set(), due = []; for (let left = from; left >= to; left -= step) { const at = groupWarningDue(left, warned); if (at) due.push([left, at]); } return due; };
+  assert.deepEqual(run(120, 0), [[60, 60], [10, 10]]);
+  assert.deepEqual(run(30, 0), [[30, 60], [10, 10]], 'a visit that starts under a minute is told at once');
+  assert.deepEqual(run(8, 0), [[8, 10]], 'a visit that starts under 10 s gets the 10 s warning only');
+  assert.deepEqual(run(125, 0, 7), [[55, 60], [6, 10]], 'ticks that skip the exact second');
+  assert.equal(groupWarningDue(NaN, new Set()), null);
+  assert.equal(groupWaitSeconds({ zmClient: { getSubsessionClient: () => ({ getSubsessionOptions: () => ({ waitSeconds: 10 }) }) } }), 10);
+  for (const win of [{}, null, { zmClient: { getSubsessionClient: () => { throw new Error('gone'); } } }, { zmClient: { getSubsessionClient: () => ({ getSubsessionOptions: () => ({ waitSeconds: -3 }) }) } }])
+    assert.equal(groupWaitSeconds(win), 0);
+  // « Réessayer »: the server's clock from the join response's Date header (whole seconds, so
+  // + 500 ms), against the middle of the round trip; without it, the device clock.
+  assert.equal(cards.serverOffset({ date: 1_000_000, sent: 999_000, received: 999_400 }), 1300);
+  assert.equal(cards.serverOffset({ date: null, sent: 1, received: 2 }), 0);
+  assert.equal(cards.serverOffset({ date: 5, sent: 10, received: 2 }), 0);
+  const now = Date.parse('2026-11-30T18:00:00Z');
+  assert.equal(cards.retryWaitMs({ reason: 'window_closed', opensAt: '2026-11-30T18:52:00Z', offset: 2 * 60000 }, now), 50 * 60000, 'a device two minutes slow: the server says 50 minutes');
+  assert.equal(cards.retryWaitMs({ reason: 'window_closed', opensAt: '2026-11-30T18:52:00Z', offset: -60000 }, now), 53 * 60000);
+  assert.equal(cards.retryWaitMs({ reason: 'window_closed', opensAt: '2026-11-30T18:52:00Z' }, now), 52 * 60000, 'no offset: the device clock, as before');
+  const page = read('src/app/(admin)/online/room/[id]/page.jsx');
+  assert.match(page, /offset: serverOffset\(\{ date: result\.date, sent, received \}\)/);
+  assert.match(read('src/lib/online/queries.js'), /response\.headers\?\.get\?\.\('date'\)/, 'the Date header of the same response');
+}
+{
+  assert.equal(END_FOR_ALL, '#end-for-all-button');
+  assert.equal(LEAVE_TOGGLE, '#leave-button');
+  assert.equal(CHAT_INPUT, '#uikit-chat-message-input');
+  assert.equal(NETWORK_RECONNECT, 'failover');
+  const calls = [], logs = [], events = [], toolkit = fakeToolkit(calls);
+  const { room, win } = open(toolkit, calls, logs, { onConnectionLost: on => events.push(`lost:${on}`), onGroupWarning: at => events.push(`warn:${at}`),
+    onChat: () => events.push('chat'), onEndAsk: () => events.push('end?') });
+  const me = { userId: 1, isHost: false };
+  win.zmClient = { getCurrentUserInfo: () => me, getAllUser: () => [{ userId: 1 }, { userId: 2, isHost: true }, { userId: 3 }, { userId: 4, isManager: true }],
+    getSubsessionClient: () => ({ getUserStatus: () => 'in room', getSubsessionStatus: () => 2, getSubsessionOptions: () => ({ waitSeconds: 10, isBackToMainSessionEnabled: true }) }),
+    leave: async end => { events.push(`leave:${end}`); } };
+  await room.ready;
+  win.fire('offline', {});
+  win.fire('online', {});
+  assert.deepEqual(events, [], 'offline before the join: nothing (the join has its own cards)');
+  toolkit.connect();
+  await tick();
+  // P1-7: a network loss is told at once and cleared on reconnection; a group move is not a loss.
+  win.fire('offline', {});
+  toolkit.emit('connection-change', { state: 'Connected' });
+  toolkit.emit('connection-change', { state: 'Reconnecting', reason: 'join breakout room' });
+  toolkit.emit('connection-change', { state: 'Connected' });
+  toolkit.emit('connection-change', { state: 'Reconnecting', reason: NETWORK_RECONNECT });
+  toolkit.emit('connection-change', { state: 'Connected' });
+  win.fire('offline', {});
+  win.fire('online', {});
+  assert.deepEqual(events.splice(0), ['lost:true', 'lost:false', 'lost:true', 'lost:false', 'lost:true', 'lost:false']);
+  // P1-8: in a group, the warnings come from Zoom's own countdown (+ the closing buffer).
+  for (const countdown of [55, 51, 50, 49, 20]) toolkit.emit('subsession-countdown', { countdown });
+  for (const countdown of [10, 9, 1]) toolkit.emit('closing-subsession-countdown', { countdown });
+  assert.deepEqual(events.splice(0), ['warn:60', 'warn:10']);
+  toolkit.emit('connection-change', { state: 'Reconnecting', reason: 'join breakout room' });
+  toolkit.emit('subsession-countdown', { countdown: 40 });
+  assert.deepEqual(events.splice(0), [], 'during a move nobody is in a group');
+  toolkit.emit('connection-change', { state: 'Connected' });
+  toolkit.emit('subsession-countdown', { countdown: 40 });
+  assert.deepEqual(events.splice(0), ['warn:60'], 'a new visit is told again');
+  // P1-4: a chat message from the host or a manager while the chat is closed.
+  for (const userId of [1, 3, 99, undefined]) toolkit.emit('chat-on-message', { sender: { userId } });
+  assert.deepEqual(events.splice(0), [], 'own, learner, unknown sender: no notice');
+  toolkit.emit('chat-on-message', { sender: { userId: 2 }, message: 'Bonjour' });
+  toolkit.emit('chat-on-message', { sender: { userId: 4 } });
+  assert.deepEqual(events.splice(0), ['chat', 'chat']);
+  win.document.querySelector = selector => selector === CHAT_INPUT ? {} : null;
+  toolkit.emit('chat-on-message', { sender: { userId: 2 } });
+  assert.deepEqual(events.splice(0), [], 'chat open: no notice');
+  delete win.document.querySelector;
+  assert.ok(logs.filter(([event]) => event === 'chat message').every(([, detail]) => JSON.stringify(detail) === '{"from":"teacher"}'), 'no message content or id in the trace');
+  // P1-6: the click on the toolkit's « Terminer le cours » is held for the page's question.
+  const click = target => { const event = { target: { closest: selector => (selector === target ? {} : null) }, prevented: 0, stopped: 0, preventDefault() { this.prevented++; }, stopImmediatePropagation() { this.stopped++; } }; win.fire('click', event); return event; };
+  const held = click(END_FOR_ALL), other = click('#leave-meeting-button');
+  assert.deepEqual([held.prevented, held.stopped, other.prevented, other.stopped], [1, 1, 0, 0], 'only « Terminer le cours » is held; « Quitter le cours » and the co-host window are not');
+  assert.deepEqual(events.splice(0), ['end?']);
+  assert.equal(room.end.available(), false, 'not the Zoom host: no « Terminer le cours pour tous »');
+  me.isHost = true;
+  assert.equal(room.end.available(), true);
+  assert.equal(await room.end.confirm(), true);
+  assert.deepEqual(events.splice(0), ['leave:true'], 'no toolkit item on screen: the SDK\'s own leave(true)');
+  const source = read('src/lib/online/zoom-room-session.mjs').replace(/^\s*\/\/.*$/gm, '');
+  assert.ok(!/removeUser/.test(source), 'D15: nothing calls removeUser');
+  await room.stop();
+  for (const type of ['offline', 'online', 'click']) assert.equal(win.count(type), 0, `${type} listener removed`);
+  toolkit.emit('chat-on-message', { sender: { userId: 2 } });
+  win.fire('offline', {});
+  assert.deepEqual(events, [], 'nothing after the room stops');
 }
 
 console.log('online room unit regressions passed');

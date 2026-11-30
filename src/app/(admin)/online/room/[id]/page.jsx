@@ -28,6 +28,7 @@
 // way out (the top « Quitter le cours » is hidden while one shows); a cancelled lesson
 // says so with « Revenir à mes cours »; « Réessayer » waits for the opening time; the
 // not-enrolled card points to the front desk; opening and loading show a spinner.
+// Step 3: « Réessayer » waits by the server's clock (the join response's `Date` header).
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -41,7 +42,7 @@ import { roomErrorFor, passExpired } from '@/lib/online/zoom-room-errors.mjs';
 import { roomSettled, roomLog } from '@/lib/online/zoom-room-session.mjs';
 import { createPassWatcher, closedOutcome, tookOverNotice, ROOM_PASS_TEXT } from '@/lib/online/room-pass.mjs';
 import { createTabGuard, roomGuardKey } from '@/lib/online/room-tab-guard.mjs';
-import { ROOM_CARD_TEXT, showsCard, cardMessage, retryWaitMs } from '@/lib/online/room-cards.mjs';
+import { ROOM_CARD_TEXT, showsCard, cardMessage, retryWaitMs, serverOffset } from '@/lib/online/room-cards.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BACK = { student: '/student-portal/online', parent: '/parent-portal/online', teacher: '/teacher-portal/online' };
@@ -95,7 +96,8 @@ function Room() {
     // Never ask for a new pass while an earlier room is still leaving Zoom.
     await roomSettled();
     if (displaced.current) return;
-    const result = await onlinePost('/api/online/join', { lesson: id, ...(student ? { student } : {}) });
+    const sent = Date.now();
+    const result = await onlinePost('/api/online/join', { lesson: id, ...(student ? { student } : {}) }), received = Date.now();
     // A takeover during the request: the late pass must not open the room in this tab.
     if (displaced.current) return;
     if (result.ok && result.body?.pass) { passRef.current = result.body.pass; setState({ phase: 'in_room', ...result.body }); }
@@ -108,7 +110,7 @@ function Room() {
           .then(check => check?.opens_at).catch(() => null);
         if (displaced.current) return;
       }
-      setState({ phase: 'refused', reason: result.body?.reason, opensAt });
+      setState({ phase: 'refused', reason: result.body?.reason, opensAt, offset: serverOffset({ date: result.date, sent, received }) });
     }
   }, [id, student]);
 
@@ -176,13 +178,14 @@ function Room() {
   // « Réessayer » on the « not open yet » card waits for the opening time.
   const opensAt = state.phase === 'refused' ? state.opensAt : null;
   const refusedReason = state.phase === 'refused' ? state.reason : null;
+  const clockOffset = state.phase === 'refused' ? state.offset : 0;
   useEffect(() => {
-    const wait = retryWaitMs({ reason: refusedReason, opensAt });
+    const wait = retryWaitMs({ reason: refusedReason, opensAt, offset: clockOffset });
     setRetryIn(wait);
     if (!wait) return undefined;
     const timer = setTimeout(() => setRetryIn(0), Math.min(wait + 500, 2147483647));
     return () => clearTimeout(timer);
-  }, [refusedReason, opensAt]);
+  }, [refusedReason, opensAt, clockOffset]);
   const message = cardMessage({ phase: state.phase, reason: state.reason,
     message: state.room?.text || (state.reason ? (ONLINE_REASON_TEXT[state.reason] || onlineErrorText({ reason: state.reason })) : null) });
   const canRetry = state.room ? state.room.retry : ['window_closed', 'provider_error', 'pass_invalid'].includes(state.reason);

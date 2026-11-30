@@ -5,7 +5,8 @@
 //    returns to the lessons by itself).
 //  - A cancelled lesson says so and that the learner is going back; the learner did not
 //    leave.
-//  - The room not open yet: « Réessayer » waits for the opening time.
+//  - The room not open yet: « Réessayer » waits for the opening time, by the server's clock
+//    (the join response's `Date` header; the device's clock without it: step 3).
 //  - Not enrolled: one next step, the front desk.
 //  - Opening and loading show a spinner.
 import { ONLINE_REASON_TEXT } from './reasons.mjs';
@@ -34,8 +35,19 @@ export function cardMessage({ phase, reason, message }) {
 
 // How long « Réessayer » waits on the « not open yet » card: the milliseconds until the
 // opening time, or 0 when it may be pressed now (no time, a time already past, another reason).
-export function retryWaitMs({ reason, opensAt }, now = Date.now()) {
+// `offset` is the server's clock minus the device's (serverOffset below), so a phone whose
+// clock is wrong still waits for the server's opening time (step 3); 0 without a server time.
+export function retryWaitMs({ reason, opensAt, offset = 0 }, now = Date.now()) {
   if (reason !== 'window_closed' || !opensAt) return 0;
   const at = new Date(opensAt).getTime();
-  return Number.isFinite(at) && at > now ? at - now : 0;
+  const server = now + (Number.isFinite(offset) ? offset : 0);
+  return Number.isFinite(at) && at > server ? at - server : 0;
+}
+
+// The server's clock minus the device's, from the `Date` header of a response (whole
+// seconds) read between `sent` and `received` (device times): the server wrote it somewhere
+// in that interval, so its middle is used. 0 without a server time.
+export function serverOffset({ date, sent, received }) {
+  if (!Number.isFinite(date) || !Number.isFinite(sent) || !Number.isFinite(received) || received < sent) return 0;
+  return Math.round(date + 500 - (sent + received) / 2);
 }

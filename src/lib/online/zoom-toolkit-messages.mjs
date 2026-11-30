@@ -220,6 +220,79 @@ export function frenchToolkitTexts(root, resources) {
     }
   }
   for (const dialog of all(HELP_DIALOG)) set(dialog.querySelector('h2'), resources?.['subsession.join_room'], HELP_REQUEST_TITLE);
+  changed += literalTexts(root);
+  return changed;
+}
+
+// 4. Step 3 of that audit (P1-10, P1-2, P1-8): literals of the toolkit's own markup, in
+//    English in 2.5.0-1 and in 2.6.10-1 (owner's check, 2026-11-30), that no key of our
+//    French file reaches. Only inside the toolkit's containers (the room's box and the
+//    layers the toolkit draws in <body>), and only a text that is exactly the toolkit's:
+//    - the self-view's label « You » (the toolkit's mobile layout) → « Vous »;
+//    - a share's label, two spans `${name}'s` and « content » → « Écran de name »
+//      (one's own, `${name}'s (myself)`, → « Votre écran »);
+//    - « Cancel » on a button (the phone's « Plus » sheet, the share-over-whiteboard
+//      question) → « Annuler », and that question's own texts;
+//    - « No other participants » (a key, already French in our file; kept for a view that
+//      would print the toolkit's default);
+//    - Zoom's own name for a group, « Subsession n », as a whole word in a text → « Groupe n »
+//      (the header already shows it so, ROOM_STYLE); a chat message is never touched.
+export const TOOLKIT_ROOTS = '[data-testid="zoom-room"], .zoom-ui-toolkit-root';
+export const SELF_VIEW_LABEL = Object.freeze({ from: 'You', to: 'Vous' });
+export const SHARE_LABEL = Object.freeze({ content: 'content', of: name => `Écran de ${name}`, own: 'Votre écran' });
+export const BUTTON_TEXTS = Object.freeze({ Cancel: 'Annuler', 'Start Screen Share': 'Partager l’écran' });
+export const MESSAGE_TEXTS = Object.freeze({
+  'Starting screen share will stop the current whiteboard session. Do you want to continue?': 'Partager votre écran arrêtera le tableau blanc. Continuer ?',
+  'Other are sharing with whiteboard. Please ask the host to stop whiteboard.': 'Un tableau blanc est déjà partagé. Demandez à l’enseignant de l’arrêter.',
+  'No other participants': 'En attente des autres participants…',
+});
+const GROUP_NAME_TEXT = /\bSubsession (\d{1,3})\b/g;
+const NO_REWRITE = 'textarea, input, select, script, style, [contenteditable], #uikit-chat-message-list';
+
+// One text node: written only when its whole (trimmed) value is `from`, never unchanged.
+function setText(node, from, to) {
+  if (!node || node.nodeType !== 3 || from === to || node.nodeValue.trim() !== from) return 0;
+  node.nodeValue = node.nodeValue.replace(from, to);
+  return 1;
+}
+const ownText = element => [...(element?.childNodes || [])].filter(node => node.nodeType === 3);
+
+function literalTexts(root) {
+  if (!root?.ownerDocument && root?.nodeType !== 9) return 0;
+  const inside = root.closest?.(TOOLKIT_ROOTS);
+  const scopes = inside ? [root] : [...(root.querySelectorAll?.(TOOLKIT_ROOTS) || [])];
+  let changed = 0;
+  for (const scope of scopes) {
+    const each = selector => [...(scope.matches?.(selector) ? [scope] : []), ...scope.querySelectorAll(selector)];
+    // The self-view: a draggable box that holds the participant's own video and its label.
+    for (const box of each('div.cursor-move')) {
+      const children = [...(box.children || [])];
+      if (!children.some(child => child.tagName === 'VIDEO-PLAYER-CONTAINER')) continue;
+      for (const label of children.filter(child => child.matches?.('div.absolute'))) for (const node of ownText(label)) changed += setText(node, SELF_VIEW_LABEL.from, SELF_VIEW_LABEL.to);
+    }
+    // A share's label: « content » after the span with the presenter's name.
+    for (const word of each('span')) {
+      if (word.textContent !== SHARE_LABEL.content) continue;
+      const name = word.previousElementSibling?.querySelector?.('span');
+      const text = name?.textContent || '';
+      const own = text.match(/^(.*)'s \(myself\)$/), other = !own && text.match(/^(.*)'s$/);
+      if (!own && !other) continue;
+      const node = ownText(name)[0];
+      if (!node) continue;
+      node.nodeValue = own ? SHARE_LABEL.own : SHARE_LABEL.of(other[1]);
+      for (const rest of ownText(word)) rest.nodeValue = '';
+      changed++;
+    }
+    for (const button of each('button')) for (const node of ownText(button)) if (BUTTON_TEXTS[node.nodeValue.trim()]) changed += setText(node, node.nodeValue.trim(), BUTTON_TEXTS[node.nodeValue.trim()]);
+    for (const element of each('p, span')) for (const node of ownText(element)) if (MESSAGE_TEXTS[node.nodeValue.trim()]) changed += setText(node, node.nodeValue.trim(), MESSAGE_TEXTS[node.nodeValue.trim()]);
+    const doc = scope.ownerDocument || scope;
+    const walker = doc.createTreeWalker(scope, 4);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.nodeValue.includes('Subsession ') || node.parentElement?.closest?.(NO_REWRITE)) continue;
+      const to = node.nodeValue.replace(GROUP_NAME_TEXT, 'Groupe $1');
+      if (to !== node.nodeValue) { node.nodeValue = to; changed++; }
+    }
+  }
   return changed;
 }
 
@@ -235,6 +308,9 @@ export function watchToolkitTexts(win, resources) {
     // A changed text inside a dialog or a choice: look again from its dialog or select.
     const scope = element.closest?.(`${HELP_DIALOG}, select, div.rounded-2xl`) || element;
     frenchToolkitTexts(scope, resources);
+    // A share's label is two spans, the name two levels under the label: look from there too.
+    const label = element.parentElement?.parentElement;
+    if (scope === element && label) literalTexts(label);
   };
   const observer = new Observer(records => {
     for (const record of records) {

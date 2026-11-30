@@ -111,13 +111,13 @@ try {
   const teacherPrejoin = await enter(teacher, LABEL.host);
   const teacherAudio = await audioConnected(teacher);
   const teacherText = await teacher.locator('[data-testid="zoom-room"]').innerText();
-  // 2. Alone: « Aucun autre participant », and no visible « n / -1 » pager.
+  // 2. Alone: « En attente des autres participants… », and no visible « n / -1 » pager.
   const pager = await teacher.evaluate(() => [...document.querySelectorAll('[data-testid="zoom-room"] span')].filter(s => /^\d+ \/ -?\d+$/.test(s.textContent.trim()))
     .map(s => ({ text: s.textContent.trim(), visibility: getComputedStyle(s).visibility })));
   // The « 1 / -1 » state itself needs an empty participant list, which Zoom does not give
   // on demand; the scoped rule for it is checked on the toolkit's markup in
   // test-online-room-lifecycle-browser.mjs. Here: whatever pager exists is not visible.
-  pass('pager: no page counter is visible while the teacher is alone', pager.every(p => p.visibility === 'hidden'), { pager, alone: /Aucun autre participant/.test(teacherText) });
+  pass('pager: no page counter is visible while the teacher is alone', pager.every(p => p.visibility === 'hidden'), { pager, alone: /En attente des autres participants…/.test(teacherText) });
 
   const learnerContext = await person('learner', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const learner = watch(await learnerContext.newPage(), 'learner');

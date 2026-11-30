@@ -79,7 +79,7 @@ try {
   const pagerVisibility = await page.evaluate(() => {
     const room = document.querySelector('[data-testid="zoom-room"]');
     const gallery = empty => `<div class="flex-grow flex items-center justify-between p-4"><div class="flex flex-col items-center" style="visibility: hidden"><button class="p-1 rounded-full shadow-md"></button><span class="text-xs text-theme-text mt-1">1 / -1</span></div>
-      <div class="flex flex-col items-center w-4/5 max-w-4xl"><div class="w-full overflow-hidden relative">${empty ? '<div class="flex justify-center text-center text-2xl font-semibold m-2 text-theme-text"><span>Aucun autre participant</span></div>' : '<div>video</div>'}</div></div>
+      <div class="flex flex-col items-center w-4/5 max-w-4xl"><div class="w-full overflow-hidden relative">${empty ? '<div class="flex justify-center text-center text-2xl font-semibold m-2 text-theme-text"><span>En attente des autres participants…</span></div>' : '<div>video</div>'}</div></div>
       <div class="flex flex-col items-center" style="visibility: visible"><button class="p-1 rounded-full shadow-md"></button><span class="text-xs text-theme-text mt-1">1 / -1</span></div></div>`;
     const probe = document.createElement('div');
     room.appendChild(probe);
