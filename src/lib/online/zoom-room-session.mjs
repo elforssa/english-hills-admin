@@ -61,7 +61,10 @@
 // (`onShare({ active })`), so a phone in portrait can be told to turn. The audio state is
 // read from the SDK's own `getCurrentUserInfo().audio` at each `Connected` and followed by
 // `current-audio-change` (`join` / `leave`; a mute is not a leave); a move into a group or
-// back is not reported, the state is read again once connected. Nothing is sent to Zoom.
+// back is not reported, the state is read again once connected. A reconnection (a move
+// into a group or back, the network) and a close end the share as far as the page knows
+// (`onShare({ active: false })`), so the next share Zoom reports gives its notice again.
+// Nothing is sent to Zoom.
 
 import { whiteboardCapability, cspBlockedDetail, WHITEBOARD_SIGNAL } from './zoom-whiteboard.mjs';
 import { correctGroupTimer } from './zoom-groups.mjs';
@@ -135,12 +138,12 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
   };
   // Somebody else's screen share starting or stopping (a teacher's tab, a learner's screen).
   const selfId = () => { try { return win?.zmClient?.getCurrentUserInfo?.()?.userId ?? null; } catch { return null; } };
-  const onActiveShare = payload => {
-    const active = payload?.state === 'Active' && String(payload?.userId) !== String(selfId());
+  const share = active => {
     if (active === s.sharing) return;
     s.sharing = active;
     if (!s.silent && !s.stopped) { try { onShare?.({ active }); } catch { /* the page's own business */ } }
   };
+  const onActiveShare = payload => share(payload?.state === 'Active' && String(payload?.userId) !== String(selfId()));
   // A join is in flight from the click on the pre-join button (or from the start, without
   // the pre-join screen) until Zoom answers; our own timer replaces the toolkit's.
   const beginAttempt = () => {
@@ -171,10 +174,12 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     // A reconnection: a move into a group or back, or the network. Whatever the reason
     // says, the participant list starts again (Zoom rebuilds it with new ids), and what
     // the presenter's page said may be stale: forget it, and ask again once connected.
-    else if (state === 'Reconnecting') { s.moving = true; s.people.clear(); log('room move', { reason: payload?.reason }); s.board.waiting.clear(); board({ told: null }); s.hands?.reconnecting(); }
+    // A share seen before the move is forgotten too (#242 review, note 2): the share Zoom
+    // reports after it, in the group or back in the main room, is a new one with its notice.
+    else if (state === 'Reconnecting') { s.moving = true; s.people.clear(); log('room move', { reason: payload?.reason }); s.board.waiting.clear(); board({ told: null }); share(false); s.hands?.reconnecting(); }
     else if (state === 'Fail') { settled(); fail({ code: payload?.errorCode, reason: payload?.reason }); }
     else if (state === 'Closed') {
-      settled(); s.board.waiting.clear(); stopAnswer(); board({ own: false, peer: false, told: null, presenting: false }); s.hands?.closed();
+      settled(); s.board.waiting.clear(); stopAnswer(); board({ own: false, peer: false, told: null, presenting: false }); share(false); s.hands?.closed();
       // Closed by the host: the page shows its own text instead of the toolkit's dialog.
       s.closed = closedKind(payload?.reason);
       if (s.closed) left();
@@ -182,8 +187,10 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
   };
   // A whiteboard is open when this participant presents one, when Zoom says somebody
   // else does (devices with the canvas), or when the presenter's page said so (devices
-  // without it). The page shows its read-only line while one is open and this device
-  // cannot open the canvas.
+  // without it). Each time one becomes open on a device that cannot open the canvas (it
+  // opens; a late join, a reload or a reconnection gets the presenter's answer; a return
+  // from a group), the page shows its read-only notice for NOTICE_MS (owner, 2026-11-30):
+  // a reconnection closes it here first (`told: null`), so the answer opens it again.
   function board(change) {
     Object.assign(s.board, change);
     const open = s.board.own || s.board.peer || s.board.told !== null;

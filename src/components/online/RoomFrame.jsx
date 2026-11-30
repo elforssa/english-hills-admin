@@ -24,19 +24,27 @@ import RoomLeaveLink from '@/components/online/RoomLeaveLink';
 import RoomHands from '@/components/online/RoomHands';
 
 export const IMMERSIVE = 'immersive';
+export const CARD = 'card';
 // The frame's padding never lets the bars or the room under a notch, the Dynamic Island
 // or the home indicator; with no safe area (every computer) it is the 0.5rem / 0.75rem it was.
 const SAFE = 'pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] sm:pt-[max(0.75rem,env(safe-area-inset-top))] sm:pr-[max(0.75rem,env(safe-area-inset-right))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pl-[max(0.75rem,env(safe-area-inset-left))]';
 const IN_ROOM = `max-w-standard gap-2 sm:gap-3 [&>*]:shrink-0 h-screen supports-[height:100dvh]:h-dvh ${SAFE}`;
-const ELSEWHERE = 'max-w-4xl gap-4 p-3 sm:p-6 min-h-[calc(100vh-3.5rem)]';
+// The other states (opening, refused, window closed, cancelled, left, removed, ended,
+// superseded, another tab) are cards under the app's top bar; on this route the screen
+// reaches under a notch too, so their sides and bottom stay in the safe area, and the
+// top bar grows by the top inset (globals.css, body[data-room='card']). With no safe area
+// they are the p-3 / sm:p-6 they were.
+const CARD_SAFE = 'pt-3 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:pt-6 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]';
+const ELSEWHERE = `max-w-4xl gap-4 ${CARD_SAFE} min-h-[calc(100vh-3.5rem-env(safe-area-inset-top))]`;
 
 // Before the first paint, so the top bar never shows above a frame as tall as the screen.
+// Outside the room the mark is `card`: the top bar stays, inside the safe area.
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? () => {} : useLayoutEffect;
 export function useImmersiveRoom(inRoom) {
   useIsomorphicLayoutEffect(() => {
-    if (!inRoom) return undefined;
-    document.body.dataset.room = IMMERSIVE;
-    return () => { if (document.body.dataset.room === IMMERSIVE) delete document.body.dataset.room; };
+    const mark = inRoom ? IMMERSIVE : CARD;
+    document.body.dataset.room = mark;
+    return () => { if (document.body.dataset.room === mark) delete document.body.dataset.room; };
   }, [inRoom]);
 }
 

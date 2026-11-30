@@ -25,7 +25,7 @@
 // Phone room (UI/UX audit of 2026-11-29, step 1): « Pas de son ? » only while the
 // participant is in the session with the sound off, and one short notice when a share
 // or a whiteboard starts (turn the phone; the whiteboard's read-only line), for 8 s
-// (room-notice.mjs). Laid over the room on a phone, so the room does not move.
+// (room-notice.mjs), again each time the whiteboard becomes visible (owner, 2026-11-30). Laid over the room on a phone, so the room does not move.
 // Reliability (plan online-room-reliability.md, reliability PR): `onJoined` when Zoom has
 // let the participant in (the page then confirms its pass), `onNewer` when a newer
 // device's marker arrives, and `link.current.announceNewer()` for the page to send the
@@ -186,7 +186,9 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
     setNotice(null);
     setHands(null);
     boardOpen.current = false;
-    // A share or a whiteboard starting: one notice; it goes when what it is about stops.
+    // A share or a whiteboard starting: one notice, for NOTICE_MS; it goes sooner when
+    // what it is about stops. The whiteboard's read-only line is that notice, shown each
+    // time the room reports the board open again (owner, 2026-11-30: no permanent line).
     // Zoom also reports the open whiteboard as a share: the board's notice (with its
     // read-only line) is not replaced by the share's.
     const tell = (about, active, readOnly) => {

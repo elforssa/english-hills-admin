@@ -1808,11 +1808,25 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   toolkit.emit('active-share-change', { state: 'Active', userId: 7 });
   toolkit.emit('active-share-change', { state: 'Inactive', userId: 7 });
   assert.deepEqual(shares, [true, false], 'started once, then stopped');
+  // #242 review, note 2: a move (Reconnecting) ends the share as far as the page knows, so
+  // the share Zoom reports after the move gives its notice again; a close does too.
+  toolkit.emit('active-share-change', { state: 'Active', userId: 7 });
+  toolkit.emit('connection-change', { state: 'Reconnecting', reason: 'move to subsession' });
+  me = { userId: 11, audio: '' };
+  toolkit.emit('connection-change', { state: 'Connected' });
+  toolkit.emit('active-share-change', { state: 'Active', userId: 7 });
+  assert.deepEqual(shares, [true, false, true, false, true], 'the same share after a move is reported again');
+  toolkit.emit('connection-change', { state: 'Reconnecting', reason: 'network' });
+  toolkit.emit('active-share-change', { state: 'Active', userId: 7 });
+  assert.deepEqual(shares, [true, false, true, false, true, false, true], 'a network reconnection forgets it too');
+  toolkit.emit('connection-change', { state: 'Connected' });
+  toolkit.emit('active-share-change', { state: 'Inactive', userId: 7 });
+  assert.deepEqual(shares.slice(-1), [false]);
   assert.ok(!calls.some(c => /send|startAudio|muteAudio/.test(c)), 'nothing is sent to Zoom');
   await room.stop();
   toolkit.emit('current-audio-change', { action: 'join' });
   toolkit.emit('active-share-change', { state: 'Active', userId: 7 });
-  assert.deepEqual([audio.length, shares.length], [3, 2], 'nothing after the room stopped');
+  assert.deepEqual([audio.length, shares.length], [3, 8], 'nothing after the room stopped');
   // The real SDK may not have filled `audio` in at the first Connected (seen with the
   // real toolkit, 2026-11-29): nobody has joined audio before the question, so « no audio »;
   // `user-updated` then reads the SDK's own state again.
@@ -1880,14 +1894,28 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   // Immersive mode: the frame marks <body>, globals.css hides the app's top bar and its
   // space below lg through hooks; neither the sidebar nor the admin layout knows the room.
   const frame = read('src/components/online/RoomFrame.jsx');
-  assert.match(frame, /document\.body\.dataset\.room = IMMERSIVE;\n\s+return \(\) => \{ if \(document\.body\.dataset\.room === IMMERSIVE\) delete document\.body\.dataset\.room; \};/);
-  assert.match(frame, /export const IMMERSIVE = 'immersive';/);
+  assert.match(frame, /const mark = inRoom \? IMMERSIVE : CARD;\n\s+document\.body\.dataset\.room = mark;\n\s+return \(\) => \{ if \(document\.body\.dataset\.room === mark\) delete document\.body\.dataset\.room; \};/);
+  assert.match(frame, /export const IMMERSIVE = 'immersive';\nexport const CARD = 'card';/);
   assert.match(frame, /export function RoomFrame\(\{ inRoom, children \}\) \{\n\s+useImmersiveRoom\(inRoom\);/);
   const css = read('src/app/globals.css');
   assert.ok(css.includes(`@media not all and (min-width: 1024px) {
   body[data-room='immersive'] [data-shell='top-bar'] { display: none; }
   body[data-room='immersive'] [data-shell='top-bar-space'] { padding-top: 0; }
 }`), 'globals.css: the immersive rules, below lg only');
+  // The room route's other states (#242 review, note 1): the top bar and its space grow by
+  // the top inset, the cards keep their sides and bottom in the safe area; 0 insets give
+  // the boxes they had (3.5rem, px-4, p-3 / sm:p-6).
+  assert.ok(css.includes(`@media not all and (min-width: 1024px) {
+  body[data-room='card'] [data-shell='top-bar'] { height: calc(3.5rem + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
+  body[data-room='card'] [data-shell='top-bar-space'] { padding-top: calc(3.5rem + env(safe-area-inset-top)); }
+}`), 'globals.css: the card states\' top bar in the safe area, below lg only');
+  const elsewhere = frame.slice(frame.indexOf('const CARD_SAFE'), frame.indexOf('// Before the first paint'));
+  for (const piece of ['pt-3 ', 'sm:pt-6 ', 'min-h-[calc(100vh-3.5rem-env(safe-area-inset-top))]'])
+    assert.ok(elsewhere.includes(piece), `card states: ${piece}`);
+  for (const side of ['right', 'bottom', 'left'])
+    for (const [prefix, size] of [['', '0.75rem'], ['sm:', '1.5rem']])
+      assert.ok(elsewhere.includes(`${prefix}p${side[0]}-[max(${size},env(safe-area-inset-${side}))]`), `the card states keep their ${side} edge in the safe area (${prefix || 'base'})`);
+  assert.ok(!/ p-3 | sm:p-6 /.test(elsewhere), 'no plain padding left on the card states');
   const sidebar = read('src/components/layout/Sidebar.jsx'), admin = read('src/app/(admin)/layout.jsx');
   assert.equal((sidebar.match(/data-shell="top-bar"/g) || []).length, 1);
   assert.equal((admin.match(/data-shell="top-bar-space"/g) || []).length, 1);

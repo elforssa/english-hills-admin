@@ -25,9 +25,12 @@
 //      teacher and the learner's canvas changes;
 //   4. the learner draws a real stroke: the same, the other way round;
 //   5. the phone reports isWhiteboardEnabled() false, receives the whiteboard as a share
-//      stream, has no canvas or drawing tool, and shows the read-only line; a second
-//      phone that joins while the whiteboard is open shows it too, and so does the first
-//      phone after a reload of its page;
+//      stream, has no canvas or drawing tool, and shows the read-only notice when the
+//      whiteboard opens; a second phone that joins while the whiteboard is open shows it
+//      too, and so does the first phone after a reload of its page. The notice is timed
+//      (owner, 2026-11-30): in each of these moments it appears and goes by itself after
+//      about 8 s (NOTICE_MS, within LINE_SPAN), the whiteboard still open; each phone's
+//      page logs when it appears and goes (a MutationObserver, kept across reloads);
 //   6. the learner has no export control; the teacher's PDF export downloads a file;
 //   7. after the stop everyone is back on the camera view, and the connection never left
 //      Connected.
@@ -66,9 +69,11 @@
 //       rejoins the audio by itself a few seconds after the move, without a tap (found
 //       2026-11-17 in installed Chrome without the autoplay switch; the toolkit does not
 //       rejoin it and the room does not either); how long it took is in the report.
-// Then whiteboard and groups together: the read-only line of a phone follows it into a
-// group (no whiteboard there: no line) and back (the phone asks, the presenter answers:
-// the line returns), and the phone that stayed keeps it.
+// Then whiteboard and groups together: the timed read-only notice appears on both phones
+// when the whiteboard opens; inside a group (no whiteboard there) the phone shows none;
+// back in the main room the phone asks, the presenter answers and the notice appears
+// again for about 8 s; the phone that stayed in the main room gets no new notice, since
+// the whiteboard never left its screen.
 // Media part (classroom polish: existing features that had no proof). The teacher runs in
 // its own Chrome, which picks a tab titled TONE_TITLE when a share is started (a page of
 // the teacher's that plays a 440 Hz tone; Chrome's audio output is disabled, so nothing
@@ -111,8 +116,8 @@
 //   L1. everybody after joining (gallery view);
 //   L2. after « Ouvrir le tableau blanc », for the teacher and the learner: the whiteboard
 //       canvas is at least LAYOUT.board (60 %) of the window's height and wholly on the
-//       screen inside the room; the phone (the whiteboard as a picture, the read-only line
-//       above the room) fits;
+//       screen inside the room; the phone (the whiteboard as a picture, the read-only
+//       notice over the top of the room) fits;
 //   L3. during the teacher's tab share: the learner's view of the share is at least
 //       LAYOUT.share (55 %) of the window's height and wholly on the screen inside the
 //       room. 55, not 60: the toolkit draws a share in a 16:9 box at most 80 % of the
@@ -144,6 +149,7 @@ import { chromium } from '@playwright/test';
 import { buildRoomHarness, serveRoomHarness } from './lib/online-room-harness.mjs';
 import { createZoomVideoProvider } from '../src/lib/online/provider/zoom-video.mjs';
 import { WHITEBOARD_READ_ONLY_TEXT, WHITEBOARD_SOURCES, EXPECTED_CSP_REFUSAL, underWhiteboardSource } from '../src/lib/online/zoom-whiteboard.mjs';
+import { NOTICE_MS } from '../src/lib/online/room-notice.mjs';
 
 // The Production policy: next.config.mjs adds 'unsafe-eval' and the local Supabase hosts
 // outside Production, so the configuration is evaluated the way the Production build does.
@@ -215,7 +221,7 @@ async function enter(page) {
   await page.waitForFunction(() => window.zmClient?.getSessionInfo?.().isInMeeting === true, null, { timeout: 90000 });
 }
 async function open(label, role, options, { from = role === 'host' ? teacherBrowser : browser, permissions = ['camera', 'microphone'], join = true } = {}) {
-  const seen = report.people[label] = { connection: [], csp: [], expectedRefusals: [], trace: [], whiteboardHosts: [], whiteboardBuilds: [], elsewhere: [], jwtLines: 0, cameraMessages: [] };
+  const seen = report.people[label] = { connection: [], csp: [], expectedRefusals: [], trace: [], whiteboardHosts: [], whiteboardBuilds: [], elsewhere: [], jwtLines: 0, cameraMessages: [], readOnlyNotice: [] };
   const context = await from.newContext({ permissions, acceptDownloads: true, ...options });
   contexts.push(context);
   // Every refusal is recorded; only the named one goes to `expectedRefusals`.
@@ -224,6 +230,16 @@ async function open(label, role, options, { from = role === 'host' ? teacherBrow
     expected: entry.directive === 'script-src' && entry.blocked === 'eval' && underWhiteboard(entry.source) }));
   await context.addInitScript(() => document.addEventListener('securitypolicyviolation', e =>
     window.__cspBlocked({ directive: e.effectiveDirective, blocked: String(e.blockedURI).split('?')[0].slice(0, 120), source: String(e.sourceFile || '').split('?')[0].slice(0, 160) })));
+  // The read-only notice (owner, 2026-11-30: timed): when it appears and goes, on this
+  // script's clock, kept across reloads of the page.
+  await context.exposeFunction('__readOnlyNotice', shown => seen.readOnlyNotice.push({ at: Date.now(), shown }));
+  await context.addInitScript(() => {
+    let last = false;
+    new MutationObserver(() => {
+      const now = !!document.querySelector('[data-testid="room-whiteboard-readonly"]');
+      if (now !== last) { last = now; window.__readOnlyNotice(now); }
+    }).observe(document, { childList: true, subtree: true });
+  });
   const page = await context.newPage();
   page.on('console', message => {
     const text = message.text();
@@ -264,6 +280,23 @@ const boardState = page => page.evaluate(() => {
     inMeeting: !!window.zmClient?.getSessionInfo?.().isInMeeting };
 });
 const until = async (page, test, ms = 30000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (test(await boardState(page))) return true; await page.waitForTimeout(500); } return false; };
+// The timed read-only notice (owner, 2026-11-30) on `label`'s page: it appeared at or after
+// `since` (within `ms`) and went by itself NOTICE_MS later (LINE_SPAN allows for the
+// timer and the observer). `{ appeared, seconds, timed }`, from the page's own log.
+const LINE_SPAN = [NOTICE_MS - 1000, NOTICE_MS + 3000];
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function readOnlyNotice(label, since, ms = 30000) {
+  const log = () => report.people[label].readOnlyNotice;
+  let shown = null;
+  for (const end = Date.now() + ms; !shown && Date.now() < end; await pause(250)) shown = log().find(e => e.shown && e.at >= since) || null;
+  if (!shown) return { appeared: false, seconds: null, timed: false };
+  let gone = null;
+  for (const end = shown.at + LINE_SPAN[1] + 2000; !gone && Date.now() < end; await pause(250)) gone = log().find(e => !e.shown && e.at > shown.at) || null;
+  const lasted = gone ? gone.at - shown.at : null;
+  return { appeared: true, seconds: lasted === null ? null : Math.round(lasted / 100) / 10, timed: lasted !== null && lasted >= LINE_SPAN[0] && lasted <= LINE_SPAN[1] };
+}
+// Whether the notice appeared on `label`'s page between `from` and `to`.
+const noticeBetween = (label, from, to = Date.now()) => report.people[label].readOnlyNotice.some(e => e.shown && e.at >= from && e.at <= to);
 // Zoom's whiteboard opens with a template chooser and a tool tip over the canvas.
 async function clearOverlays(page) {
   for (let round = 0; round < 3; round++) {
@@ -465,6 +498,7 @@ async function whiteboardHalf(pages) {
   const before = { teacher: await boardState(teacher), learner: await boardState(learner), phone: await boardState(phone) };
 
   // 2. Start, through the toolkit's own button.
+  const boardOpenedAt = Date.now();
   await teacher.getByRole('button', { name: 'Ouvrir le tableau blanc' }).first().click({ timeout: 15000 });
   const started = { teacher: await until(teacher, s => s.status === 2 && s.canvas, 60000), learner: await until(learner, s => s.status === 2 && s.canvas, 60000) };
   pass('2. the teacher starts the whiteboard with the toolkit button; in progress for teacher and learner', started.teacher && started.learner,
@@ -489,24 +523,27 @@ async function whiteboardHalf(pages) {
 
   // 5. The phone: no canvas, the whiteboard as a share stream, the read-only line.
   const phoneGotShare = await until(phone, s => s.sharers.includes(LABEL.teacher), 20000);
-  const phoneLine = await until(phone, s => s.readOnlyLine === WHITEBOARD_READ_ONLY_TEXT, 10000);
-  const phoneNow = await boardState(phone);
+  const phoneNotice = await readOnlyNotice('phone', boardOpenedAt);
+  const phoneNow = await boardState(phone), teacherBoard = await boardState(teacher);
   pass('5a. phone: isWhiteboardEnabled() false, whiteboard received as a share stream, no canvas and no drawing tool',
     before.phone.enabled === false && phoneNow.enabled === false && phoneGotShare && !phoneNow.canvas && phoneNow.drawingTools.length === 0,
     { enabled: phoneNow.enabled, sharers: phoneNow.sharers, canvas: phoneNow.canvas, drawingTools: phoneNow.drawingTools });
-  pass('5b. phone: the read-only line is shown while the whiteboard is open', phoneLine, { line: phoneNow.readOnlyLine });
+  pass('5b. phone: the read-only notice appears when the whiteboard opens and goes by itself after about 8 s, the whiteboard still open',
+    phoneNotice.appeared && phoneNotice.timed && teacherBoard.status === 2 && phoneNow.readOnlyLine === null, { ...phoneNotice, teacherWhiteboardStatus: teacherBoard.status, lineNow: phoneNow.readOnlyLine });
   // 5c. A phone that joins while the whiteboard is already open (review B3).
+  const lateAt = Date.now();
   const phone2 = await open('phone2', 'participant', PHONE);
   pages.phone2 = phone2;
   const lateShare = await until(phone2, s => s.sharers.includes(LABEL.teacher), 20000);
-  const lateLine = await until(phone2, s => s.readOnlyLine === WHITEBOARD_READ_ONLY_TEXT, 20000);
-  pass('5c. a phone that joins while the whiteboard is open gets the share stream and the read-only line', lateShare && lateLine, { share: lateShare, line: (await boardState(phone2)).readOnlyLine });
+  const lateNotice = await readOnlyNotice('phone2', lateAt, 40000);
+  pass('5c. a phone that joins while the whiteboard is open gets the share stream and the read-only notice, gone by itself after about 8 s', lateShare && lateNotice.appeared && lateNotice.timed, { share: lateShare, ...lateNotice });
   // 5d. The first phone reloads its page while the whiteboard is open.
+  const reloadAt = Date.now();
   await phone.reload();
   await enter(phone);
   const reloadShare = await until(phone, s => s.sharers.includes(LABEL.teacher), 20000);
-  const reloadLine = await until(phone, s => s.readOnlyLine === WHITEBOARD_READ_ONLY_TEXT, 20000);
-  pass('5d. the phone shows the read-only line again after a reload of its page', reloadShare && reloadLine, { share: reloadShare, line: (await boardState(phone)).readOnlyLine });
+  const reloadNotice = await readOnlyNotice('phone', reloadAt, 40000);
+  pass('5d. the phone shows the read-only notice again after a reload of its page, gone by itself after about 8 s', reloadShare && reloadNotice.appeared && reloadNotice.timed, { share: reloadShare, ...reloadNotice });
   const desktopLines = { teacher: (await boardState(teacher)).readOnlyLine, learner: (await boardState(learner)).readOnlyLine };
   pass('the read-only line is not shown on a device that has the canvas', desktopLines.teacher === null && desktopLines.learner === null, desktopLines);
   pass('whiteboard capability traced at each join, from the SDK', ['yes', 'yes', 'no'].every((want, i) => { const lines = report.people[people[i]].trace.filter(l => l.startsWith('whiteboard available')); return lines.length >= 1 && lines.every(l => l === `whiteboard available available=${want} source=sdk`); }),
@@ -853,8 +890,9 @@ async function groupsPass(pages, { name, allowReturn, minutes, closedBy, assignF
   audioPass(tag, record);
 }
 
-// Whiteboard and groups together: the read-only line of a device without the canvas
-// is shown exactly while a whiteboard is open in the room where that device is.
+// Whiteboard and groups together: the timed read-only notice of a device without the
+// canvas appears each time a whiteboard becomes visible in the room where that device is
+// (owner, 2026-11-30), and never in a group, where none is open.
 async function boardAcrossGroups(pages) {
   const { teacher, learner, phone, phone2 } = pages;
   const tag = 'whiteboard and groups';
@@ -862,10 +900,14 @@ async function boardAcrossGroups(pages) {
   const lineOf = async page => (await where(page)).readOnlyLine === WHITEBOARD_READ_ONLY_TEXT;
   const lineBecomes = async (page, wanted, ms = 25000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await lineOf(page) === wanted) return true; await page.waitForTimeout(500); } return false; };
   const boardOpen = async () => (await where(teacher)).boardStatus === 2;
+  const openedAt = Date.now();
   await teacher.getByRole('button', { name: 'Ouvrir le tableau blanc' }).first().click({ timeout: 15000 });
   const started = await untilWhere(teacher, w => w.boardStatus === 2, 60000);
-  const shownAtStart = { phone: await lineBecomes(phone, true), phone2: await lineBecomes(phone2, true) };
-  pass(`${tag}: a whiteboard is open in the main room; both phones show the read-only line`, started && shownAtStart.phone && shownAtStart.phone2, { started, shownAtStart });
+  const [phoneAtStart, phone2AtStart] = await Promise.all([readOnlyNotice('phone', openedAt), readOnlyNotice('phone2', openedAt)]);
+  const shownAtStart = { phone: phoneAtStart, phone2: phone2AtStart };
+  pass(`${tag}: a whiteboard is open in the main room; both phones show the read-only notice, gone by itself after about 8 s`,
+    started && [phoneAtStart, phone2AtStart].every(n => n.appeared && n.timed) && await boardOpen(), shownAtStart);
+  const phone2Since = Date.now();
   await clearOverlays(teacher);
 
   // Groups opened while the whiteboard is open; the first phone goes into a group.
@@ -877,23 +919,29 @@ async function boardAcrossGroups(pages) {
   const invited = await untilWhere(phone, w => w.invited, 20000);
   await step(phone, 'the phone accepts the invitation', () => phone.locator('#uikit-subsession-join-subsession-join').click({ timeout: 10000 }));
   const arrived = await untilWhere(phone, w => w.inGroup, 40000);
+  const arrivedAt = Date.now();
   const goneInGroup = await lineBecomes(phone, false);
   await phone.waitForTimeout(4000); // past the presenter's answer interval: no late marker brings it back
   record.whiteboardStillOpenWithPhoneInGroup = await boardOpen();
-  const inGroup = { phoneLine: await lineOf(phone), phone2Line: await lineOf(phone2), learnerLine: await lineOf(learner) };
-  pass(`${tag}: in its group, where no whiteboard is open, the phone has no read-only line; the phone that stayed in the main room keeps it while the whiteboard is open there`,
-    opened && invited && arrived && goneInGroup && !inGroup.phoneLine && inGroup.phone2Line === record.whiteboardStillOpenWithPhoneInGroup && !inGroup.learnerLine,
+  const inGroup = { phoneLine: await lineOf(phone), phoneNoticeInGroup: noticeBetween('phone', arrivedAt), phone2Line: await lineOf(phone2),
+    phone2NewNotice: noticeBetween('phone2', phone2Since), learnerLine: await lineOf(learner) };
+  pass(`${tag}: in its group, where no whiteboard is open, the phone shows no read-only notice; the phone that stayed in the main room, where the whiteboard never left its screen, gets no new one`,
+    opened && invited && arrived && goneInGroup && !inGroup.phoneLine && !inGroup.phoneNoticeInGroup && !inGroup.phone2Line && !inGroup.phone2NewNotice && !inGroup.learnerLine,
     { opened, invited, arrived, ...inGroup, whiteboardOpenInMainRoom: record.whiteboardStillOpenWithPhoneInGroup });
 
-  // Back to the main room: the phone asks, the presenter answers, the line returns.
+  // Back to the main room: the phone asks, the presenter answers, the notice appears again.
+  const returnAt = Date.now();
   await phoneLeaveControl(phone);
   await phone.waitForTimeout(800);
   const tapped = await phoneDialogButton(phone, b => /principale/.test(b.title));
   const back = tapped && await untilWhere(phone, w => !w.inGroup, 40000);
   record.whiteboardStillOpenAfterReturn = await boardOpen();
-  const lineBack = await lineBecomes(phone, record.whiteboardStillOpenAfterReturn);
-  pass(`${tag}: back in the main room, the phone asks and the presenter answers: the read-only line follows the whiteboard again`,
-    back && lineBack && (await lineOf(phone2)) === record.whiteboardStillOpenAfterReturn, { back, whiteboardOpen: record.whiteboardStillOpenAfterReturn, phoneLine: await lineOf(phone), phone2Line: await lineOf(phone2) });
+  const noticeBack = record.whiteboardStillOpenAfterReturn ? await readOnlyNotice('phone', returnAt, 40000)
+    : { appeared: (await phone.waitForTimeout(6000), noticeBetween('phone', returnAt)), seconds: null, timed: false };
+  const phone2Again = noticeBetween('phone2', phone2Since);
+  pass(`${tag}: back in the main room, the phone asks and the presenter answers: the read-only notice appears again while the whiteboard is open there and goes by itself after about 8 s; the phone that stayed gets no new one`,
+    back && (record.whiteboardStillOpenAfterReturn ? noticeBack.appeared && noticeBack.timed : !noticeBack.appeared) && !phone2Again,
+    { back, whiteboardOpen: record.whiteboardStillOpenAfterReturn, ...noticeBack, phone2NewNotice: phone2Again });
 
   // Close the groups, then the whiteboard: no line is left anywhere.
   await step(teacher, 'the teacher closes all groups', async () => { await groupsWindow(teacher); await teacher.locator('#uikit-subsession-close-all-rooms-button').click({ timeout: 10000 }); });
