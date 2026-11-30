@@ -47,8 +47,8 @@ Next.js 15 / React 19 renders the application. TanStack Query caches browser rea
 | Acquisition | Meta/website submissions, immutable mappings, durable queue, attribution and ambiguous-match review. Receipt of an inquiry is not enrollment. |
 | CRM | Contacts, learner/program opportunities, commercial status, tasks, activities, Today and placement follow-up. |
 | Admissions/enrollment | Public pre-registration, student matching, program/year/level/group selection and explicit enrollment evidence. Migration 127 retired pre-registration on 2026-11-05: an enrollment is created confirmed together with its payment (« Inscrire et encaisser »). |
-| Academics | Students, teachers, groups, timetable, attendance, assessments, portfolios and certificates. The Premium workshops/homework module was removed from the application by Premium retirement Release A; its database objects remain until Release B. |
-| Finance | Charges, installments/payments, receipt snapshots, balances, audited corrections and payroll. Conversion and collected revenue remain distinct. |
+| Academics | Students, teachers, groups, timetable, attendance, assessments, portfolios and certificates. The Premium workshops/homework module was removed from the application by Premium retirement Release A (2026-10-08) and from the database by migration 144 (2026-11-30). Learning-style assessments and teacher leave requests were removed the same way by UFR-r1 (screens 2026-11-29, tables 2026-11-30). |
+| Finance | Charges, installments/payments, receipt snapshots, balances and audited corrections. Payroll was removed by UFR-r1 (screens 2026-11-29, table 2026-11-30). Conversion and collected revenue remain distinct. |
 | Reporting | School reports and finance aggregates; director CRM cohort/revenue/marketing analysis, with unavailable spend kept explicit. |
 | Integrations | Independent inbound Meta, website intake, dormant lifecycle feedback, live Meta Insights sync and email delivery. |
 | Portals | Teacher operational views and linked parent/student access; not an online classroom platform. |
