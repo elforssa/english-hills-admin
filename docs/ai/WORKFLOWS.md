@@ -144,7 +144,7 @@ Automatic acquisition matching corroborates contact identity and learner/program
 
 ## Existing in-person entry paths
 
-Batch 1 permits receptionist to create zero-charge commitments and receipts for new or existing learners through the existing financial RPC, and retry eligible receipt email. The same engine retains enrollment/conversion safeguards. Receptionist can create a narrow student dossier, add or edit pre-enrollments (retired by migration 127 on 2026-11-05), assign groups, record attendance and update operational teacher fields. (Scheduling Premium workshops was removed from the application by Premium retirement Release A on 2026-10-08 UTC; the receptionist workshop database commands remain until Release B, which is planned, not approved.) Receipt void/correction/deletion, finance analytics and teacher compensation remain restricted. The owner confirmed 096 and 097 deployed and Batch 1 Production verified on 2026-09-29. PR #32 makes `/students` use the shared operational list, retaining its filters, placement and payment context while routing receptionist writes through narrow RPCs and hiding management-only tools. That shared UI and its restrictions are Production verified per owner evidence. These staff paths do not complete the planned walk-in redesign.
+Batch 1 permits receptionist to create zero-charge commitments and receipts for new or existing learners through the existing financial RPC, and retry eligible receipt email. The same engine retains enrollment/conversion safeguards. Receptionist can create a narrow student dossier, add or edit pre-enrollments (retired by migration 127 on 2026-11-05), assign groups, record attendance and update operational teacher fields. (Scheduling Premium workshops was removed from the application by Premium retirement Release A on 2026-10-08 UTC; the receptionist workshop database commands were dropped by migration 144 on 2026-11-30.) Receipt void/correction/deletion, finance analytics and teacher compensation remain restricted. The owner confirmed 096 and 097 deployed and Batch 1 Production verified on 2026-09-29. PR #32 makes `/students` use the shared operational list, retaining its filters, placement and payment context while routing receptionist writes through narrow RPCs and hiding management-only tools. That shared UI and its restrictions are Production verified per owner evidence. These staff paths do not complete the planned walk-in redesign.
 
 ## Approved future workflows
 
@@ -182,7 +182,7 @@ How a release/operator session applies a reviewed migration to Production. This 
 - The migration file's MD5 and git blob equal the approved values.
 - The ledger is exactly the expected ceiling, with the previous rows' recorded MD5s.
 - Production's catalog digest equals a clean local build at that ceiling. The digest covers functions (body, owner, ACL, security mode, settings), relations, columns, constraints, policies, triggers, indexes and schemas. Every difference must be explained.
-- Instead of a dump, the objects to be replaced are exported to the owner's private backup folder (folder 700, files 600, with `SHA256SUMS`). The export is never uploaded or committed.
+- Instead of a dump, the objects to be replaced are exported to the owner's private backup folder (folder 700, files 600, with `SHA256SUMS`). The export is never uploaded or committed. A release that deletes data or drops objects takes the full backup of the [next section](#production-backup-and-restore-proof) instead (owner's rule since migration 143).
 
 **The wrapper.** Two files, generated from the reviewed file and checked against its MD5 and blob. Each is one transaction:
 1. `begin`, `lock_timeout` 5 s and a `statement_timeout`.
@@ -210,3 +210,27 @@ How a release/operator session applies a reviewed migration to Production. This 
 4. Run the read-only checks and stop to report.
 
 Merge and deploy only as the approval says, normally within minutes, with the old application compatible with the new database. Any guard failure or surprise means stop and report. Never edit the migration body, and never run the prepared restore without its own approval. A docs closeout PR records the evidence: the plan's release record and CURRENT_STATE.
+
+## Production backup and restore proof
+
+The owner's rule for a release that deletes data or drops objects (migrations 143 and 144): **a full manual dump, proved by a private restore.** Production has no automatic backup and no point-in-time recovery, so this dump is the only way back. The recipe below is the one proven on 2026-11-30 for migration 144 ([release record](../architecture/plans/unused-features-removal.md#release-b-release-record--2026-11-30)). It grants no approval: the backup is a release step with its own owner approval.
+
+**The kit.** One private folder per release, on the owner's computer, outside the repository (folder 700, files 600). It is never committed, uploaded, pasted into a pull request or printed into a log; the release record holds counts and checksums only. It holds:
+- the dump: `supabase db dump --linked` for roles, schema and data (sign-in data included), taken while no application write is in progress, with a read-only check that nothing was written during the dump;
+- the migration ledger exported as data, read-only (the dump does not carry it);
+- a privilege snapshot taken read-only from Production: tables, sequences, functions, column grants and default privileges;
+- the triggers the application put on platform tables (`auth`, `storage`), read from Production;
+- per-table row counts read from Production just after the dump;
+- `restore_all.sh` and its helper files; `SHA256SUMS` over all of the above.
+
+**The dump files alone are not a backup.** Restored on their own they lose the migration ledger, the table, sequence, function and column privileges (a bare restore gives `anon` broad access again, undoing migration 143), the sign-up trigger on `auth.users` that creates profiles, and the three `receptionist_no_truncate` triggers on storage tables. **Always restore with the kit's `restore_all.sh`,** which restores the dump into an empty private database, re-creates those triggers, loads the ledger, aligns the privileges with the snapshot and compares them.
+
+**The proof.** Restore into a private local database and compare with Production, all of:
+- the table list and every table's row count (application tables and sign-in data must be equal);
+- the ledger: row count and ceiling;
+- privileges for relations, functions and column grants, and the default privileges: equal exactly, not only « tables present »;
+- the application's triggers on `auth` and `storage` tables.
+
+Differences limited to Supabase's own version tables and storage lifecycle triggers follow the platform version and are expected; anything else is a stop. A proof that compares row counts only is not sufficient; the kits made before 2026-11-30 were proven that way and probably share the gap.
+
+**Afterwards.** The same restored copy can rehearse the release (the data step, the wrapper's dry run and apply) when the owner asks for it; a rehearsal's timing is a floor, not an estimate (migration 144: 0.19 s rehearsed, 0.90 s on Production). The copy and anything exported from it are destroyed the same day. The kit is kept, private, until the retention date the owner set for that release. A restore onto Production is never run without its own approval.

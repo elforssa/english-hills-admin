@@ -4,7 +4,8 @@
 
 - `charges` is the fee agreement: student, optional enrollment, catalog
   session, service/period, optional level, gross price, fixed discount, and
-  optional due date. Its `plan_type` column is inert since migration 113 (see
+  optional due date. Its `plan_type` column, inert since migration 113, was dropped by
+  migration 144 on 2026-11-30 (see
   [Formule retirement](#formule-retirement-113-current-contract)).
 - `receipts` is both the individual payment and the issued receipt. One
   non-zero payment creates one immutable row with identity, service, amount,
@@ -138,6 +139,12 @@ Migration `113_premium_retirement_finance_contract.sql` redefined only
 - Stored text of issued receipts and settled or voided charges is left as it was
   (owner decision Q1). The plan word was removed from the 10 open non-legacy Yearly
   charge descriptions by the separately approved cleanup step on 2026-10-09 UTC.
+- **Since migration 144 (2026-11-30):** `charges`, `receipts` and the `charge_balances`
+  view have no `plan_type` column; the two bullets above that name a stored plan value
+  describe 113 to 143. The payment function no longer writes a plan value; the payload
+  key is still read for the request fingerprint only (Q7). No finance row was written by
+  144 and every amount, number, text, balance and counter was proved equal before and
+  after ([release record](architecture/plans/unused-features-removal.md#release-b-release-record--2026-11-30)).
 
 ### Batch E release E-1 (app only; not yet merged)
 
