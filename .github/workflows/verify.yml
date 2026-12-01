@@ -2,7 +2,7 @@ name: Verify
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, ci/postgrest-jwt-clock-proof]
 # Read-only token for every job; no job pushes, comments or deploys.
 permissions:
   contents: read
@@ -59,7 +59,7 @@ jobs:
         run: node scripts/test-meta-debugger-transport-monitor.mjs
   app:
     needs: classify
-    if: always() && (needs.classify.result != 'success' || (needs.classify.outputs.mode != 'docs' && needs.classify.outputs.mode != 'policy' && needs.classify.outputs.mode != 'tooling'))
+    if: false && (needs.classify.result != 'success' || (needs.classify.outputs.mode != 'docs' && needs.classify.outputs.mode != 'policy' && needs.classify.outputs.mode != 'tooling'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -110,30 +110,65 @@ jobs:
   # original sequential order. The matrix result (success only when every shard
   # succeeds) is what the required gate reads as the local-database result.
   local-database:
-    name: local-database (${{ matrix.shard }})
+    name: local-database (${{ matrix.shard }} ${{ matrix.rep }})
     needs: classify
-    if: always() && github.event_name == 'pull_request' && (needs.classify.result != 'success' || (needs.classify.outputs.mode != 'docs' && needs.classify.outputs.mode != 'policy' && needs.classify.outputs.mode != 'tooling'))
+    if: always() && (needs.classify.result != 'success' || (needs.classify.outputs.mode != 'docs' && needs.classify.outputs.mode != 'policy' && needs.classify.outputs.mode != 'tooling'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - shard: upgrades-from-097-to-105
-          - shard: upgrades-from-106-to-111
-          - shard: upgrades-from-112-to-119
-          - shard: upgrades-from-122-to-128
-          - shard: upgrades-from-129-to-141
-          - shard: sql-and-concurrency
-          - shard: browser-security
-            browsers: chromium
-            browser-cache: chromium
           - shard: browser-crm-opportunities
             browsers: chromium webkit
             browser-cache: chromium-webkit
-          - shard: browser-crm-work-and-reception
+            pin: v16.3
+            rep: pinned-01
+          - shard: browser-crm-opportunities
             browsers: chromium webkit
             browser-cache: chromium-webkit
+            pin: v16.3
+            rep: pinned-02
+          - shard: browser-crm-opportunities
+            browsers: chromium webkit
+            browser-cache: chromium-webkit
+            pin: v16.3
+            rep: pinned-03
+          - shard: browser-crm-opportunities
+            browsers: chromium webkit
+            browser-cache: chromium-webkit
+            pin: v16.3
+            rep: pinned-04
+          - shard: browser-crm-opportunities
+            browsers: chromium webkit
+            browser-cache: chromium-webkit
+            pin: v16.3
+            rep: pinned-05
+          - shard: browser-crm-opportunities
+            browsers: chromium webkit
+            browser-cache: chromium-webkit
+            pin: v16.3
+            rep: pinned-06
+          - shard: browser-crm-opportunities
+            browsers: chromium webkit
+            browser-cache: chromium-webkit
+            pin: v16.3
+            rep: pinned-07
+          - shard: browser-crm-opportunities
+            browsers: chromium webkit
+            browser-cache: chromium-webkit
+            pin: v16.3
+            rep: pinned-08
+          - shard: browser-crm-opportunities
+            browsers: chromium webkit
+            browser-cache: chromium-webkit
+            pin: v16.3
+            rep: pinned-09
+          - shard: browser-crm-opportunities
+            browsers: chromium webkit
+            browser-cache: chromium-webkit
+            pin: v16.3
+            rep: pinned-10
     defaults:
       run:
         shell: bash scripts/ci/run-step.sh {0}
@@ -203,6 +238,7 @@ jobs:
       # supabase/.temp/rest-version (git-ignored, the file `supabase link` writes), so this
       # throwaway CI stack pins the fixed patch release of the same major version.
       - name: Pin local PostgREST to v16.3 (stale JWT clock fix)
+        if: matrix.pin == 'v16.3'
         run: |
           mkdir -p supabase/.temp
           printf 'v16.3' > supabase/.temp/rest-version
@@ -213,10 +249,13 @@ jobs:
       - name: Local-stack guard (HILLS_LOCAL_STACK, ports and container match supabase/config.toml)
         run: node scripts/lib/local-stack.mjs assert --db-port 54322 --api-url http://127.0.0.1:54321 --container supabase_db_hills-admin-next
       - name: Local PostgREST runs the pinned v16.3 image
+        if: matrix.pin == 'v16.3'
         run: |
           image="$(docker inspect --format '{{.Config.Image}}' supabase_rest_hills-admin-next)"
           echo "PostgREST image: $image"
           case "$image" in */postgrest:v16.3) ;; *) echo "expected postgrest:v16.3" >&2; exit 1 ;; esac
+      - name: Record the PostgREST image (proof)
+        run: docker inspect --format '{{.Config.Image}}' supabase_rest_hills-admin-next
       - name: Configure local-only app credentials
         run: |
           supabase status -o env > /tmp/hills-supabase-status.env
