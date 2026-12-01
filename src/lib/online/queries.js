@@ -32,15 +32,18 @@ export function useOnlineRefresh() {
   return () => client.invalidateQueries({ queryKey: ['online'] });
 }
 
-// POST to a gated online route; resolves { ok, status, body } and never throws for
-// an HTTP refusal (the body carries a closed { reason }).
+// POST to a gated online route; resolves { ok, status, body, date } and never throws for
+// an HTTP refusal (the body carries a closed { reason }). `date` is the server's clock from
+// the response's own `Date` header (milliseconds), or null without one; the room page uses
+// it so « Réessayer » follows the server's time, not the device's (UI/UX audit step 3).
 export async function onlinePost(path, body) {
   try {
     const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body), cache: 'no-store' });
     let data = null;
     try { data = await response.json(); } catch { data = null; }
-    return { ok: response.ok, status: response.status, body: data || {} };
+    const date = Date.parse(response.headers?.get?.('date') || '');
+    return { ok: response.ok, status: response.status, body: data || {}, date: Number.isFinite(date) ? date : null };
   } catch {
     return { ok: false, status: 0, body: { reason: 'provider_error' } };
   }

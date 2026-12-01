@@ -88,7 +88,7 @@ export function RoomHeader({ back, inRoom, hands = null, group = null, card = fa
           <CornerUpLeft aria-hidden /> <span>{GROUP_TEXT.back}</span>
         </Button>
       )}
-      {!card && <RoomLeaveLink href={back} inRoom={inRoom} />}
+      {!card && <RoomLeaveLink href={back} inRoom={inRoom} link={link} />}
     </div>
   );
 }

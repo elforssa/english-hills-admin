@@ -119,3 +119,15 @@ export async function leaveGroup(win) {
     return { ok: false, code: error?.errorCode ?? error?.type ?? 'error' };
   }
 }
+
+// The closing buffer Zoom adds when the groups' timer ends (the groups' option
+// `waitSeconds`, in seconds; 0 when it cannot be read). The room adds it to Zoom's countdown
+// to tell learners when they will be back in the main room (UI/UX audit step 3, P1-8).
+export function groupWaitSeconds(win) {
+  try {
+    const seconds = Number(win?.zmClient?.getSubsessionClient?.()?.getSubsessionOptions?.()?.waitSeconds);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  } catch {
+    return 0;
+  }
+}

@@ -110,7 +110,7 @@ const startCamera = page => page.evaluate(async () => {
 const view = page => page.evaluate(() => {
   const users = window.zmClient?.getAllUser?.() || [];
   return { inMeeting: !!window.zmClient?.getSessionInfo?.().isInMeeting, users: users.map(u => ({ label: u.displayName, video: !!u.bVideoOn })),
-    alone: /Aucun autre participant/.test(document.querySelector('[data-testid="zoom-room"]')?.innerText || ''), phase: window.__phase };
+    alone: /En attente des autres participants…/.test(document.querySelector('[data-testid="zoom-room"]')?.innerText || ''), phase: window.__phase };
 });
 
 try {
