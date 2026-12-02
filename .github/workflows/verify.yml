@@ -487,6 +487,12 @@ jobs:
           node scripts/lib/local-stack.mjs db-reset --version 143 --no-seed
           node scripts/test-unused-features-removal-144-upgrade.mjs
           node scripts/lib/local-stack.mjs db-reset --no-seed
+      - name: Teacher pay fields 144 to 145 upgrade, data guard and hash, scan, pictures, old sessions, API saves, restore and clean-reset equality (TPF-r1)
+        if: matrix.shard == 'upgrades-from-129-to-141'
+        run: |
+          node scripts/lib/local-stack.mjs db-reset --version 144 --no-seed
+          node scripts/test-teacher-pay-fields-145-upgrade.mjs
+          node scripts/lib/local-stack.mjs db-reset --no-seed
 
       # Shard sql-and-concurrency: rollback-only SQL suites and database races.
       - name: Receptionist capability list parity, function classification, policy manifest and online pin (RPW-r2)
@@ -542,6 +548,8 @@ jobs:
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-anon-privileges.sql
           # Unused features removal (144): catalogue scan, capability list, homework purpose refused, search without a formule filter.
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-unused-features-removal.sql
+          # Teacher pay fields removal (145): catalogue scan, twelve columns, privileges, policies, triggers, capability, direction path.
+          psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-teacher-pay-fields-removal.sql
           node scripts/test-crm-next-action-enforced-suites.mjs
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-crm-phase11.sql
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-crm-dgi-b.sql

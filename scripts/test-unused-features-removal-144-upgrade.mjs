@@ -16,12 +16,12 @@
 //      digests and row versions unchanged, replays, new payments, the storage write and
 //      read matrix, teacher visibility, the reservation command from a new session and
 //      from the session opened before 144; a second apply refuses;
-//   6. a clean reset to the head gives the same catalogue as the upgraded database.
+//   6. a clean reset to 144 gives the same catalogue as the upgraded database.
 //   node scripts/test-unused-features-removal-144-upgrade.mjs
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { assertLocalStack, resetLocalDatabase } from './lib/local-stack.mjs';
@@ -343,9 +343,20 @@ const rowsBefore = tableHashes();
 const asAdmin = input => execFileSync('psql', ['-X', '-qAt', '-h', '127.0.0.1', '-p', port, '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'],
   { input, encoding: 'utf8', env, stdio: ['pipe', 'pipe', 'pipe'] });
 asAdmin(`alter database postgres set ufr.exported_rows = '${JSON.stringify(counts)}'; alter database postgres set ufr.export_sha256 = '${SHA}';`);
+// Later migrations (145 onward) exist in the repository; this rehearsal applies 144 alone. The
+// CLI has no target version for `migration up`, so it runs from a temporary copy of this
+// checkout's supabase folder (same config.toml, hence the same local stack) holding the
+// migrations up to 144 only (owner decision of 2026-11-30 on PR #246).
+const upTo144 = mkdtempSync(join(tmpdir(), 'ufr144-up-'));
+mkdirSync(join(upTo144, 'supabase/migrations'), { recursive: true });
+cpSync(join(ROOT, 'supabase/config.toml'), join(upTo144, 'supabase/config.toml'));
+cpSync(join(ROOT, 'supabase/templates'), join(upTo144, 'supabase/templates'), { recursive: true });
+for (const file of readdirSync(join(ROOT, 'supabase/migrations')).filter(name => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) <= 144))
+  cpSync(join(ROOT, 'supabase/migrations', file), join(upTo144, 'supabase/migrations', file));
 try {
-  execFileSync('supabase', ['migration', 'up', '--local'], { env, encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync('supabase', ['migration', 'up', '--local', '--workdir', upTo144], { cwd: upTo144, env, encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
 } finally {
+  rmSync(upTo144, { recursive: true, force: true });
   asAdmin('alter database postgres reset ufr.exported_rows; alter database postgres reset ufr.export_sha256;');
 }
 assert.equal(sql("select coalesce(current_setting('ufr.exported_rows', true), '')"), '', 'the database default is removed after the run');
@@ -413,11 +424,11 @@ assert.deepEqual(diffKeys(rowsNow, tableHashes()), [], 'the refused second apply
 sameCatalog(after, json(STRUCT), 'second apply');
 console.log('PASS a second apply of 144 refuses and changes nothing');
 
-// ── 6. A clean reset to the head has the same catalogue ──────────────────────
+// ── 6. A clean reset to 144 has the same catalogue ──────────────────────
 sql('drop table ufr144_rehearsal.fx; drop schema ufr144_rehearsal;');
 const upgraded = json(STRUCT);
 rmSync(work, { recursive: true, force: true });
-resetLocalDatabase(['--no-seed'], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+resetLocalDatabase(['--version', '144', '--no-seed'], { env, stdio: ['ignore', 'pipe', 'ignore'] });
 assert.equal(ledger(), '144');
 sameCatalog(upgraded, json(STRUCT), 'clean reset vs upgraded');
 console.log('PASS a clean reset to 144 has the catalogue of the upgraded database');

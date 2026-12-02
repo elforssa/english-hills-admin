@@ -1,6 +1,7 @@
 // Formule/Premium retirement absence guard (plan premium-retirement.md, Release A),
 // extended to payroll, leave requests and learning-style assessments (plan
-// unused-features-removal.md UFR-r1, Releases A and B). Scans every application source file,
+// unused-features-removal.md UFR-r1, Releases A and B) and to the teacher pay fields (plan
+// teacher-pay-fields-removal.md TPF-r1, migration 145). Scans every application source file,
 // the receipt PDF/e-mail builders and the Edge Functions. Dependency-free; run by `npm test`.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -43,14 +44,27 @@ const ufrRules = [
   ["« Profils d'apprentissage » / learning-style tab", /(?:Profils?|Styles?) d['’]apprentissage/i],
 ];
 rules.push(...ufrRules);
+// TPF-r1: the teacher pay fields (hourly rate, monthly salary, IBAN) left the teacher form
+// and, with migration 145, the teachers table; no application code may name them.
+const tpfRules = [
+  ['taux_horaire', /taux_horaire/],
+  ['salaire_mensuel', /salaire_mensuel/],
+  ['iban as a word', /\biban\b/i],
+];
+rules.push(...tpfRules);
 
 // Line-precise exceptions: [relative path, rule label, exact line pattern, reason].
 // Each must match at least once, so a stale exception fails the guard.
-// TeacherForm.jsx (pay fields, owner decision), sentry-scrub.js (pay keys in its redaction
-// list) and the online page (« Base de la paie manuelle ») are kept on purpose and match no rule.
+// The online page (« Base de la paie manuelle ») is kept on purpose and matches no rule.
 // UFR-r1 Release B removed the last three (the capabilities kept for ADR-018 parity until
-// migration 144 removed their SQL rows in the same commit): none is left.
-const allowed = [];
+// migration 144 removed their SQL rows in the same commit). TPF-r1: the Sentry redaction
+// list keeps the old pay keys on purpose (redacting more is harmless and covers old events).
+const SENTRY_PII_KEY = /^const PII_KEY = \/\(.*\|iban\|.*\|salaire\|taux_horaire\|.*\)\/i;$/;
+const allowed = [
+  ['src/lib/sentry-scrub.js', 'taux_horaire', SENTRY_PII_KEY, 'redaction list (TPF-r1)'],
+  ['src/lib/sentry-scrub.js', 'iban as a word', SENTRY_PII_KEY, 'redaction list (TPF-r1)'],
+  ['src/lib/sentry-scrub.js', 'iban as a word', /^const LONGNUM_RE = .*\/\/ phones, IBAN digits, ids$/, 'long-number redaction comment (TPF-r1)'],
+];
 const used = new Set();
 
 const violations = [];
@@ -65,7 +79,7 @@ for (const path of scanned) {
     }
   });
 }
-assert.deepEqual(violations, [], `Retired Formule/Premium, payroll, leave or learning-style references remain:\n${violations.join('\n')}`);
+assert.deepEqual(violations, [], `Retired Formule/Premium, payroll, leave, learning-style or teacher pay references remain:\n${violations.join('\n')}`);
 assert.deepEqual(allowed.map((_, i) => used.has(i)), allowed.map(() => true), 'every exception is still needed');
 
 // The modules themselves are gone.
@@ -107,4 +121,4 @@ for (const portal of ['teacher-portal', 'parent-portal', 'student-portal']) {
   assert.doesNotMatch(source, /NOTIF_TYPE_LABELS\[n\.type\] \|\| n\.type/, `${portal} must not print raw type text`);
 }
 
-console.log(`PASS Formule/Premium, payroll, leave and learning-style absence guard over ${scanned.length} source files; retired routes unreachable for restricted roles`);
+console.log(`PASS Formule/Premium, payroll, leave, learning-style and teacher pay absence guard over ${scanned.length} source files; retired routes unreachable for restricted roles`);

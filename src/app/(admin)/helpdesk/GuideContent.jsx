@@ -12,8 +12,8 @@ export default function GuideContent() {
 <h1>Guide Accueil</h1>
 <p className="lead">Tout ce qu’il faut savoir pour travailler dans votre espace de la plateforme&nbsp;: suivre les prospects jusqu’à l’inscription, puis gérer au quotidien les apprenants, les paiements, les groupes, les présences et les enseignants.</p>
 <ul className="chips">
-<li>Version 2.8</li>
-<li>29 novembre 2026</li>
+<li>Version 2.9</li>
+<li>30 novembre 2026</li>
 <li>Heures de Casablanca</li>
 <li>Captures sur données fictives</li>
 </ul>
@@ -121,7 +121,7 @@ export default function GuideContent() {
 <tr>
 <td><b>Enseignants</b></td>
 <td><span className="menu">Liste des enseignants</span></td>
-<td>Ajouter un enseignant, modifier ses coordonnées, ses niveaux et ses certifications. Jamais les salaires.</td>
+<td>Ajouter un enseignant, modifier ses coordonnées, ses niveaux et ses certifications. Jamais le type de contrat.</td>
 </tr>
 <tr>
 <td><b>Mon compte</b></td>
@@ -273,7 +273,7 @@ export default function GuideContent() {
 </table>
 </div>
 <h3 id="invisible">Ce que vous ne verrez pas</h3>
-<p>Votre espace est limité aux opérations du quotidien. Ces éléments existent dans la plateforme mais ne sont pas pour vous&nbsp;: l’analyse marketing, le suivi Meta, le tableau de bord financier et les chiffres d’encaissement, les salaires des enseignants, les conversations entre la direction et les enseignants ou entre les familles et les enseignants, la gestion des utilisateurs et les paramètres du centre. Dans «&nbsp;Messages &amp; Annonces&nbsp;», vous voyez les messages entre le bureau et les familles, et ceux que vous avez envoyés ou reçus.</p>
+<p>Votre espace est limité aux opérations du quotidien. Ces éléments existent dans la plateforme mais ne sont pas pour vous&nbsp;: l’analyse marketing, le suivi Meta, le tableau de bord financier et les chiffres d’encaissement, les conversations entre la direction et les enseignants ou entre les familles et les enseignants, la gestion des utilisateurs et les paramètres du centre. Dans «&nbsp;Messages &amp; Annonces&nbsp;», vous voyez les messages entre le bureau et les familles, et ceux que vous avez envoyés ou reçus.</p>
 <div className="callout info">
 <strong>Une page vous ramène à «&nbsp;Opportunités&nbsp;» sans rien dire&nbsp;?</strong><p>C’est normal. Quand vous ouvrez une adresse qui ne fait pas partie de votre espace (un ancien lien, une page de la direction), la plateforme vous renvoie à votre page d’accueil sans message d’erreur.</p>
 </div>
@@ -1342,7 +1342,7 @@ export default function GuideContent() {
 </li>
 <li><p>Chaque carte donne l’email, le téléphone et les niveaux. Cliquez sur le nom pour ouvrir le <b>profil</b>.</p>
 </li>
-<li><p>Pour corriger, cliquez sur <span className="ui">Modifier</span>. Dans «&nbsp;Modifier le profil enseignant&nbsp;», changez le <span className="ui">Nom complet</span>, le <span className="ui">Téléphone</span>, l’<span className="ui">Email</span>, les <span className="ui">Niveaux autorisés</span>, les <span className="ui">Certifications</span> (CELTA, DELTA, TKT, Licence, Master, Autre), les <span className="ui">Notes</span> ou la <span className="ui">Photo</span>, puis <span className="ui">Enregistrer</span>. Le contrat et la rémunération n’apparaissent pas&nbsp;: ils restent à la direction.</p>
+<li><p>Pour corriger, cliquez sur <span className="ui">Modifier</span>. Dans «&nbsp;Modifier le profil enseignant&nbsp;», changez le <span className="ui">Nom complet</span>, le <span className="ui">Téléphone</span>, l’<span className="ui">Email</span>, les <span className="ui">Niveaux autorisés</span>, les <span className="ui">Certifications</span> (CELTA, DELTA, TKT, Licence, Master, Autre), les <span className="ui">Notes</span> ou la <span className="ui">Photo</span>, puis <span className="ui">Enregistrer</span>. Le type de contrat n’apparaît pas&nbsp;: il reste à la direction.</p>
 </li>
 </ol>
 <figure className="fig narrow">
@@ -1360,7 +1360,7 @@ export default function GuideContent() {
 </ol>
 </figure>
 <div className="callout warn">
-<strong>Ajouter un enseignant</strong><p><span className="menu">Enseignants</span> › <span className="ui">Ajouter</span>&nbsp;: nom, téléphone, e-mail (obligatoire), niveaux, certifications et notes. Le contrat et la rémunération sont complétés par la direction&nbsp;; la liste affiche «&nbsp;Contrat à compléter&nbsp;» en attendant. L’enseignant apparaît ensuite dans la liste <span className="ui">Enseignant</span> d’un groupe, et vous pouvez le <b>lier à un groupe</b> comme dans <a href="#q8">Q8</a>. Son e-mail se modifie tant qu’aucun compte enseignant ni invitation ne l’utilise.</p>
+<strong>Ajouter un enseignant</strong><p><span className="menu">Enseignants</span> › <span className="ui">Ajouter</span>&nbsp;: nom, téléphone, e-mail (obligatoire), niveaux, certifications et notes. Le type de contrat est complété par la direction&nbsp;; la liste affiche «&nbsp;Contrat à compléter&nbsp;» en attendant. L’enseignant apparaît ensuite dans la liste <span className="ui">Enseignant</span> d’un groupe, et vous pouvez le <b>lier à un groupe</b> comme dans <a href="#q8">Q8</a>. Son e-mail se modifie tant qu’aucun compte enseignant ni invitation ne l’utilise.</p>
 </div>
 <p>Pour voir les groupes d’un enseignant, ouvrez l’<span className="menu">Emploi du temps</span> (<a href="#q13">Q13</a>)&nbsp;: chaque groupe porte le nom de son enseignant.</p>
 </article>
@@ -1521,7 +1521,7 @@ export default function GuideContent() {
 <tr>
 <td>Ajouter un enseignant</td>
 <td>Vous</td>
-<td><span className="menu">Enseignants</span> › <span className="ui">Ajouter</span> (<a href="#q12">Q12</a>)&nbsp;; la direction complète le contrat et la rémunération.</td>
+<td><span className="menu">Enseignants</span> › <span className="ui">Ajouter</span> (<a href="#q12">Q12</a>)&nbsp;; la direction complète le type de contrat.</td>
 </tr>
 <tr>
 <td>Archiver un enseignant, ou changer l’email d’un enseignant qui a un compte</td>
@@ -1658,7 +1658,7 @@ export default function GuideContent() {
 </div>
 <div className="card">
 <h4>Enseignants</h4>
-<p>Liste, profil, ajout (<span className="ui">Ajouter</span>) et modification&nbsp;: nom, téléphone, email (sauf si l’enseignant a un compte ou une invitation en attente), niveaux autorisés, certifications, notes et photo. Aucun salaire ni contrat (<a href="#q12">Q12</a>).</p>
+<p>Liste, profil, ajout (<span className="ui">Ajouter</span>) et modification&nbsp;: nom, téléphone, email (sauf si l’enseignant a un compte ou une invitation en attente), niveaux autorisés, certifications, notes et photo. Jamais le type de contrat (<a href="#q12">Q12</a>).</p>
 </div>
 <div className="card">
 <h4>Mon compte</h4>
@@ -2045,7 +2045,7 @@ export default function GuideContent() {
 </tr>
 <tr>
 <td>Enseignants</td>
-<td>Contrats, salaires, archivage d’un enseignant, email d’un enseignant qui a un compte ou une invitation en attente.</td>
+<td>Contrats, archivage d’un enseignant, email d’un enseignant qui a un compte ou une invitation en attente.</td>
 </tr>
 <tr>
 <td>Prospects</td>
@@ -2117,7 +2117,7 @@ export default function GuideContent() {
 <li><span className="ui">Nouveau groupe</span>&nbsp;: l’enseignant et l’année scolaire sont obligatoires.</li>
 <li>Un groupe ne reçoit que les inscriptions de son année.</li>
 <li><span className="ui">Jours</span> alimente l’emploi du temps.</li>
-<li>Nouvel enseignant&nbsp;: <span className="menu">Enseignants</span> › <span className="ui">Ajouter</span>&nbsp;; contrat et salaire&nbsp;: direction.</li>
+<li>Nouvel enseignant&nbsp;: <span className="menu">Enseignants</span> › <span className="ui">Ajouter</span>&nbsp;; type de contrat&nbsp;: direction.</li>
 </ul>
 </div>
 <div className="card mini">
@@ -2148,7 +2148,7 @@ export default function GuideContent() {
 </div>
 </div>
 </section>
-<footer className="foot"><p>Guide Accueil, version 2.8, 29 novembre 2026. Il décrit la plateforme à cette date. Les captures montrent des données fictives. Signalez à la direction tout écart entre ce guide et l’écran.</p>
+<footer className="foot"><p>Guide Accueil, version 2.9, 30 novembre 2026. Il décrit la plateforme à cette date. Les captures montrent des données fictives. Signalez à la direction tout écart entre ce guide et l’écran.</p>
 <a className="backtop" href="#prise-en-main">Retour en haut</a></footer>
     </>
   );
