@@ -146,6 +146,12 @@
 //   G3: the teacher's help window is titled « Demande d’aide »;
 //   M4c. « Ouvrir le tableau blanc » during a share asks to stop the share with « Annuler »
 //       (not « Fermer »); « Annuler » keeps the share.
+// Round 4 (P0 of the 2026-11-30 test), in the whiteboard half: R4-1, Zoom's template chooser
+//   is closed by the room for the teacher and the learner, and the cloud-recording banner for
+//   the teacher (the room's trace says so, before this script clears anything); R4-2, the
+//   learner's computer shows the pen hint for about 8 s, the teacher and the phone do not. The
+//   checks that disturb the session (a teacher reconnection, 200 s idle, the phone's « Voir en
+//   grand ») are in test-online-zoom-round4.mjs.
 // OL_CLASSROOM_LAYOUT_SHOTS=<directory> saves a screenshot at each of these points (the
 // whiteboard's document name, which carries the session name, is masked).
 // Over the whole run: no participant's console has the toolkit's decoded-token line, and
@@ -236,7 +242,7 @@ async function enter(page) {
   await page.waitForFunction(() => window.zmClient?.getSessionInfo?.().isInMeeting === true, null, { timeout: 90000 });
 }
 async function open(label, role, options, { from = role === 'host' ? teacherBrowser : browser, permissions = ['camera', 'microphone'], join = true } = {}) {
-  const seen = report.people[label] = { connection: [], csp: [], expectedRefusals: [], trace: [], whiteboardHosts: [], whiteboardBuilds: [], elsewhere: [], jwtLines: 0, cameraMessages: [], readOnlyNotice: [] };
+  const seen = report.people[label] = { connection: [], csp: [], expectedRefusals: [], trace: [], whiteboardHosts: [], whiteboardBuilds: [], elsewhere: [], jwtLines: 0, cameraMessages: [], readOnlyNotice: [], penNotice: [] };
   const context = await from.newContext({ permissions, acceptDownloads: true, ...options });
   contexts.push(context);
   // Every refusal is recorded; only the named one goes to `expectedRefusals`.
@@ -248,11 +254,15 @@ async function open(label, role, options, { from = role === 'host' ? teacherBrow
   // The read-only notice (owner, 2026-11-30: timed): when it appears and goes, on this
   // script's clock, kept across reloads of the page.
   await context.exposeFunction('__readOnlyNotice', shown => seen.readOnlyNotice.push({ at: Date.now(), shown }));
+  // Round 4: the same for the laptop learner's pen hint.
+  await context.exposeFunction('__penNotice', shown => seen.penNotice.push({ at: Date.now(), shown }));
   await context.addInitScript(() => {
-    let last = false;
+    let last = false, pen = false;
     new MutationObserver(() => {
       const now = !!document.querySelector('[data-testid="room-whiteboard-readonly"]');
       if (now !== last) { last = now; window.__readOnlyNotice(now); }
+      const penNow = !!document.querySelector('[data-testid="room-whiteboard-pen"]');
+      if (penNow !== pen) { pen = penNow; window.__penNotice(penNow); }
     }).observe(document, { childList: true, subtree: true });
   });
   const page = await context.newPage();
@@ -558,6 +568,26 @@ async function whiteboardHalf(pages) {
   const hosts = [...new Set(people.flatMap(p => report.people[p].whiteboardHosts))];
   pass('the whiteboard program came from a source the shipped header lists', hosts.length > 0 && hosts.every(host => underWhiteboardSource(`https://${host}/web_client_whiteboard/`)) && JSON.stringify(ZOOM_WHITEBOARD_SOURCES) === JSON.stringify([...WHITEBOARD_SOURCES]), { hosts, sources: ZOOM_WHITEBOARD_SOURCES });
   await teacher.waitForTimeout(4000);
+  // Round 4, item 1: Zoom's template chooser (teacher and learner) and the cloud-recording
+  // banner (teacher) are closed by the room itself, with Zoom's own button, before this script
+  // touches anything (clearOverlays below stays as a safety net for other popups).
+  const overlaysNow = page => page.evaluate(() => ({ chooser: [...document.querySelectorAll('#uikit-whiteboard-container [class*="_popupOutlet_"] > [class*="_cardInMeeting_"]')].filter(el => el.offsetParent !== null).length,
+    banner: [...document.querySelectorAll('#uikit-whiteboard-container [class*="_alertOutlet_"] [role="alert"]')].filter(el => /cloud est désactivé/.test(el.textContent)).length }));
+  const overlayTrace = label => report.people[label].trace.filter(line => line.startsWith('whiteboard overlay'));
+  const overlays = { teacher: { ...await overlaysNow(teacher), trace: overlayTrace('teacher') }, learner: { ...await overlaysNow(learner), trace: overlayTrace('learner') } };
+  pass('R4-1. the whiteboard template chooser is closed by the room for the teacher and the learner, and the cloud-recording banner for the teacher',
+    overlays.teacher.chooser === 0 && overlays.learner.chooser === 0 && overlays.teacher.banner === 0
+      && overlays.teacher.trace.includes('whiteboard overlay closed=chooser') && overlays.learner.trace.includes('whiteboard overlay closed=chooser'), overlays);
+  // Round 4, item 2: the pen hint, on the learner's computer only, timed like the other notices.
+  const penSeen = label => report.people[label].penNotice.filter(e => e.at >= boardOpenedAt);
+  const penShown = penSeen('learner').find(e => e.shown), penGone = penShown && penSeen('learner').find(e => !e.shown && e.at > penShown.at);
+  const penWait = Date.now() + NOTICE_MS + 4000;
+  while (penShown && !report.people.learner.penNotice.some(e => !e.shown && e.at > penShown.at) && Date.now() < penWait) await pause(500);
+  const penEnd = report.people.learner.penNotice.find(e => penShown && !e.shown && e.at > penShown.at);
+  const penSeconds = penShown && penEnd ? (penEnd.at - penShown.at) / 1000 : null;
+  pass('R4-2. the learner\'s computer shows the pen hint when the whiteboard opens, gone by itself after about 8 s; not the teacher, not the phone',
+    !!penShown && penSeconds !== null && penSeconds * 1000 >= LINE_SPAN[0] && penSeconds * 1000 <= LINE_SPAN[1] && !penSeen('teacher').some(e => e.shown) && !penSeen('phone').some(e => e.shown),
+    { learner: { appeared: !!penShown, seconds: penSeconds, goneBeforeCheck: !!penGone }, teacher: penSeen('teacher').length, phone: penSeen('phone').length });
   await clearOverlays(teacher); await clearOverlays(learner);
   await layoutCheck('L2. the whiteboard is open', { teacher, learner, phone }, { teacher: 'board', learner: 'board' });
 

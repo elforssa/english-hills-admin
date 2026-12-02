@@ -80,6 +80,91 @@ export function whiteboardCapability(win) {
   return { capable: whiteboardDeviceRule(win?.navigator), source: 'device' };
 }
 
+// Zoom's own overlays over a freshly opened whiteboard (round 4, P0 item 1; investigation of
+// the 2026-11-30 test, S2 and S5). Zoom's whiteboard program (loaded from Zoom, not part of the
+// toolkit bundle) draws in the page itself, inside the toolkit's `#uikit-whiteboard-container`
+// (no frame, no shadow root). Read live on 2026-12-02 (development key, French interface):
+//   - the template chooser « De quoi avez-vous besoin pour cette réunion ? » is a box whose
+//     class contains `_cardInMeeting_`, directly inside one whose class contains
+//     `_popupOutlet_`; its title is an `h2` and its header has Zoom's own close button
+//     (`button[aria-label="Fermer"]`). It opens for the teacher and for every learner with the
+//     canvas, over the tools; closing it is what the real-Zoom script has always done;
+//   - the banner « L’enregistrement dans le cloud est désactivé lors de cette réunion. » is a
+//     `role="alert"` box inside one whose class contains `_alertOutlet_`, with its text in a
+//     box whose class contains `_alertDescription_` and its own close button
+//     (`.MuiAlert-action button[aria-label="Fermer"]`). Teacher only.
+// The class names carry a build suffix (`_cardInMeeting_zip6e_29`): only their stable stem is
+// matched, and the title or text must be exactly Zoom's (whitespace and the no-break space
+// before « ? » normalised). Nothing is hidden: the room clicks Zoom's own close button once
+// per box, so the whiteboard's state stays Zoom's. Any other popup or alert (Zoom's real
+// errors) is left alone.
+export const BOARD_CONTAINER = '#uikit-whiteboard-container';
+export const BOARD_CHOOSER = Object.freeze({ box: '[class*="_popupOutlet_"] > [class*="_cardInMeeting_"]', title: 'h2',
+  text: 'De quoi avez-vous besoin pour cette réunion ?', close: '[class*="_header_"] button[aria-label="Fermer"]' });
+export const BOARD_CLOUD_BANNER = Object.freeze({ box: '[class*="_alertOutlet_"] [role="alert"]', title: '[class*="_alertDescription_"]',
+  text: 'L’enregistrement dans le cloud est désactivé lors de cette réunion.', close: '.MuiAlert-action button[aria-label="Fermer"]' });
+export const BOARD_OVERLAYS = Object.freeze({ chooser: BOARD_CHOOSER, banner: BOARD_CLOUD_BANNER });
+// The chat is never looked into (same rule as the room's text watcher).
+const OVERLAY_NO_TOUCH = '#uikit-chat-message-list, [id^="uikit-chat-message-"]';
+const plain = text => String(text || '').replace(/[\s  ]+/g, ' ').trim();
+
+// Close, in `root`, every overlay of `kinds` not closed before (`done`, a WeakSet of boxes).
+// Returns the names of the overlays closed now.
+export function closeBoardOverlays(root, { kinds = BOARD_OVERLAYS, done = new WeakSet() } = {}) {
+  const closed = [];
+  const boards = [...(root?.matches?.(BOARD_CONTAINER) ? [root] : []), ...(root?.querySelectorAll?.(BOARD_CONTAINER) || [])];
+  const inside = root?.closest?.(BOARD_CONTAINER);
+  if (inside && !boards.includes(inside)) boards.push(inside);
+  for (const board of boards) {
+    for (const [name, overlay] of Object.entries(kinds)) {
+      for (const box of board.querySelectorAll(overlay.box)) {
+        // A box already handled is never clicked again, so the watcher's own effect (Zoom
+        // removing the box) cannot wake it with something to do.
+        if (done.has(box) || box.closest(OVERLAY_NO_TOUCH)) continue;
+        if (plain(box.querySelector(overlay.title)?.textContent) !== overlay.text) continue;
+        const close = box.querySelector(overlay.close);
+        if (!close) continue;
+        done.add(box);
+        try { close.click(); closed.push(name); } catch { /* Zoom's own button; nothing else to do */ }
+      }
+    }
+  }
+  return closed;
+}
+
+// Watches the page for those overlays for the whole life of the room; `onClosed(name)` for the
+// trace. `banner: false` leaves the cloud-recording banner alone. Returns a function that stops
+// watching (the room calls it at teardown).
+export function watchBoardOverlays(win, { banner = true, onClosed } = {}) {
+  const doc = win?.document;
+  const Observer = win?.MutationObserver;
+  if (!doc?.body || typeof Observer !== 'function') return () => {};
+  const kinds = banner ? BOARD_OVERLAYS : { chooser: BOARD_CHOOSER };
+  const done = new WeakSet();
+  const look = root => {
+    for (const name of closeBoardOverlays(root, { kinds, done })) { try { onClosed?.(name); } catch { /* the trace never breaks the page */ } }
+  };
+  let queued = false;
+  // Zoom builds the chooser in several steps (box, then title, then buttons): one look per
+  // frame at the whole page is enough and never misses a step.
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    const run = () => { queued = false; if (!stopped) look(doc); };
+    if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(run); else win.setTimeout(run, 16);
+  };
+  let stopped = false;
+  const observer = new Observer(records => {
+    for (const record of records) {
+      const target = record.target?.nodeType === 1 ? record.target : record.target?.parentElement;
+      if (target?.closest?.(BOARD_CONTAINER) || [...(record.addedNodes || [])].some(node => node.nodeType === 1 && (node.matches?.(BOARD_CONTAINER) || node.querySelector?.(BOARD_CONTAINER)))) { schedule(); return; }
+    }
+  });
+  look(doc);
+  observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
+  return () => { stopped = true; observer.disconnect(); };
+}
+
 // A Content-Security-Policy refusal for the room trace: the directive, the host of the
 // refused address (or the scheme for blob:, data: and the like; the keyword for inline
 // and eval), the host of the script that asked when the browser names one, and

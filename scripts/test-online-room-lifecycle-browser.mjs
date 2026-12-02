@@ -16,6 +16,9 @@
 //     tab displaced: the late pass never opens the room there.
 //   - whiteboard: the learner's toolkit configuration has export off; the read-only line
 //     follows the capability the SDK reports and the presenter's marker, not the width.
+//   - round 4: Zoom's whiteboard template chooser is closed with Zoom's own button, once (not
+//     in the chat); the pen hint on a learner's computer; the teacher's card after a
+//     reconnection closed the board, « Rouvrir » through the toolkit's whiteboard button.
 //   - groups: a move into a group or back (Reconnecting then Connected, with any reason)
 //     leaves the participant in the room; « Quitter le cours » asks first whenever the
 //     participant is in the room, in a group or not: staying keeps the room, confirming
@@ -271,6 +274,52 @@ try {
   assert.equal(await wide.evaluate(() => window.__phase), 'in_room');
   assert.equal(await line(host).count(), 0);
   ok('whiteboard: learner export off, teacher export on; the read-only line follows capability and the presenter\'s marker, not the width; late arrivals and reconnections ask');
+
+  // Round 4 (P0 of the 2026-11-30 test). 1: Zoom's template chooser, drawn by Zoom's program
+  // inside the toolkit's whiteboard box, is closed by the room with Zoom's own button, once; a
+  // look-alike in the chat and another popup are left alone (the markup read live on 2026-12-02).
+  const learnerBoard = await board(1280, true);
+  await learnerBoard.evaluate(() => {
+    window.__closed = [];
+    const make = (html, parent = document.body) => { const holder = document.createElement('div'); holder.innerHTML = html; const node = holder.firstElementChild; parent.append(node); return node; };
+    const card = (title, tag) => `<div class="_cardInMeeting_zip6e_29 _card_zip6e_1" data-tag="${tag}"><div class="_header_zip6e_58"><div class="_headerRight_zip6e_70"><button aria-label="Fermer">x</button></div></div><h2 class="_title_zip6e_80">${title}</h2></div>`;
+    const board = make('<div id="uikit-whiteboard-container"></div>');
+    make('<div id="uikit-chat-message-list"></div>').innerHTML = `<div class="_popupOutlet_1krap_1">${card('De quoi avez-vous besoin pour cette réunion&nbsp;?', 'chat')}</div>`;
+    const outlet = make('<div class="_popupOutlet_1krap_1"></div>', board);
+    outlet.innerHTML = card('Autre fenêtre', 'other');
+    setTimeout(() => { outlet.insertAdjacentHTML('beforeend', card('De quoi avez-vous besoin pour cette réunion&nbsp;?', 'chooser')); }, 50);
+    document.addEventListener('click', event => { const box = event.target.closest?.('[data-tag]'); if (box) { window.__closed.push(box.dataset.tag); box.remove(); } }, true);
+  });
+  await learnerBoard.waitForFunction(() => window.__closed.includes('chooser'), null, { timeout: 5000 });
+  await learnerBoard.waitForTimeout(300);
+  assert.deepEqual(await learnerBoard.evaluate(() => window.__closed), ['chooser'], 'only the chooser, once; the chat look-alike and another popup untouched');
+  // 2: the pen hint on a learner's computer when the board opens there; never for the teacher.
+  const pen = tab => tab.getByTestId('room-whiteboard-pen');
+  await learnerBoard.evaluate(() => { window.__zoom.emit('peer-whiteboard-state-change', { action: 'Start', userId: 7 }); window.__zoom.emit('whiteboard-status-change', 2); });
+  await pen(learnerBoard).waitFor();
+  assert.equal(await pen(learnerBoard).textContent(), 'Pour écrire au tableau : touche P, ou « + » puis « Stylo ».');
+  // 3: the teacher's whiteboard closed by Zoom after a network reconnection: the card, then
+  // « Rouvrir le tableau blanc » clicks the toolkit's own whiteboard button.
+  const teacherBoard = await board(1280, true, 'host');
+  await teacherBoard.evaluate(() => {
+    window.__boardStatus = 2;
+    const client = window.zmClient.getWhiteboardClient;
+    window.zmClient.getWhiteboardClient = () => ({ ...client(), getWhiteboardStatus: () => window.__boardStatus });
+    const button = document.createElement('div'); button.id = 'uikit-footer-whiteboard';
+    button.innerHTML = '<button type="button">Ouvrir le tableau blanc</button>';
+    button.querySelector('button').addEventListener('click', () => { window.__reopened = (window.__reopened || 0) + 1; });
+    document.body.append(button);
+    window.__zoom.emit('whiteboard-status-change', 2);
+  });
+  assert.equal(await pen(teacherBoard).count(), 0, 'no pen hint for the presenting teacher');
+  await teacherBoard.evaluate(() => { window.__zoom.emit('connection-change', { state: 'Reconnecting', reason: 'failover' }); window.__boardStatus = 0; window.__zoom.emit('connection-change', { state: 'Connected' }); });
+  await teacherBoard.getByTestId('room-board-lost').waitFor({ timeout: 10000 });
+  assert.match(await teacherBoard.getByTestId('room-board-lost').textContent(), /La connexion a été perdue et Zoom a fermé le tableau blanc\. Son contenu ne peut pas être récupéré\.Rouvrir le tableau blancFermer/);
+  await teacherBoard.getByTestId('room-board-reopen').click();
+  assert.equal(await teacherBoard.evaluate(() => window.__reopened), 1, '« Rouvrir » is the toolkit\'s own whiteboard button');
+  await teacherBoard.evaluate(() => { window.__boardStatus = 2; window.__zoom.emit('whiteboard-status-change', 2); });
+  await teacherBoard.getByTestId('room-board-lost').waitFor({ state: 'detached' });
+  ok('round 4: the whiteboard chooser closed with Zoom\'s own button, once (not in the chat, not another popup); the pen hint on a learner\'s computer, not for the teacher; the teacher\'s card after a reconnection closed the board, « Rouvrir » through the toolkit\'s button');
 
   // The camera message of the pre-join screen (classroom polish, part C). The toolkit
   // writes its French prefix followed by the error; the room replaces what follows.
