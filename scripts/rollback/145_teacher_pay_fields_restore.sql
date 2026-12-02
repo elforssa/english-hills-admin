@@ -23,6 +23,9 @@
 -- Rehearsed by scripts/test-teacher-pay-fields-145-upgrade.mjs. No psql-only command.
 begin;
 
+-- Lock first, with the migration's timeout: a busy table stops the restore after 5 s
+-- (nothing changed) instead of queueing the desk behind it.
+set local lock_timeout = '5s';
 lock table public.teachers in access exclusive mode;
 
 do $$ begin
