@@ -297,7 +297,7 @@ try {
   const pen = tab => tab.getByTestId('room-whiteboard-pen');
   await learnerBoard.evaluate(() => { window.__zoom.emit('peer-whiteboard-state-change', { action: 'Start', userId: 7 }); window.__zoom.emit('whiteboard-status-change', 2); });
   await pen(learnerBoard).waitFor();
-  assert.equal(await pen(learnerBoard).textContent(), 'Pour écrire au tableau : touche P, ou « + » puis « Stylo ».');
+  assert.equal(await pen(learnerBoard).textContent(), 'Pour écrire au tableau : touche P, ou « Tous les outils » puis « Stylo ».');
   // 3: the teacher's whiteboard closed by Zoom after a network reconnection: the card, then
   // « Rouvrir le tableau blanc » clicks the toolkit's own whiteboard button.
   const teacherBoard = await board(1280, true, 'host');

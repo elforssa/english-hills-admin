@@ -20,9 +20,10 @@ export function portraitPhone(win = globalThis.window) {
 
 // Round 4 (P0 item 2, S2): a learner on a device WITH the canvas (a computer) is told how to
 // write when the board becomes visible: Zoom's default tool is the selection arrow, and at a
-// laptop's board height the pen is folded behind « + ». Never on a phone (no canvas: the
+// laptop's board height the pen is folded behind « Tous les outils » (owner, 2026-12-02: Zoom's
+// « + » menu has no « Stylo »). Never on a phone (no canvas: the
 // read-only line) and never for the presenter.
-export const PEN_HINT_TEXT = 'Pour écrire au tableau : touche P, ou « + » puis « Stylo ».';
+export const PEN_HINT_TEXT = 'Pour écrire au tableau : touche P, ou « Tous les outils » puis « Stylo ».';
 
 // What to say when `about` ('board' or 'share') starts; null when there is nothing to say.
 // `presenting`: this participant presents the board (no pen hint for the teacher).

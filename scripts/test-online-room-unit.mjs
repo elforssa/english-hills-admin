@@ -2457,7 +2457,7 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
 }
 // 19b. The pen hint (laptop learner), the board lost on a teacher reconnection, « Voir en grand ».
 {
-  assert.equal(PEN_HINT_TEXT, 'Pour écrire au tableau : touche P, ou « + » puis « Stylo ».');
+  assert.equal(PEN_HINT_TEXT, 'Pour écrire au tableau : touche P, ou « Tous les outils » puis « Stylo ».');
   assert.equal(BOARD_LOST_TEXT.title, 'La connexion a été perdue et Zoom a fermé le tableau blanc. Son contenu ne peut pas être récupéré.');
   assert.equal(BOARD_LOST_TEXT.reopen, 'Rouvrir le tableau blanc');
   assert.equal(BOARD_CLOSED_TEXT, 'Le tableau blanc a été fermé.');
@@ -2605,6 +2605,7 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   assert.ok(guide.includes('Exportez le tableau (PNG) avant de le fermer ou régulièrement pendant un long exercice.'));
   assert.ok(guide.includes('« Participer », en haut du tableau, sert seulement à suivre de nouveau votre vue'));
   assert.ok(guide.includes('N’insérez pas d’objet « Dessin »'));
+  assert.ok(guide.includes('touche P (ou « Tous les outils » puis « Stylo »)') && !guide.includes('« + » puis « Stylo »'), 'the guide uses the hint\'s wording (owner, 2026-12-02)');
 }
 
 console.log('online room unit regressions passed');
