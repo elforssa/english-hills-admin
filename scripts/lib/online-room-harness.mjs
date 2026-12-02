@@ -192,6 +192,7 @@ window.zmClient = {
   getCurrentUserInfo: () => z.users.find(user => user.self) || { userId: 1 },
   removeUser: userId => { log('removeUser:' + userId); z.removed.push(userId); if (z.refuseRemove) return Promise.reject(new Error('refused')); z.users = z.users.filter(user => user.userId !== userId); return Promise.resolve(''); },
   getCommandClient: () => ({ send: text => { z.sent.push(text); return Promise.resolve(''); } }),
+  leave: end => { log('zmLeave:' + end); return Promise.resolve(); },
   getSubsessionClient: () => ({
     getUserStatus: () => (z.group?.inGroup ? 'in room' : 'initial'),
     getSubsessionStatus: () => (z.group ? z.group.status ?? 2 : 1),

@@ -72,11 +72,30 @@
 // or a close says « not in a group ». `groups.back()` asks Zoom to bring the participant
 // back to the main room with the SDK's public `leaveSubsession()`; a refusal is traced
 // and the state is read again.
+// Polish (UI/UX audit of 2026-11-29, step 3):
+//   - « Terminer le cours » asks first (P1-6). A capture listener on the window catches the
+//     host's click on the toolkit's `#end-for-all-button` before the toolkit sees it and calls
+//     `onEndAsk`; the page asks its French question and calls `end.confirm()`, which opens the
+//     toolkit's own leave menu again and clicks that same item once more, let through, so the
+//     toolkit's own path runs (its whiteboard export question included); without the item it
+//     calls the SDK's public `leave(true)`. `end.available()` says whether Zoom lists this
+//     participant as the host (a manager gets the toolkit's « Reprendre le rôle d'animateur »,
+//     which is not touched). Nothing here removes a participant (D15);
+//   - a lost connection (P1-7): `onConnectionLost(true)` on `Reconnecting` for the network
+//     (Zoom's reason `failover`; a move into a group has its own reasons) or the browser's
+//     `offline` while in the session, `false` once Zoom reconnects, on `online` when Zoom
+//     never reported a reconnection, and at a close or failure. Nothing else changes: the
+//     error cards, the watchdog and the pass watcher are as before;
+//   - the groups' return (P1-8): Zoom's `subsession-countdown` and `closing-subsession-countdown`
+//     give the seconds left; inside a group `onGroupWarning(60 | 10)` once each per visit;
+//   - the chat (P1-4): `onChat()` when a message from the host or a manager arrives while
+//     the chat panel is closed (only that a message came, never its text).
 
 import { whiteboardCapability, cspBlockedDetail, WHITEBOARD_SIGNAL } from './zoom-whiteboard.mjs';
-import { correctGroupTimer, groupState, leaveGroup, GROUP_EVENTS } from './zoom-groups.mjs';
+import { correctGroupTimer, groupState, leaveGroup, groupWaitSeconds, GROUP_EVENTS } from './zoom-groups.mjs';
 import { dropToolkitJwtLog, restoreToolkitJwtLog, watchDeviceMessages, watchToolkitTexts } from './zoom-toolkit-messages.mjs';
 import { createHands, HAND_PREFIX } from './zoom-hands.mjs';
+import { groupReturnLeft, groupWarningDue } from './room-notice.mjs';
 
 export const ROOM_NEWER = 'eh-room:newer';
 // Zoom's ClosedReason values (@zoom/videosdk event-callback.d.ts) as the page's words.
@@ -98,6 +117,13 @@ const WAITING_SENDERS = 64;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 // A return asked for and not followed by Zoom's move within this time is offered again.
 const GROUP_RETURN_WAIT_MS = 15000;
+// The toolkit's laptop leave menu (2.5.0-1): its toggle and the host's « Terminer le cours ».
+export const END_FOR_ALL = '#end-for-all-button';
+export const LEAVE_TOGGLE = '#leave-button';
+export const CHAT_INPUT = '#uikit-chat-message-input';
+const END_ITEM_WAIT_MS = 1500;
+// Zoom's ReconnectReason for a network failover (@zoom/videosdk common.d.ts).
+export const NETWORK_RECONNECT = 'failover';
 const capped = (promise, ms) => Promise.race([Promise.resolve(promise).catch(() => {}), delay(ms)]);
 
 export function roomLog(event, detail) {
@@ -108,13 +134,14 @@ export function roomLog(event, detail) {
 
 export function startZoomRoom({ loadToolkit, preloadMedia, container, config, language, resources, joinLabel, joinTimeoutMs = 60000,
   boardAnswerMs = 2000, hands: handRole, onHands, onLeft, onError, onClosing, onWhiteboard, onJoined, onNewer, onAudio, onShare,
-  onGroup, log = roomLog, win = globalThis.window }) {
+  onGroup, onEndAsk, onConnectionLost, onGroupWarning, onChat, log = roomLog, win = globalThis.window }) {
   const s = { stopped: false, silent: false, ended: false, joined: false, attempting: false, toolkit: null, watchdog: null,
     teardown: null, settle: null, people: new Map(), groupsTraced: false, stopCameraWatch: null,
     board: { own: false, peer: false, told: null, waiting: new Set(), presenting: false, open: false, readOnly: false, traced: false, answered: -Infinity, answer: null },
     blocked: new Set(), hands: null, closed: null, jwt: false,
     newer: { afterChannel: false, sent: -Infinity, timer: null }, audio: null, moving: false, sharing: false,
-    group: { inGroup: false, canReturn: false, pending: false, timer: null }, stopTexts: null };
+    group: { inGroup: false, canReturn: false, pending: false, timer: null }, stopTexts: null,
+    lost: { network: false, offline: false, told: false }, warned: new Set(), endPass: false, ending: false };
   // Raise hand: 'teacher' for the host's page, 'learner' for everybody else; off without a role.
   if (handRole === 'teacher' || handRole === 'learner')
     s.hands = createHands({ teacher: handRole === 'teacher', win, log, onChange: state => { if (!s.silent && !s.stopped) onHands?.(state); } });
@@ -179,6 +206,69 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     });
     return true;
   };
+  // The connection: lost while Zoom reconnects for the network or the browser is offline.
+  const lost = change => {
+    Object.assign(s.lost, change);
+    const now = s.lost.network || s.lost.offline;
+    if (now === s.lost.told) return;
+    s.lost.told = now;
+    log('connection lost', { lost: now ? 'yes' : 'no' });
+    if (!s.silent && !s.stopped) { try { onConnectionLost?.(now); } catch { /* the page's own business */ } }
+  };
+  const onOffline = () => { if (s.joined && !s.stopped) lost({ offline: true }); };
+  const onOnline = () => lost({ offline: false });
+  // The groups' return: a warning at 60 s and 10 s, once each per group visit.
+  const groupCountdown = (payload, closing) => {
+    if (!s.group.inGroup || s.silent || s.stopped) return;
+    const due = groupWarningDue(groupReturnLeft({ countdown: payload?.countdown, closing, waitSeconds: groupWaitSeconds(win) }), s.warned);
+    if (!due) return;
+    log('group return warning', { seconds: due });
+    try { onGroupWarning?.(due); } catch { /* the page's own business */ }
+  };
+  const onGroupCountdown = payload => groupCountdown(payload, false);
+  const onGroupClosingCountdown = payload => groupCountdown(payload, true);
+  // The chat: a message from the host or a manager while the chat panel is closed.
+  const chatOpen = () => !!win?.document?.querySelector?.(CHAT_INPUT);
+  const onChatMessage = payload => {
+    if (s.silent || s.stopped) return;
+    const from = payload?.sender?.userId;
+    if (from === undefined || String(from) === String(selfId()) || trusted(from) !== true || chatOpen()) return;
+    log('chat message', { from: 'teacher' });
+    try { onChat?.(); } catch { /* the page's own business */ }
+  };
+  // « Terminer le cours »: the host's click on the toolkit's item is held for the page's question.
+  const isHost = () => { try { return win?.zmClient?.getCurrentUserInfo?.()?.isHost === true; } catch { return false; } };
+  const onEndClick = event => {
+    const item = event.target?.closest?.(END_FOR_ALL);
+    if (!item || s.endPass) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    log('end for all', { state: 'asked' });
+    if (!s.silent && !s.stopped) { try { onEndAsk?.(); } catch { /* the page's own business */ } }
+  };
+  const shown = element => !!element && element.isConnected && element.getClientRects?.().length > 0;
+  const passEnd = item => { s.endPass = true; try { item.click(); } finally { s.endPass = false; } };
+  const endForAll = async () => {
+    if (s.stopped || s.ending || !s.joined) return false;
+    s.ending = true;
+    log('end for all', { state: 'confirmed' });
+    try {
+      let item = win?.document?.querySelector?.(END_FOR_ALL);
+      if (!shown(item)) {
+        const toggle = [...(win?.document?.querySelectorAll?.(LEAVE_TOGGLE) || [])].find(shown);
+        if (toggle) {
+          toggle.click();
+          for (const until = Date.now() + END_ITEM_WAIT_MS; !shown(item) && Date.now() < until;) { await delay(50); item = win.document.querySelector(END_FOR_ALL); }
+        }
+      }
+      if (shown(item)) { passEnd(item); return true; }
+      await win?.zmClient?.leave?.(true);
+      return true;
+    } catch (error) {
+      log('end for all', { state: 'failed', code: error?.errorCode ?? error?.type });
+      return false;
+    } finally { s.ending = false; }
+  };
   // A join is in flight from the click on the pre-join button (or from the start, without
   // the pre-join screen) until Zoom answers; our own timer replaces the toolkit's.
   const beginAttempt = () => {
@@ -197,6 +287,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     log('connection', { state, code: payload?.errorCode, reason: payload?.reason });
     if (state === 'Connected') {
       s.joined = true; s.moving = false; settled();
+      lost({ network: false, offline: false });
       readAudio({ first: true });
       if (!s.board.traced) { s.board.traced = true; const { capable, source } = whiteboardCapability(win); log('whiteboard available', { available: capable ? 'yes' : 'no', source }); }
       stopCameraWatch();
@@ -212,10 +303,10 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     // the presenter's page said may be stale: forget it, and ask again once connected.
     // A share seen before the move is forgotten too (#242 review, note 2): the share Zoom
     // reports after it, in the group or back in the main room, is a new one with its notice.
-    else if (state === 'Reconnecting') { s.moving = true; s.people.clear(); log('room move', { reason: payload?.reason }); s.board.waiting.clear(); board({ told: null }); share(false); s.hands?.reconnecting(); setGroup({ inGroup: false }); }
-    else if (state === 'Fail') { settled(); fail({ code: payload?.errorCode, reason: payload?.reason }); }
+    else if (state === 'Reconnecting') { if (payload?.reason === NETWORK_RECONNECT) lost({ network: true }); s.warned.clear(); s.moving = true; s.people.clear(); log('room move', { reason: payload?.reason }); s.board.waiting.clear(); board({ told: null }); share(false); s.hands?.reconnecting(); setGroup({ inGroup: false }); }
+    else if (state === 'Fail') { settled(); lost({ network: false, offline: false }); fail({ code: payload?.errorCode, reason: payload?.reason }); }
     else if (state === 'Closed') {
-      settled(); s.board.waiting.clear(); stopAnswer(); board({ own: false, peer: false, told: null, presenting: false }); share(false); s.hands?.closed(); setGroup({ inGroup: false });
+      settled(); lost({ network: false, offline: false }); s.board.waiting.clear(); stopAnswer(); board({ own: false, peer: false, told: null, presenting: false }); share(false); s.hands?.closed(); setGroup({ inGroup: false });
       // Closed by the host: the page shows its own text instead of the toolkit's dialog.
       s.closed = closedKind(payload?.reason);
       if (s.closed) left();
@@ -375,6 +466,9 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     container?.removeEventListener?.('click', onClick, true);
     win?.removeEventListener?.('pagehide', onPageHide);
     win?.removeEventListener?.('pageshow', onPageShow);
+    win?.removeEventListener?.('offline', onOffline);
+    win?.removeEventListener?.('online', onOnline);
+    win?.removeEventListener?.('click', onEndClick, true);
     win?.document?.removeEventListener?.('visibilitychange', onVisibility);
     win?.document?.removeEventListener?.('securitypolicyviolation', onCspBlocked);
     s.teardown = chain = chain.then(() => ready).then(async () => {
@@ -390,6 +484,8 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
         toolkit.off?.('command-channel-message', onCommand); toolkit.off?.('command-channel-status', onCommandStatus);
         toolkit.off?.('user-updated', onUpdated); toolkit.off?.('current-audio-change', onAudioChange);
         toolkit.off?.('active-share-change', onActiveShare);
+        toolkit.off?.('subsession-countdown', onGroupCountdown); toolkit.off?.('closing-subsession-countdown', onGroupClosingCountdown);
+        toolkit.off?.('chat-on-message', onChatMessage);
         for (const event of GROUP_EVENTS) toolkit.off?.(event, onGroupEvent); } catch { /* client gone */ }
       try { await capped(toolkit.destroy(), 25000); } catch { /* already destroyed */ }
       s.toolkit = null;
@@ -456,10 +552,16 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     toolkit.on('user-updated', onUpdated);
     toolkit.on('current-audio-change', onAudioChange);
     toolkit.on('active-share-change', onActiveShare);
+    toolkit.on('subsession-countdown', onGroupCountdown);
+    toolkit.on('closing-subsession-countdown', onGroupClosingCountdown);
+    toolkit.on('chat-on-message', onChatMessage);
     for (const event of GROUP_EVENTS) toolkit.on(event, onGroupEvent);
     container?.addEventListener?.('click', onClick, true);
     win?.addEventListener?.('pagehide', onPageHide);
     win?.addEventListener?.('pageshow', onPageShow);
+    win?.addEventListener?.('offline', onOffline);
+    win?.addEventListener?.('online', onOnline);
+    win?.addEventListener?.('click', onEndClick, true);
     win?.document?.addEventListener?.('visibilitychange', onVisibility);
     log('room opening', { prejoin: preview || undefined });
     if (!preview) beginAttempt();
@@ -486,5 +588,8 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     announceNewer,
     // « Revenir à la salle principale » in the page's phone bar. False when it did nothing.
     groups: { back: backToMain },
+    // « Terminer le cours pour tous »: whether Zoom lists this participant as the host, and
+    // the confirmed end (resolves true when it was sent).
+    end: { available: () => !s.stopped && s.joined && isHost(), confirm: endForAll },
   };
 }

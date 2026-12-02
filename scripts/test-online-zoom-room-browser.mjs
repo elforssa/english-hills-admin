@@ -183,7 +183,7 @@ try {
   report.cspBlocked = cspBlocked;
   const jwtError = report.console.some(c => /Verify JWT|JOIN_MEETING_FAILED/i.test(c.text));
   const wsHosts = [...new Set(report.websockets.map(w => w.host))];
-  const toolkitUi = /Activer le son|Aucun autre participant|Participants/.test(text) && !/Join Audio|No other participants/.test(text);
+  const toolkitUi = /Activer le son|En attente des autres participants…|Participants/.test(text) && !/Join Audio|No other participants/.test(text);
   pass('toolkit joined the Zoom session under the room CSP', wsHosts.some(h => h.endsWith('zoom.us')) && !jwtError && toolkitUi && !text.includes('n’a pas pu être ouverte'),
     { websocketHosts: wsHosts, toolkitUi, jwtError, cspBlockedCount: cspBlocked.length });
   const zoomBlocked = cspBlocked.filter(b => b.blocked.includes('zoom.us'));

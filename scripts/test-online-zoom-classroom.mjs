@@ -185,7 +185,7 @@ if (!env.ONLINE_VIDEO_PROVIDER_API_KEY || !env.ONLINE_VIDEO_PROVIDER_API_SECRET)
 }
 const reportPath = process.env.OL_ZOOM_CLASSROOM_REPORT || 'scripts/.zoom-classroom-report.json';
 setTimeout(() => { console.error('FAIL zoom classroom stalled'); process.exit(1); }, 25 * 60_000).unref();
-const PART = ['prejoin', 'whiteboard', 'groups', 'media', 'hands'].includes(process.env.OL_CLASSROOM_PART) ? process.env.OL_CLASSROOM_PART : 'all';
+const PART = ['prejoin', 'whiteboard', 'groups', 'media', 'hands', 'polish'].includes(process.env.OL_CLASSROOM_PART) ? process.env.OL_CLASSROOM_PART : 'all';
 
 const git = args => { try { return execFileSync('git', args, { encoding: 'utf8' }).trim(); } catch { return null; } };
 const zoom = createZoomVideoProvider(env);
@@ -262,7 +262,7 @@ async function open(label, role, options, { from = role === 'host' ? teacherBrow
     if (line) {
       const state = line.match(/^connection state=(\w+)(?: code=(\S+))?(?: reason=(.*))?/);
       if (state) seen.connection.push({ state: state[1], reason: state[3] });
-      if (/^(whiteboard|csp blocked|room (left|failed|closed|move)|groups (open|timer)|(camera|devices) message|hands? )/.test(line)) seen.trace.push(line);
+      if (/^(whiteboard|csp blocked|room (left|failed|closed|move)|groups (open|timer)|group return warning|connection lost|end for all|chat message|(camera|devices) message|hands? )/.test(line)) seen.trace.push(line);
       if (line.startsWith('csp blocked')) refused({ via: 'trace', line, expected: /^csp blocked directive=script-src host=eval source=[a-z0-9-]+(\.[a-z0-9-]+)*\.zoom\.us expected=whiteboard-eval-probe$/.test(line) && line.endsWith(`expected=${EXPECTED_CSP_REFUSAL}`) });
     } else if (text.startsWith('[JWT]')) {
       seen.jwtLines++;
@@ -798,12 +798,16 @@ async function groupsPass(pages, { name, allowReturn, minutes, closedBy, assignF
   // G2. The invitation, the arrival, the message to all groups.
   const atInvitation = { learner: await where(learner), phone: await where(phone) };
   record.invitation = { learner: await dialogOf(learner, '#uikit-subsession-join-subsession-join'), phone: await dialogOf(phone, '#uikit-subsession-join-subsession-join') };
+  // Step 3, P1-8: the invitation names « Groupe n », never Zoom's « Subsession n », and has no red alarm icon.
+  const invitationIcon = page => page.evaluate(() => { const icon = document.querySelector('#uikit-subsession-join-subsession-confirm > div:first-child > div:first-child'); return icon ? getComputedStyle(icon).display : 'absent'; });
+  record.invitationIcon = { learner: await invitationIcon(learner), phone: await invitationIcon(phone) };
+  const calmInvitation = ['learner', 'phone'].every(p => /Groupe \d/.test(record.invitation[p] || '') && !/Subsession/.test(record.invitation[p] || '') && record.invitationIcon[p] !== 'flex' && record.invitationIcon[p] !== 'block');
   for (const [p, page] of Object.entries(movers)) await step(page, `${p} accepts the invitation`, () => page.locator('#uikit-subsession-join-subsession-join').click({ timeout: 10000 }));
   const arrived = { learner: await untilWhere(learner, w => w.inGroup, 40000), phone: await untilWhere(phone, w => w.inGroup, 40000) };
   for (const p of ['learner', 'phone']) await audioBack(record, `${p} arrives in its group`, movers[p], before[p].audio);
   const inGroups = { learner: await where(learner), phone: await where(phone), phone2: await where(phone2) };
-  pass(`${tag} G2a. each accepts the toolkit's invitation and arrives in its own group; the participant without a group stays in the main room`,
-    arrived.learner && arrived.phone && inGroups.learner.group !== inGroups.phone.group && !inGroups.phone2.inGroup, { arrived, invitation: record.invitation, differentGroups: inGroups.learner.group !== inGroups.phone.group });
+  pass(`${tag} G2a. each accepts the toolkit's invitation (« Groupe n », no « Subsession », no red alarm icon) and arrives in its own group; the participant without a group stays in the main room`,
+    calmInvitation && arrived.learner && arrived.phone && inGroups.learner.group !== inGroups.phone.group && !inGroups.phone2.inGroup, { arrived, invitation: record.invitation, invitationIcon: record.invitationIcon, differentGroups: inGroups.learner.group !== inGroups.phone.group });
   if (assignFirst) await layoutCheck('L5. the learner and the phone in their groups', { teacher, learner, phone });
   if (assignFirst) await phoneGroupHeaderCheck(phone);
   strays.push(...await everyoneStill('in groups'));
@@ -929,6 +933,13 @@ async function groupsPass(pages, { name, allowReturn, minutes, closedBy, assignF
     closed && timed && Object.values(home).every(Boolean) && Object.values(toolbars).every(Boolean),
     { closed, closedAfterSeconds, home, toolbars, ...(Object.values(toolbars).every(Boolean) ? {} : { before: Object.fromEntries(Object.keys(all).map(p => [p, before[p].toolbar])), after: Object.fromEntries(Object.keys(all).map(p => [p, after[p].toolbar])) }) });
   strays.push(...await everyoneStill('after the groups'));
+  // Step 3, P1-8: before the timer brings everybody back, each participant in a group is told
+  // « Retour à la salle principale dans 1 min », then « … dans 10 s », once each.
+  if (closedBy === 'timer') {
+    const warnings = Object.fromEntries(['learner', 'phone'].map(p => [p, report.people[p].trace.slice(marks[p].trace).filter(l => l.startsWith('group return warning'))]));
+    pass(`${tag} G5b. the timer pass: each participant in a group gets « Retour à la salle principale dans 1 min » and « … dans 10 s », once each, before the return`,
+      Object.values(warnings).every(lines => lines.length === 2 && lines[0] === 'group return warning seconds=60' && lines[1] === 'group return warning seconds=10'), { warnings });
+  }
 
   // G6. Over the whole pass.
   const since = Object.fromEntries(everyone.map(p => [p, { states: report.people[p].connection.slice(marks[p].connection), trace: report.people[p].trace.slice(marks[p].trace) }]));
@@ -1172,6 +1183,16 @@ async function mediaPart(pages) {
   const sharing = await teacher.waitForFunction(() => window.zmClient.getCurrentUserInfo()?.sharerOn === true, null, { timeout: 20000 }).then(() => true, () => false);
   await teacher.waitForTimeout(3000);
   await layoutCheck('L3. the teacher shares a tab', { learner, phone }, { learner: 'share' });
+  // Step 3 (P1-10, P1-2): the share is labelled « Écran de Test P. », never « Test P.'s content »;
+  // the phone's own floating picture is hidden while the share is on screen.
+  const shareView = page => page.evaluate(() => {
+    const text = document.querySelector('[data-testid="zoom-room"]')?.innerText || '';
+    const self = [...document.querySelectorAll('[data-testid="zoom-room"] div.cursor-move')].find(d => [...d.children].some(c => c.tagName === 'VIDEO-PLAYER-CONTAINER'));
+    return { ecran: text.includes('Écran de Test P.'), english: /\bcontent\b|'s\b/.test(text), selfView: self ? getComputedStyle(self).visibility : 'absent' };
+  });
+  for (const end = Date.now() + 5000; Date.now() < end;) { record.shareView = { learner: await shareView(learner), phone: await shareView(phone) }; if (record.shareView.learner.ecran || record.shareView.phone.ecran) break; await teacher.waitForTimeout(500); }
+  pass(`${tag} M3c. the share is labelled « Écran de Test P. » (no « 's content »); the phone's own picture is not over the share`,
+    (record.shareView.learner.ecran || record.shareView.phone.ecran) && !record.shareView.learner.english && !record.shareView.phone.english && record.shareView.phone.selfView !== 'visible', record.shareView);
   record.displayMedia = await teacher.evaluate(() => window.__displayMedia);
   const listed = Object.fromEntries(await Promise.all([['learner', learner], ['phone', phone]].map(async ([p, page]) => [p, await page.evaluate(name => { const u = (window.zmClient.getAllUser() || []).find(x => x.displayName === name); return { sharerOn: !!u?.sharerOn, bShareAudioOn: !!u?.bShareAudioOn }; }, LABEL.teacher)])));
   const during = { learner: await heard(learner), phone: await heard(phone) };
@@ -1376,6 +1397,83 @@ async function handsPart(pages) {
     { traces: Object.fromEntries(Object.entries(traces).map(([p, lines]) => [p, lines.slice(-8)])) });
 }
 
+// Step 3 of the UI/UX audit (P1-6, P1-4, P1-2).
+async function polishPart({ teacher, learner, phone }) {
+  // S1. « Terminer le cours » asks first; « Annuler » keeps everybody in the lesson.
+  const leaveOpen = await teacher.locator('#end-for-all-button').isVisible();
+  if (!leaveOpen) await teacher.locator('#leave-button').click({ timeout: 10000 });
+  await teacher.locator('#end-for-all-button').click({ timeout: 10000 });
+  const asked = await teacher.getByTestId('room-end-confirm').waitFor({ timeout: 5000 }).then(() => true, () => false);
+  const askedText = asked ? (await teacher.getByTestId('room-end-confirm').innerText()).replace(/\s+/g, ' ') : null;
+  if (asked) await teacher.getByTestId('room-end-cancel').click();
+  await teacher.waitForTimeout(3000);
+  const kept = Object.fromEntries(await Promise.all(Object.entries({ teacher, learner, phone }).map(async ([p, page]) => [p, await where(page)])));
+  pass('S1. the teacher\'s « Terminer le cours » asks « Terminer le cours pour tous les apprenants ? » (« Annuler » / « Terminer pour tous »); « Annuler » keeps everybody in the lesson',
+    asked && /Terminer le cours pour tous les apprenants \?/.test(askedText) && /Annuler/.test(askedText) && /Terminer pour tous/.test(askedText) && Object.values(kept).every(w => w.inMeeting && w.phase === 'in_room'),
+    { askedText, kept: Object.fromEntries(Object.entries(kept).map(([p, w]) => [p, { inMeeting: w.inMeeting, phase: w.phase }])) });
+  // S2. A teacher's chat message while the learner's chat is closed: a short notice, without the message.
+  await teacher.evaluate(() => window.zmClient.getChatClient().sendToAll('Page douze, exercice trois'));
+  const notice = await phone.getByTestId('room-notice-chat').waitFor({ timeout: 8000 }).then(() => phone.getByTestId('room-notice-chat').innerText(), () => null);
+  pass('S2. a chat message from the teacher while the phone\'s chat is closed shows « Nouveau message de l’enseignant dans le chat. » (no message content)',
+    notice === 'Nouveau message de l’enseignant dans le chat.', { notice });
+  // S3. The phone's own picture: small, « Vous », above the footer, covering no other tile's middle.
+  await phone.evaluate(() => window.zmClient.getMediaStream().startVideo().catch(() => {}));
+  await phone.waitForTimeout(3000);
+  await phone.mouse.click(195, 420);
+  await phone.waitForTimeout(800);
+  const self = await phone.evaluate(() => {
+    const box = [...document.querySelectorAll('[data-testid="zoom-room"] div.cursor-move')].find(d => [...d.children].some(c => c.tagName === 'VIDEO-PLAYER-CONTAINER'));
+    const footer = document.querySelector('.uikit-footer-mobile');
+    if (!box || !footer) return { found: !!box, footer: !!footer };
+    const r = box.getBoundingClientRect(), f = footer.getBoundingClientRect();
+    return { found: true, width: Math.round(r.width), height: Math.round(r.height), aboveFooter: r.bottom <= f.top + 1, label: box.querySelector(':scope > div.absolute')?.textContent ?? null };
+  });
+  pass('S3. the phone\'s own picture is at most 72 × 128 px, labelled « Vous », and above the footer', self.found && self.width <= 72 && self.height <= 128 && self.aboveFooter && self.label === 'Vous', self);
+  // S4 (review B2 of #247). The teacher opens the board, then writes in the chat 2 s after the
+  // phone's read-only notice appears: that notice keeps its 8 s (7–11 s) and the chat line
+  // shows too, both on screen at once.
+  const boardAt = Date.now();
+  await teacher.getByRole('button', { name: 'Ouvrir le tableau blanc' }).first().click({ timeout: 15000 });
+  let shownAt = null;
+  for (const end = Date.now() + 40000; !shownAt && Date.now() < end; await pause(200)) shownAt = report.people.phone.readOnlyNotice.find(e => e.shown && e.at >= boardAt)?.at ?? null;
+  let chatSentAfter = null, together = false;
+  if (shownAt) {
+    await pause(Math.max(0, shownAt + 2000 - Date.now()));
+    chatSentAfter = Date.now() - shownAt;
+    await teacher.evaluate(() => window.zmClient.getChatClient().sendToAll('Regardez le tableau'));
+    together = await phone.waitForFunction(() => !!document.querySelector('[data-testid="room-whiteboard-readonly"]') && document.querySelector('[data-testid="room-notice-chat"]')?.textContent === 'Nouveau message de l’enseignant dans le chat.', null, { timeout: 5000 }).then(() => true, () => false);
+  }
+  const kept8 = await readOnlyNotice('phone', boardAt, 1000);
+  pass('S4. the teacher writes in the chat 2 s after the phone\'s read-only notice appears: the notice still lasts about 8 s (7–11 s) and the chat line shows with it',
+    !!shownAt && together && kept8.appeared && kept8.timed, { chatSentAfterMs: chatSentAfter, together, ...kept8 });
+  await clearOverlays(teacher);
+  if ((await boardState(teacher)).status === 2) {
+    const download = teacher.waitForEvent('download', { timeout: 60000 }).catch(() => null);
+    await teacher.getByRole('button', { name: 'Fermer le tableau blanc' }).first().click({ timeout: 10000 }).catch(() => {});
+    await teacher.getByRole('button', { name: 'Exporter et fermer' }).first().click({ timeout: 10000 }).catch(() => {});
+    await download;
+  }
+  await until(teacher, st => st.status === 0, 30000);
+  await until(phone, st => st.sharers.length === 0, 30000);
+  // S5 (review B1 of #247). The learner writes « No other participants » and « Cancel » in the
+  // chat: the sender's and the receivers' chat lists show both exactly as written.
+  const WRITTEN = ['No other participants', 'Cancel'];
+  for (const text of WRITTEN) { await learner.evaluate(t => window.zmClient.getChatClient().sendToAll(t), text); await learner.waitForTimeout(1200); }
+  const chatPages = { learner, teacher, phone };
+  for (const page of Object.values(chatPages)) await page.locator('#uikit-footer-chat-button').first().click({ force: true, timeout: 10000 }).catch(() => {});
+  await learner.waitForTimeout(2500);
+  const lists = Object.fromEntries(await Promise.all(Object.entries(chatPages).map(async ([p, page]) => [p, await page.evaluate(() => ({
+    list: !!document.querySelector('#uikit-chat-message-list'),
+    messages: [...document.querySelectorAll('[id^="uikit-chat-message-content-"]')].map(e => e.textContent.trim()) }))])));
+  for (const [p, page] of Object.entries(chatPages)) {
+    if (p === 'phone') await page.locator('[id$="-popper-close-button"]').first().click({ force: true, timeout: 5000 }).catch(() => {});
+    else await page.locator('#uikit-footer-chat-button').first().click({ force: true, timeout: 5000 }).catch(() => {});
+  }
+  pass('S5. a chat message reading exactly « No other participants » or « Cancel » stays as written in the sender\'s and the receivers\' chat lists (never « En attente des autres participants… » or « Annuler »)',
+    Object.values(lists).every(l => l.list && WRITTEN.every(t => l.messages.includes(t)) && !l.messages.some(t => t === 'En attente des autres participants…' || t === 'Annuler')),
+    Object.fromEntries(Object.entries(lists).map(([p, l]) => [p, { list: l.list, last: l.messages.slice(-4) }])));
+}
+
 try {
   if (PART === 'all' || PART === 'prejoin') await prejoinCheck();
   if (PART === 'prejoin') throw Object.assign(new Error('prejoin part only'), { partOnly: true });
@@ -1390,6 +1488,7 @@ try {
   if (PART === 'all' || PART === 'groups') await groupsHalf(pages);
   if (PART === 'all' || PART === 'media') await mediaPart({ teacher, learner, phone });
   if (PART === 'all' || PART === 'hands') await handsPart(pages);
+  if (PART === 'all' || PART === 'polish') await polishPart(pages);
 
   // 1. Over the whole run.
   await teacher.waitForTimeout(2000);
