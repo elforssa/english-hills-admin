@@ -470,14 +470,19 @@ try {
   await page.evaluate(()=>{document.documentElement.style.overflowY='auto';window.__b1Spa=true;});
   const sideLink=async name=>{const link=page.locator('.operational-sidebar:not(#mobile-sidebar)').getByRole('link',{name,exact:true});if(!(await link.isVisible()))await page.locator('.operational-sidebar:not(#mobile-sidebar)').getByRole('button',{name:'CRM',exact:true}).click();await link.click();};
   const rootOverflow=()=>page.evaluate(()=>({value:document.documentElement.style.overflowY,spa:window.__b1Spa===true}));
+  // useResponsiveBand sets and restores the value in a passive effect, which React may run
+  // after the commit that shows [data-presentation]/[data-band]; WebKit read it one frame
+  // early in CI (proof run 46725444249, jobs stock-07 and pinned-08). Wait up to 5 s for the
+  // expected value, then assert it exactly: a page that never sets or restores it still fails.
+  const rootOverflowIs=async(value,message)=>{await page.waitForFunction(v=>document.documentElement.style.overflowY===v,value,{timeout:5000}).catch(()=>{});assert.deepEqual(await rootOverflow(),{value,spa:true},message);};
   for(let round=0;round<2;round++){
    await sideLink('Opportunités');await page.waitForURL(url=>url.pathname==='/crm/leads');await page.locator('[data-presentation]').waitFor();
-   assert.deepEqual(await rootOverflow(),{value:'scroll',spa:true},'Opportunities applies the root scrollbar (client-side navigation)');
+   await rootOverflowIs('scroll','Opportunities applies the root scrollbar (client-side navigation)');
    await sideLink('Tâches');await page.waitForURL(url=>url.pathname==='/crm/today');await page.getByRole('heading',{name:'Tâches · Mon travail'}).waitFor();await page.locator('[data-band]').waitFor();
-   assert.deepEqual(await rootOverflow(),{value:'auto',spa:true},'leaving Opportunities restores the prior inline value; Tâches never applies it');
+   await rootOverflowIs('auto','leaving Opportunities restores the prior inline value; Tâches never applies it');
   }
   await nav(app+'/crm/today?bucket=overdue');await page.locator('[data-band]').waitFor();await page.getByTestId('work-row').first().waitFor();assert.equal((await rootOverflow()).value,'','a direct Tâches load leaves the root untouched');
-  await gotoLeads();assert.equal((await rootOverflow()).value,'scroll');await nav(app+'/students');await page.getByRole('heading').first().waitFor();assert.equal((await rootOverflow()).value,'','full navigation away restores the original empty value');
+  await gotoLeads();await page.waitForFunction(()=>document.documentElement.style.overflowY==='scroll',null,{timeout:5000}).catch(()=>{});assert.equal((await rootOverflow()).value,'scroll');await nav(app+'/students');await page.getByRole('heading').first().waitFor();assert.equal((await rootOverflow()).value,'','full navigation away restores the original empty value');
   // D1: distinct latest and first inquiries both render with their own values.
   phase=`${E} D1 distinct inquiries`;await openDrawer(distinct);
   const inquiry=label=>sheet().getByText(label,{exact:true}).locator('xpath=following-sibling::dd[1]');

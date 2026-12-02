@@ -190,12 +190,33 @@ jobs:
       - name: Install Playwright browsers and system dependencies
         if: matrix.browsers
         run: npx playwright install --with-deps ${{ matrix.browsers }}
+      # PostgREST v16.1, the version Supabase CLI 2.116.0 starts, checks a token's iat
+      # against a cached clock (auto-update) that can still hold a time from before an
+      # idle spell. A token GoTrue signs just after one then counts as issued more than
+      # 30 s in the future: 401 PGRST303 « JWT issued at future » on the first
+      # /rest/v1/profiles read after sign-in, then « Connexion impossible » (shard
+      # browser-crm-opportunities, about half of runs: 46534971894, 46508990699,
+      # 46503557442, 46459868640, 46456866186). Both containers share the runner's clock;
+      # only PostgREST's cached copy is behind. v16.3 reads the system clock on every
+      # check (PostgREST/postgrest#5232, release note: "Fix sporadic PGRST303 JWT issued
+      # at future errors"). The CLI starts the PostgREST tag named in
+      # supabase/.temp/rest-version (git-ignored, the file `supabase link` writes), so this
+      # throwaway CI stack pins the fixed patch release of the same major version.
+      - name: Pin local PostgREST to v16.3 (stale JWT clock fix)
+        run: |
+          mkdir -p supabase/.temp
+          printf 'v16.3' > supabase/.temp/rest-version
       # Studio (web UI) and the analytics pair (logflare + vector) are never used by a
       # suite; skipping them saves three image downloads and their start-up waits.
       - name: Start local Supabase without Studio and analytics
         run: supabase start --exclude studio,logflare,vector
       - name: Local-stack guard (HILLS_LOCAL_STACK, ports and container match supabase/config.toml)
         run: node scripts/lib/local-stack.mjs assert --db-port 54322 --api-url http://127.0.0.1:54321 --container supabase_db_hills-admin-next
+      - name: Local PostgREST runs the pinned v16.3 image
+        run: |
+          image="$(docker inspect --format '{{.Config.Image}}' supabase_rest_hills-admin-next)"
+          echo "PostgREST image: $image"
+          case "$image" in */postgrest:v16.3) ;; *) echo "expected postgrest:v16.3" >&2; exit 1 ;; esac
       - name: Configure local-only app credentials
         run: |
           supabase status -o env > /tmp/hills-supabase-status.env
