@@ -331,12 +331,22 @@ Plan: [audit follow-ups](../architecture/plans/audit-follow-ups.md#approval-reco
 
 ## Dependency audit — minimatch dev-only exception — APPROVED (2026-11-03)
 
-Policy: [dependency audit policy](../security/dependency-audit-policy.md#temporary-dev-only-minimatch-exception) (Tier 2, PR #179). Channel: chat with Claude, relayed by the coordinating session.
+Policy: [dependency audit policy](../security/dependency-audit-policy.md#retired-dev-only-minimatch-exception) (Tier 2, PR #179). Channel: chat with Claude, relayed by the coordinating session.
 
 - **Approval:** 2026-11-03, verbatim: "approve audit exception". The full dependency gate (`npm run audit:policy`) accepts the moderate advisory GHSA-g3hv-75wg-m249 (`minimatch <11.0.1`) for the two dev-only copies under ESLint 8, typescript-eslint and rimraf, exactly as installed on 2026-11-03, modelled on the existing braces exception: exact advisory, package, severity, range and node paths; every consumer pinned and dev-only; any production node, new consumer, other advisory, severity or range change, compatible fix or unassessed new stable release fails.
 - **Unchanged:** the production gate (`npm audit --omit=dev --audit-level=moderate`, no exceptions), the braces exception and every dev tool version.
 - **Retirement:** when ESLint tooling moves to minimatch ≥ 11.0.1 (an ESLint 9 / typescript-eslint upgrade is its own decision) or the registry publishes a compatible fix.
 - **Merged 2026-11-03:** PR #179 (reviewed head `a8dcc57…`) squash-merged at 05:42:21 UTC as `288d178…`; deployment `7511424950` `success` at 05:44:56 UTC. No migration and no Production step.
+
+## Dependency audit — minimatch exception retired and Sentry glob pin raised — APPROVED (2026-12-02)
+
+Policy: [dependency audit policy](../security/dependency-audit-policy.md#retired-dev-only-minimatch-exception) (Tier 2). Channel: chat with Claude, in the session that wrote the fix.
+
+- **Context:** since new advisories were published, both audit steps of the CI app job failed on every branch (first seen on PR #248). The production step failed on glob GHSA-qxr8-q827-836c, minimatch GHSA-cf2h-pxjq-68xw / GHSA-c859-jr93-m5j4 / GHSA-hqmv-qgp3-jx75 and terser GHSA-6jpm-p5cq-9q44. `audit:policy` failed on the same minimatch advisories against the dev-only typescript-eslint copy and on cross-spawn GHSA-ghv9-86vm-4v8m (critical, dev-only).
+- **Owner brief, 2026-12-02:** smallest safe change. Use non-force `npm audit fix` for minimatch and terser. For glob, use an `overrides` pin under `@sentry/bundler-plugins` rather than the major `@sentry/nextjs` 11 upgrade. Keep Next.js, React, Supabase and the Zoom toolkit unchanged.
+- **Approval:** 2026-12-02, answering whether this PR should also take the dev-only fix and retire the exception, verbatim: "Dev fix + retire exception (Recommended)". This covers the dev-only `@typescript-eslint/*` 8.59.3 → 8.74.0 and `cross-spawn` 7.0.6 → 7.1.2 lock updates, and removing the minimatch exception from `scripts/check-dependency-audit.mjs` and its regression test. This is the retirement trigger recorded on 2026-11-03.
+- **Unchanged:** the production gate (no exceptions), the braces exception, `@sentry/nextjs` 10.76.2, and the Next.js, React, Supabase and Zoom toolkit versions.
+- **Not approved by this decision:** the merge and its deployment.
 
 ## Lead ad source on the CRM panel — APPROVED (2026-11-03)
 
