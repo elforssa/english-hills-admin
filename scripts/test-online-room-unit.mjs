@@ -641,7 +641,9 @@ function open(toolkit, calls, logs, extra = {}) {
   assert.ok(!/breakout|main session|subsession/i.test(source), 'no behaviour depends on the reason text');
   assert.equal((source.match(/payload\?\.reason/g) || []).length, 5, 'the reason is only printed (connection, room move), handed to the error mapping (on Fail), mapped by closedKind (on Closed, reliability PR) or compared with the network failover (step 3)');
   // Round 4: the same comparison also remembers a presenter's board for the check after the reconnection.
-  assert.match(source, /if \(payload\?\.reason === NETWORK_RECONNECT\) \{ lost\(\{ network: true \}\); if \(s\.board\.presenting \|\| s\.board\.own\) s\.board\.cut = true; \}/);
+  // Only the presenter's (#251 review B1): a learner with the canvas also has `own`.
+  assert.match(source, /if \(payload\?\.reason === NETWORK_RECONNECT\) \{ lost\(\{ network: true \}\); if \(s\.board\.presenting\) s\.board\.cut = true; \}/);
+  assert.ok(!/s\.board\.presenting \|\| s\.board\.own/.test(source), 'the board check never arms or counts for a learner\'s own board');
   assert.match(source, /export const NETWORK_RECONNECT = 'failover';/);
   // Closed still leaves, once.
   toolkit.emit('connection-change', { state: 'Closed', reason: 'ended by host' });
@@ -2526,6 +2528,86 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
     assert.ok(r.win.zmClient.sent.filter(text => text === WHITEBOARD_SIGNAL.open).length >= 2, 'the question is answered once the board is confirmed');
     await r.room.stop();
   }
+  // #251 review note 1: Zoom reports the presenter's board closed (status 0) between
+  // `Reconnecting` and the check: the card all the same.
+  {
+    let status = 2;
+    const r = await start(sdk({ capable: true, users: [HOST], status: () => status }));
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: NETWORK_RECONNECT });
+    status = 0;
+    r.toolkit.emit('whiteboard-status-change', 0);
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    await tick(60);
+    assert.deepEqual(r.lost, [{ presenter: true }], 'the board was presenting at Reconnecting');
+    assert.deepEqual(r.logs.filter(([event]) => event === 'whiteboard after reconnection').map(([, d]) => d), [{ status: 0 }]);
+    await r.room.stop();
+  }
+  // #251 review note 2: an answer already waiting on its timer is not sent while the board is in doubt.
+  {
+    let status = 2;
+    const r = await start(sdk({ capable: true, users: [HOST], status: () => status }), { boardAnswerMs: 15, boardCheckMs: 40 });
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('command-channel-message', { senderId: '7', text: WHITEBOARD_SIGNAL.ask });
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: NETWORK_RECONNECT });
+    status = 0;
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    await tick(25);
+    const opens = () => r.win.zmClient.sent.filter(text => text === WHITEBOARD_SIGNAL.open).length;
+    assert.equal(opens(), 1, 'the waiting answer stays silent while `cut`');
+    await tick(60);
+    assert.deepEqual(r.lost, [{ presenter: true }]);
+    assert.equal(opens(), 1, 'never « open » for a board Zoom closed');
+    await r.room.stop();
+  }
+  // #251 review B1: a learner with the canvas, its own network reconnection, the teacher's board
+  // still open (Zoom raises the learner's status 0 and a peer stop just after `Connected`, then the
+  // board again): no check, no card, no « fermé » line.
+  {
+    let status = 2;
+    const r = await start(sdk({ capable: true, users: [HOST, LEARNER], status: () => status }));
+    r.toolkit.emit('command-channel-message', { senderId: String(HOST.userId), text: WHITEBOARD_SIGNAL.open });
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Start', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: NETWORK_RECONNECT });
+    status = 0;
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    r.toolkit.emit('whiteboard-status-change', 0);
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Stop', userId: HOST.userId });
+    await tick(60);
+    assert.deepEqual(r.lost, [], 'no card and no line for the learner');
+    assert.ok(!r.logs.some(([event]) => event === 'whiteboard after reconnection' || event === 'whiteboard lost'), 'the check is the presenter\'s only');
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Start', userId: HOST.userId });
+    status = 2; r.toolkit.emit('whiteboard-status-change', 2);
+    assert.deepEqual(r.board.at(-1), { open: true, readOnly: false }, 'the learner still sees the board, never as presenter');
+    await tick(60);
+    assert.deepEqual(r.lost, []);
+    // Later, outside the settling window, Zoom's stop without the teacher's marker is the line as before.
+    r.toolkit.emit('user-removed', [HOST]);
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Stop', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 0);
+    await tick(60);
+    assert.deepEqual(r.lost, [{ presenter: false }]);
+    await r.room.stop();
+  }
+  // The teacher's reconnection while a learner with the canvas watches: the teacher gets the card.
+  // (Covered by the first case above; the learner's side follows its marker as before.)
+  // #251 review note 3: a learner with the canvas moved into a group; the main room's board stop
+  // arrives just after the move's `Connected`: no « fermé » line.
+  {
+    const r = await start(sdk({ capable: true, users: [HOST, LEARNER], status: () => 0 }));
+    r.toolkit.emit('command-channel-message', { senderId: String(HOST.userId), text: WHITEBOARD_SIGNAL.open });
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Start', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: 'move to subsession' });
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Stop', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 0);
+    await tick(60);
+    assert.deepEqual(r.board.at(-1), { open: false, readOnly: false });
+    assert.deepEqual(r.lost, [], 'a stop that belongs to the move');
+    await r.room.stop();
+  }
   // A move into a group is not a network reconnection: no check, no card.
   {
     const r = await start(sdk({ capable: true, users: [HOST], status: () => 0 }));
@@ -2600,9 +2682,18 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   assert.ok(!/preventDefault/.test(component.slice(component.indexOf('const BIG_TOUCHES'), component.indexOf('const ROOM_STYLE'))), 'the room never cancels a touch itself');
   assert.ok(!/@media/.test(component.slice(component.indexOf('const BIG_STYLE'), component.indexOf('const ROOM_STYLE'))), 'no media query: nothing applies without data-big');
   assert.match(component, /\{bigAvailable && showRoom && !bigOn && \(/);
+  // #251 review note 5: « Voir en grand » follows the toolkit's changes at once (one observer per
+  // effect, a frame at most), and a tap before the picture is sized is kept until it is.
+  assert.equal((component.match(/const stopWatch = watchRoom\(container\.current, (look|measure)\);/g) || []).length, 2);
+  assert.ok(component.includes("observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });"));
+  assert.ok(component.includes('bigAsked.current = !size;') && component.includes('if (there && bigAsked.current) {'));
   // The guide.
   const guide = read('src/app/(admin)/teacher-portal/online/page.jsx');
-  assert.ok(guide.includes('Exportez le tableau (PNG) avant de le fermer ou régulièrement pendant un long exercice.'));
+  // #251 review note 6: one story for export and reopening.
+  assert.ok(guide.includes('Le contenu d’un tableau blanc fermé ne peut pas être récupéré : en le fermant, choisissez « Exporter et fermer » pour en garder une copie (PDF).'));
+  assert.ok(guide.includes('menu ☰ en haut à gauche du tableau, puis « Exporter » (en PDF ou en PNG, selon ce que Zoom propose)'));
+  assert.ok(guide.includes('« Rouvrir le tableau blanc » ouvre un nouveau tableau, vide.'));
+  assert.ok(!/ne peut pas être rouvert|Exportez le tableau \(PNG\)|rouvrez-le/.test(guide), 'no « cannot be reopened » beside « Rouvrir », no PNG-only line');
   assert.ok(guide.includes('« Participer », en haut du tableau, sert seulement à suivre de nouveau votre vue'));
   assert.ok(guide.includes('N’insérez pas d’objet « Dessin »'));
   assert.ok(guide.includes('touche P (ou « Tous les outils » puis « Stylo »)') && !guide.includes('« + » puis « Stylo »'), 'the guide uses the hint\'s wording (owner, 2026-12-02)');

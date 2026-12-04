@@ -19,6 +19,9 @@
 //         not offered;
 //   R4-3b after 200 s without any input the learner draws with « p » again: the teacher's
 //         canvas changes;
+//   R4-7  (#251 review B1) the learner's network is cut for 30 s with the board open (Zoom
+//         reconnects the learner's page): the learner gets neither the teacher's card nor the
+//         closed line, and still sees the board; the teacher's board stays open;
 //   R4-5  the teacher's network is cut for 31 s (Zoom reconnects the page as a new
 //         participant and closes the whiteboard): the teacher gets the card « La connexion
 //         a été perdue… » with « Rouvrir le tableau blanc »; the learner and the phones get
@@ -38,6 +41,7 @@ import { chromium } from '@playwright/test';
 import { buildRoomHarness, serveRoomHarness } from './lib/online-room-harness.mjs';
 import { createZoomVideoProvider } from '../src/lib/online/provider/zoom-video.mjs';
 import { BOARD_LOST_TEXT, BOARD_CLOSED_TEXT, BIG_VIEW_TEXT, NOTICE_MS } from '../src/lib/online/room-notice.mjs';
+import { BOARD_CHECK_MS, BOARD_CLOSE_GRACE_MS } from '../src/lib/online/zoom-room-session.mjs';
 
 process.env.NODE_ENV = 'production';
 delete process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -253,6 +257,22 @@ try {
   await learner.waitForTimeout(IDLE_MS);
   const second = await penStroke(learner, teacher, 0.72);
   pass(`R4-3b. after ${Math.round(IDLE_MS / 1000)} s idle the learner draws with « p » again; the teacher's canvas changes`, second.changed > 150, { ...second, idleMs: IDLE_MS });
+
+  // R4-7: the learner's own reconnection with the teacher's board open.
+  const learnerCutAt = Date.now();
+  await learner.context().setOffline(true);
+  await learner.waitForTimeout(30000);
+  await learner.context().setOffline(false);
+  const learnerBack = await (async () => { for (const end = Date.now() + 90000; Date.now() < end;) { if (report.people.learner.connection.some(c => c.at >= learnerCutAt && c.state === 'Connected')) return true; await pause(500); } return false; })();
+  await pause(BOARD_CHECK_MS + BOARD_CLOSE_GRACE_MS + 8000);
+  const learnerSees = await untilStatus(learner, 2, 30000);
+  await shot(learner, 'R4-7-learner-after-reconnection');
+  const learnerAlarms = { card: shownSince('learner', 'lost', learnerCutAt).filter(e => e.on).length, closed: shownSince('learner', 'closed', learnerCutAt).filter(e => e.on).length };
+  const teacherAlarms = { card: shownSince('teacher', 'lost', learnerCutAt).filter(e => e.on).length, closed: shownSince('teacher', 'closed', learnerCutAt).filter(e => e.on).length };
+  pass('R4-7. a laptop learner offline 30 s with the board open gets no card and no closed line, and still sees the board',
+    learnerBack && learnerSees && learnerAlarms.card === 0 && learnerAlarms.closed === 0 && teacherAlarms.card === 0 && await status(teacher) === 2,
+    { learnerBack, learnerSees, learnerAlarms, teacherAlarms, connection: report.people.learner.connection.filter(c => c.at >= learnerCutAt).map(c => `${c.state}${c.reason ? `:${c.reason}` : ''}`),
+      trace: report.people.learner.trace.filter(l => /after reconnection|lost|connection lost/.test(l)) });
 
   // R4-5.
   const cutAt = Date.now();

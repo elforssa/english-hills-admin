@@ -100,12 +100,15 @@
 //   - a board closed by the teacher's reconnection (S3b): when Zoom reconnects the
 //     presenter for the network (`failover`), the room reads the SDK's public
 //     `getWhiteboardStatus()` BOARD_CHECK_MS after `Connected`; if the board is not in
-//     progress any more it is closed the usual way (the `closed` marker as before) and
-//     `onBoardLost({ presenter: true })` tells the page. A learner whose board closes
-//     because the presenter is gone, or by Zoom's peer stop without the presenter's
-//     `closed` marker within BOARD_CLOSE_GRACE_MS, gets `onBoardLost({ presenter: false })`.
-//     A move into a group or the participant's own reconnection never counts. No marker is
-//     added or changed. `board.reopen()` clicks the toolkit's own whiteboard button
+//     progress any more the page's state follows without sending any marker (nobody else
+//     has the board any more) and `onBoardLost({ presenter: true })` tells the page. Only
+//     the presenter at `Reconnecting` is checked (a learner with the canvas also has its
+//     own board, which is not the teacher's); a board Zoom reports closed before the check
+//     still counts. A learner whose board closes because the presenter is gone, or by
+//     Zoom's peer stop without the presenter's `closed` marker within BOARD_CLOSE_GRACE_MS,
+//     gets `onBoardLost({ presenter: false })`. A move into a group or the participant's own
+//     reconnection never counts: a stop Zoom raises within BOARD_CHECK_MS of a
+//     reconnection's `Connected` belongs to that move. No marker is added or changed. `board.reopen()` clicks the toolkit's own whiteboard button
 //     (`#uikit-footer-whiteboard`), the toolkit's public path; false when it is not there.
 
 import { whiteboardCapability, cspBlockedDetail, watchBoardOverlays, WHITEBOARD_SIGNAL } from './zoom-whiteboard.mjs';
@@ -163,7 +166,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
   const s = { stopped: false, silent: false, ended: false, joined: false, attempting: false, toolkit: null, watchdog: null,
     teardown: null, settle: null, people: new Map(), groupsTraced: false, stopCameraWatch: null,
     board: { own: false, peer: false, told: null, waiting: new Set(), presenting: false, open: false, readOnly: false, shownPresenting: false, traced: false, answered: -Infinity, answer: null,
-      cut: false, check: null, closedMarkerAt: -Infinity, grace: null }, stopOverlays: null,
+      cut: false, check: null, closedMarkerAt: -Infinity, grace: null, movedAt: -Infinity }, stopOverlays: null,
     blocked: new Set(), hands: null, closed: null, jwt: false,
     newer: { afterChannel: false, sent: -Infinity, timer: null }, audio: null, moving: false, sharing: false,
     group: { inGroup: false, canReturn: false, pending: false, timer: null }, stopTexts: null,
@@ -312,6 +315,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     const state = payload?.state;
     log('connection', { state, code: payload?.errorCode, reason: payload?.reason });
     if (state === 'Connected') {
+      const moved = s.moving;
       s.joined = true; s.moving = false; settled();
       lost({ network: false, offline: false });
       readAudio({ first: true });
@@ -320,6 +324,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
       const corrected = correctGroupTimer(win, seconds => log('groups open', { timer: seconds ? `${seconds}s` : 'off' }));
       if (!s.groupsTraced) { s.groupsTraced = true; log('groups timer', { correction: corrected ? 'on' : 'off' }); }
       askBoard();
+      if (moved) s.board.movedAt = Date.now();
       if (s.board.cut) checkBoardAfterCut();
       s.hands?.connected();
       readGroup();
@@ -330,7 +335,7 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     // the presenter's page said may be stale: forget it, and ask again once connected.
     // A share seen before the move is forgotten too (#242 review, note 2): the share Zoom
     // reports after it, in the group or back in the main room, is a new one with its notice.
-    else if (state === 'Reconnecting') { if (payload?.reason === NETWORK_RECONNECT) { lost({ network: true }); if (s.board.presenting || s.board.own) s.board.cut = true; } stopBoardCheck(); stopGrace(); s.warned.clear(); s.moving = true; s.people.clear(); log('room move', { reason: payload?.reason }); s.board.waiting.clear(); board({ told: null }); share(false); s.hands?.reconnecting(); setGroup({ inGroup: false }); }
+    else if (state === 'Reconnecting') { if (payload?.reason === NETWORK_RECONNECT) { lost({ network: true }); if (s.board.presenting) s.board.cut = true; } stopBoardCheck(); stopGrace(); s.warned.clear(); s.moving = true; s.people.clear(); log('room move', { reason: payload?.reason }); s.board.waiting.clear(); board({ told: null }); share(false); s.hands?.reconnecting(); setGroup({ inGroup: false }); }
     else if (state === 'Fail') { settled(); lost({ network: false, offline: false }); fail({ code: payload?.errorCode, reason: payload?.reason }); }
     else if (state === 'Closed') {
       settled(); lost({ network: false, offline: false }); s.board.cut = false; stopBoardCheck(); stopGrace(); s.board.waiting.clear(); stopAnswer(); board({ own: false, peer: false, told: null, presenting: false }); share(false); s.hands?.closed(); setGroup({ inGroup: false });
@@ -360,8 +365,9 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     return wasOpen && !open;
   }
   // S3b, the presenter: the board is read again once Zoom has reconnected this page for the
-  // network. Not in progress any more: closed as if Zoom had said so (the `closed` marker as
-  // before), and the page is told it was lost.
+  // network. Not in progress any more: the page's state follows without a marker, and the
+  // page is told it was lost. `cut` is only set for the presenter at `Reconnecting`, so a
+  // board Zoom already reported closed (status 0 before the check) still gets the card.
   function stopBoardCheck() { if (s.board.check) { clearTimeout(s.board.check); s.board.check = null; } }
   function checkBoardAfterCut() {
     stopBoardCheck();
@@ -377,9 +383,8 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
       if (status !== BOARD_CLOSED) { answerBoard(); return; }
       // Closed: nobody else has it any more (their boards closed with this page's old
       // identity), so the page's state follows without a marker.
-      const was = s.board.presenting || s.board.own;
       s.board.presenting = false; stopAnswer(); board({ own: false });
-      if (was) boardLost(true);
+      boardLost(true);
     }, boardCheckMs);
   }
   function boardLost(presenter) {
@@ -389,8 +394,11 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
   // S3b, a learner: the board closed under Zoom's peer stop or with its presenter gone. The
   // presenter's own `closed` marker (shortly before or after) means the teacher closed it.
   function stopGrace() { if (s.board.grace) { clearTimeout(s.board.grace); s.board.grace = null; } }
-  function viewerClosed() {
+  // A stop Zoom raises (peer or own status) just after a reconnection's `Connected` belongs to
+  // that move (a group's, or the learner's own network one), never to the teacher.
+  function viewerClosed({ zoom = false } = {}) {
     if (s.board.presenting || s.moving || !s.joined || s.stopped) return;
+    if (zoom && Date.now() - s.board.movedAt < boardCheckMs) return;
     const at = Date.now();
     stopGrace();
     s.board.grace = setTimeout(() => {
@@ -421,9 +429,10 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
   // asking and appearing again) gets one answer at once and one more when the interval
   // is over, which reaches those whose channel was not ready for the first.
   const stopAnswer = () => { if (s.board.answer) { clearTimeout(s.board.answer); s.board.answer = null; } };
-  const sendAnswer = () => { s.board.answer = null; if (!s.board.presenting || s.stopped) return; s.board.answered = Date.now(); tellBoard(WHITEBOARD_SIGNAL.open); };
+  const sendAnswer = () => { s.board.answer = null; if (!s.board.presenting || s.board.cut || s.stopped) return; s.board.answered = Date.now(); tellBoard(WHITEBOARD_SIGNAL.open); };
   // While the presenter's board is in doubt after a network reconnection (`cut`, round 4) the
-  // page does not answer: Zoom may have closed it, and « open » would be false.
+  // page does not answer, nor does an answer already waiting on its timer: Zoom may have
+  // closed it, and « open » would be false. The check answers once the board is confirmed.
   const answerBoard = () => {
     if (!s.board.presenting || s.board.answer || s.board.cut) return;
     const wait = s.board.answered + boardAnswerMs - Date.now();
@@ -468,9 +477,9 @@ export function startZoomRoom({ loadToolkit, preloadMedia, container, config, la
     if (starts) { stopAnswer(); s.board.answered = Date.now(); tellBoard(WHITEBOARD_SIGNAL.open); }
     else if (stops) { stopAnswer(); tellBoard(WHITEBOARD_SIGNAL.closed); }
     // A viewer's board that closes here (Zoom's own stop after the presenter is gone).
-    else if (closedHere) viewerClosed();
+    else if (closedHere) viewerClosed({ zoom: true });
   };
-  const onBoardPeer = payload => { if (payload?.action === 'Start') board({ peer: true }); else if (payload?.action === 'Stop' && board({ peer: false })) viewerClosed(); };
+  const onBoardPeer = payload => { if (payload?.action === 'Start') board({ peer: true }); else if (payload?.action === 'Stop' && board({ peer: false })) viewerClosed({ zoom: true }); };
   // « open » and « closed » are believed only from the host or a manager, as Zoom lists
   // them. A marker can arrive before its sender is in this participant's list (just
   // after a join): it waits for the sender to appear. Each sender waits on its own, so

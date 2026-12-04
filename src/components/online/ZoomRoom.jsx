@@ -249,6 +249,14 @@ export const BIG_SHARE = `${MOBILE_ROOM} .uikit-main-content div.bg-black:has(> 
 const BIG = BIG_SHARE.replace(MOBILE_ROOM, `${MOBILE_ROOM}[data-big="on"]`);
 const BIG_TOUCHES = ['touchstart', 'touchmove', 'touchend', 'touchcancel'];
 const keepTouch = event => event.stopPropagation();
+// Calls `then` once a frame at most while the toolkit changes the room (nodes or their style).
+function watchRoom(root, then) {
+  if (!root || typeof MutationObserver === 'undefined') return () => {};
+  let frame = 0;
+  const observer = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; then(); }); });
+  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+  return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); };
+}
 const BIG_STYLE = `${BIG} { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; transform: none !important; z-index: 20 !important; overflow-x: auto !important; overflow-y: hidden !important; overscroll-behavior: contain !important; touch-action: pan-x pinch-zoom !important; pointer-events: auto !important; visibility: visible !important; justify-content: flex-start !important; }
 ${BIG} > div.react-draggable { transform: none !important; flex: none !important; margin-inline: auto !important; width: max(100%, var(--eh-big-pw)) !important; height: 100% !important; justify-content: flex-start !important; }
 ${BIG} video-player-container { margin-inline: auto !important; }
@@ -474,22 +482,36 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
     return () => query.removeEventListener?.('change', onTurn);
   }, [turning]);
   // « Voir en grand »: offered on the toolkit's mobile layout held upright, while a share or the
-  // whiteboard is in the room (the share's box is looked for once a second while sharing).
+  // whiteboard is in the room. The share's box is looked for as soon as the toolkit changes the
+  // room (#251 review note 5: a mutation observer, at most once a frame; the 1 s timer is only a
+  // fallback), and a tap before the toolkit has sized the picture is kept until it has.
   const showRoom = !closing && !lost;
+  const bigAsked = useRef(false);
+  const measureBig = () => {
+    const box = container.current;
+    const area = box?.querySelector('.uikit-main-content')?.getBoundingClientRect();
+    const picture = box?.querySelector(`${BIG_SHARE} video-player-container > div`);
+    return bigViewSize(area && { width: area.width, height: area.height }, picture && { width: px(picture.style.width), height: px(picture.style.height) });
+  };
   useEffect(() => {
-    if (!sharing || !showRoom) { setBigAvailable(false); setBig(null); return undefined; }
+    if (!sharing || !showRoom) { bigAsked.current = false; setBigAvailable(false); setBig(null); return undefined; }
     let query = null;
     try { query = window.matchMedia(PORTRAIT_PHONE); } catch { /* no media queries */ }
     const look = () => {
       const upright = !!query?.matches;
       const there = upright && !!document.querySelector(BIG_SHARE);
       setBigAvailable(there);
-      if (!upright) setBig(null);
+      if (!upright) { bigAsked.current = false; setBig(null); return; }
+      if (there && bigAsked.current) {
+        const size = measureBig();
+        if (size) { bigAsked.current = false; console.info(`[online room] ${new Date().toISOString()} big view open=yes`); setBig(size); }
+      }
     };
+    const stopWatch = watchRoom(container.current, look);
     look();
     const timer = setInterval(look, 1000);
     query?.addEventListener?.('change', look);
-    return () => { clearInterval(timer); query?.removeEventListener?.('change', look); };
+    return () => { stopWatch(); clearInterval(timer); query?.removeEventListener?.('change', look); };
   }, [sharing, showRoom]);
   // While big: the box takes the video area; the picture keeps the shape the toolkit gave it, at the area's full height.
   const bigOn = big !== null && bigAvailable;
@@ -505,20 +527,19 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
       const size = bigViewSize(area && { width: area.width, height: area.height }, picture && { width: px(picture.style.width), height: px(picture.style.height) });
       if (size) setBig(current => (current && current.picture.width === size.picture.width && current.picture.height === size.picture.height ? current : size));
     };
+    const stopWatch = watchRoom(container.current, measure);
     measure();
     const timer = setInterval(measure, 1000);
     window.addEventListener('resize', measure);
     return () => {
-      clearInterval(timer); window.removeEventListener('resize', measure);
+      stopWatch(); clearInterval(timer); window.removeEventListener('resize', measure);
       for (const share of held) for (const type of BIG_TOUCHES) share.removeEventListener(type, keepTouch);
     };
   }, [bigOn]);
   const openBig = () => {
-    const box = container.current;
-    const area = box?.querySelector('.uikit-main-content')?.getBoundingClientRect();
-    const picture = box?.querySelector(`${BIG_SHARE} video-player-container > div`);
-    const size = bigViewSize(area && { width: area.width, height: area.height }, picture && { width: px(picture.style.width), height: px(picture.style.height) });
-    console.info(`[online room] ${new Date().toISOString()} big view open=${size ? 'yes' : 'no'}`);
+    const size = measureBig();
+    bigAsked.current = !size;
+    console.info(`[online room] ${new Date().toISOString()} big view open=${size ? 'yes' : 'pending'}`);
     if (size) setBig(size);
   };
   const bigStyle = bigOn && big.picture ? { '--eh-big-pw': `${big.picture.width}px`, '--eh-big-ph': `${big.picture.height}px` } : undefined;
