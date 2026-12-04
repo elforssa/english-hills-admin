@@ -12,9 +12,10 @@ update public.profiles set role=case right(id::text,1)
  when '1' then 'director' when '2' then 'admin' when '3' then 'receptionist'
  when '4' then 'teacher' when '5' then 'parent' else 'student' end
 where id::text like '96000000-%';
-insert into public.teachers(id,full_name,email,telephone,contract_type,taux_horaire,salaire_mensuel,iban,notes)
+-- TPF-r1 (145): the pay columns are gone; notes and contract_type are the HR fields left.
+insert into public.teachers(id,full_name,email,telephone,contract_type,notes)
  values('96000000-0000-0000-0000-000000000010','Batch teacher','batch1-teacher@example.test',
- '0611111111','Freelance',900,10000,'PRIVATE-BANK','PRIVATE-HR');
+ '0611111111','Freelance','PRIVATE-HR');
 insert into public.students(id,full_name,email,status,session_type,niveau_cefr)
  values('96000000-0000-0000-0000-000000000020','Batch learner','batch1-student@example.test',
  'Enrolled','Yearly','Child 1');
@@ -173,7 +174,7 @@ select pg_temp.invalid($q$select public.save_receptionist_group('96000000-0000-0
 do $$ begin
  update public.students set full_name='forged' where id='96000000-0000-0000-0000-000000000020';
  if found then raise exception 'Direct student UPDATE allowed'; end if;
- update public.teachers set iban='forged' where id='96000000-0000-0000-0000-000000000010';
+ update public.teachers set notes='forged' where id='96000000-0000-0000-0000-000000000010';
  if found then raise exception 'Direct teacher UPDATE allowed'; end if;
  update public.enrollments set status='Validated' where id='96000000-0000-0000-0000-000000000040';
  if found then raise exception 'Direct confirmation allowed'; end if;

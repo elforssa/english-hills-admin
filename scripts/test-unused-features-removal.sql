@@ -189,9 +189,15 @@ do $$ declare t text; begin
   perform pg_temp.ok(to_regprocedure('public.report_payroll_by_teacher(integer)') is null
     and to_regprocedure('public.reserve_premium_homework_asset(uuid,uuid)') is null
     and to_regprocedure('public.can_access_premium_group(uuid)') is null, 'the removed functions are gone');
-  -- Teacher pay columns are kept (owner decision).
+  -- 144 kept the teacher pay columns (owner decision); migration 145 (plan TPF-r1) removes
+  -- them. contract_type stays in both. This suite also runs at 144 in the 143 → 144
+  -- rehearsal, so the expectation follows the ledger.
   perform pg_temp.ok((select count(*) from pg_attribute where attrelid = 'public.teachers'::regclass and not attisdropped
-    and attname in ('taux_horaire', 'salaire_mensuel', 'iban', 'contract_type')) = 4, 'teacher pay columns kept');
+    and attname = 'contract_type') = 1, 'contract_type kept');
+  perform pg_temp.ok((select count(*) from pg_attribute where attrelid = 'public.teachers'::regclass and not attisdropped
+    and attname in ('taux_horaire', 'salaire_mensuel', 'iban'))
+    = case when exists (select 1 from supabase_migrations.schema_migrations where version = '145') then 0 else 3 end,
+    'teacher pay columns: kept by 144, absent once 145 is applied');
 end $$;
 select pg_temp.act(4);
 select pg_temp.ok(public.teacher_can_see_student(pg_temp.id(200)) and not public.teacher_can_see_student(pg_temp.id(201)),

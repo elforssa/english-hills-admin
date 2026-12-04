@@ -19,6 +19,11 @@ import { useAuth } from '@/context/AuthContext';
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
 const CERTS = ['CELTA','DELTA','TKT','Licence','Master','Autre'];
+// TPF-r1 (T-N1): the fields the direction's save sends, and nothing else. A record loaded
+// before migration 145 still carries the three removed pay keys; an explicit list keeps
+// them, and any other column this form does not edit, out of every insert and update.
+// scripts/test-teacher-pay-fields-145-upgrade.mjs reads this list.
+const DIRECTION_FIELDS = ['full_name', 'telephone', 'email', 'contract_type', 'certifications', 'niveaux_autorises', 'photo_url', 'notes'];
 const LEVEL_SECTIONS = [
   ['Yearly', YEARLY_LEVELS],
   ['Adults', ADULT_LEVELS],
@@ -31,8 +36,8 @@ export default function TeacherForm() {
   const router = useRouter();
   const qc = useQueryClient();
   const isEdit = Boolean(id);
-  // RPW-r2 items 18, 18p, 19: one form for every staff role. A role without the pay view
-  // (reception) saves through its command: no contract, salary, rate or IBAN, ever.
+  // RPW-r2 items 18, 18p, 19: one form for every staff role. A role without the
+  // compensation view (reception) saves through its command: never the contract type.
   const { role } = useAuth();
   const viaCommand = !hasCapability(role, 'canViewTeacherCompensation');
   const [version, setVersion] = useState(null);
@@ -42,8 +47,7 @@ export default function TeacherForm() {
   const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState({
     full_name: '', telephone: '', email: '', contract_type: 'Freelance',
-    certifications: [], niveaux_autorises: [], taux_horaire: '', salaire_mensuel: '',
-    iban: '', photo_url: '', notes: '',
+    certifications: [], niveaux_autorises: [], photo_url: '', notes: '',
   });
 
   const show = (row) => {
@@ -120,7 +124,7 @@ export default function TeacherForm() {
     e.preventDefault();
     setSaving(true);
     if (viaCommand) { await saveViaCommand(); return; }
-    const data = { ...form, taux_horaire: parseFloat(form.taux_horaire) || null, salaire_mensuel: parseFloat(form.salaire_mensuel) || null };
+    const data = Object.fromEntries(DIRECTION_FIELDS.map(k => [k, form[k]]));
     try {
       if (isEdit) {
         await entities.Teacher.update(id, data);
@@ -158,19 +162,13 @@ export default function TeacherForm() {
           <div className="col-span-2"><label htmlFor="teacher_full_name" className={labelClass}>Nom complet *</label><input id="teacher_full_name" className={inputClass} value={form.full_name} onChange={e => set('full_name', e.target.value)} required /></div>
           <div><label htmlFor="teacher_telephone" className={labelClass}>Téléphone</label><input id="teacher_telephone" className={inputClass} value={form.telephone || ''} onChange={e => set('telephone', e.target.value)} /></div>
           <div><label htmlFor="teacher_email" className={labelClass}>Email{viaCommand ? ' *' : ''}</label><input id="teacher_email" type="email" required={viaCommand} className={inputClass} value={form.email || ''} onChange={e => set('email', e.target.value)} /></div>
-          {viaCommand && <p className="col-span-2 text-xs text-muted-foreground">Le contrat et la rémunération sont complétés par la direction.</p>}
-          {!viaCommand && <><div>
+          {viaCommand && <p className="col-span-2 text-xs text-muted-foreground">Le type de contrat est complété par la direction.</p>}
+          {!viaCommand && <div>
             <label className={labelClass}>Type de contrat</label>
             <select className={inputClass} value={form.contract_type} onChange={e => set('contract_type', e.target.value)}>
               <option>Employé</option><option>Freelance</option>
             </select>
-          </div>
-          {form.contract_type === 'Employé' ? (
-            <div><label className={labelClass}>Salaire mensuel (MAD)</label><input type="number" className={inputClass} value={form.salaire_mensuel || ''} onChange={e => set('salaire_mensuel', e.target.value)} /></div>
-          ) : (
-            <div><label className={labelClass}>Taux horaire (MAD)</label><input type="number" className={inputClass} value={form.taux_horaire || ''} onChange={e => set('taux_horaire', e.target.value)} /></div>
-          )}
-          <div className="col-span-2"><label className={labelClass}>IBAN (virement salaire)</label><input className={inputClass} value={form.iban || ''} onChange={e => set('iban', e.target.value)} placeholder="MA64 ..." /></div></>}
+          </div>}
           <div className="col-span-2">
             <label className={labelClass}>Niveaux autorisés</label>
             <div className="space-y-3 mt-2">

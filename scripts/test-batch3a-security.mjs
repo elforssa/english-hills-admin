@@ -33,7 +33,9 @@ const run='batch3a-'+randomUUID(), password=randomBytes(24).toString('base64url'
 const roles=['pending','parent','student','teacher','admin','director'];
 const users=[], records={}, service={service:true};
 let checks=0;
-const hidden=['salaire_mensuel','taux_horaire','iban','notes','contract_type','telephone','photo_url','certifications','niveaux_autorises','created_at','updated_at','deleted_at'];
+// TPF-r1 (145): the pay columns are gone; notes and contract_type are the sensitive HR
+// columns left, and every probe that used a pay column now uses one of them.
+const hidden=['notes','contract_type','telephone','photo_url','certifications','niveaux_autorises','created_at','updated_at','deleted_at'];
 async function request(actor,path,method='GET',body,extraHeaders={}) {
   const res=await fetch(base+path,{method,redirect:'error',signal:AbortSignal.timeout(20000),
     headers:{apikey:actor?.service?env.SUPABASE_SERVICE_ROLE_KEY:env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
@@ -91,7 +93,7 @@ try {
   const missing=await makeUser('pending','missing');
   sql(`delete from public.profiles where id='${missing.id}';`);
   missing.role='missing';
-  const hr={salaire_mensuel:12345.67,taux_horaire:321.09,iban:'SYNTHETIC-PRIVATE-IBAN',notes:'SYNTHETIC-HR-NOTE',contract_type:'Employé',telephone:'0000000000',certifications:['private'],niveaux_autorises:['A1']};
+  const hr={notes:'SYNTHETIC-HR-NOTE',contract_type:'Employé',telephone:'0000000000',certifications:['private'],niveaux_autorises:['A1']};
   const t1=await create('teachers',{full_name:run+' Teacher One',email:teacher.email,...hr},admin);
   const t2=await create('teachers',{full_name:run+' Teacher Two',email:teacher2.email,...hr},director);
   const archived=await create('teachers',{full_name:run+' Archived',email:run+'-archived@example.invalid',...hr,deleted_at:new Date().toISOString()});
@@ -123,18 +125,33 @@ try {
   (records.dismissal_logs??=[]).push(pickup.id); checks+=4;
   for(const actor of [null,...users]) {
     const privileged=['admin','director'].includes(actor?.role);
-    for(const select of ['*','id,salaire_mensuel,taux_horaire,iban,notes']) {
+    for(const select of ['*','id,contract_type,notes']) {
       const r=await request(actor,`/rest/v1/teachers?id=eq.${t1.id}&select=${select}`);
-      if(privileged) { assert.equal(ok(r)[0].iban,hr.iban); assert.equal(r.data[0].salaire_mensuel,hr.salaire_mensuel); }
+      if(privileged) { assert.equal(ok(r)[0].notes,hr.notes); assert.equal(r.data[0].contract_type,hr.contract_type); }
       else blockedRead(r);
       checks++;
+    }
+    // TPF-r1 (145): a request that names a removed pay column is an unknown column for every
+    // role, director included: never a value, never a different answer per role.
+    for(const select of ['id,iban','id,salaire_mensuel','id,taux_horaire']) {
+      const r=await request(actor,`/rest/v1/teachers?id=eq.${t1.id}&select=${select}`);
+      assert.equal(r.status,400,`${actor?.role??'anon'} ${select}: ${JSON.stringify(r.data)}`);
+      assert.equal(r.data?.code,'42703',`${actor?.role??'anon'} ${select}: ${JSON.stringify(r.data)}`);
+      checks++;
+    }
+    for(const patch of [{iban:'FORGED'},{taux_horaire:9999}]) {
+      const before=snapshot('teachers',t1.id);
+      const r=await request(actor,`/rest/v1/teachers?id=eq.${t1.id}`,'PATCH',patch);
+      assert.equal(r.status,400,`${actor?.role??'anon'} PATCH ${Object.keys(patch)[0]}: ${JSON.stringify(r.data)}`);
+      assert.equal(r.data?.code,'PGRST204',`${actor?.role??'anon'} PATCH ${Object.keys(patch)[0]}: ${JSON.stringify(r.data)}`);
+      assert.equal(snapshot('teachers',t1.id),before); checks++;
     }
     // Plan UFR-r1 Release B (144): the payroll table is dropped; no role, director included, reaches it.
     const pay=await request(actor,`/rest/v1/payroll?teacher_id=eq.${t1.id}&select=*`);
     assert.equal(pay.status,404,'payroll is gone for '+(actor?.role??'anon'));
     const embedded=await request(actor,`/rest/v1/groups?id=eq.${g1.id}&select=id,teachers(*)`);
     if(embedded.ok) for(const row of embedded.data) {
-      if(privileged) assert.equal(row.teachers.iban,hr.iban);
+      if(privileged) assert.equal(row.teachers.notes,hr.notes);
       else assert.equal(row.teachers,null);
     } else assert.ok([401,403].includes(embedded.status));
     // PRF-r2 D7: families lose the directory; a teacher reads only the own row.
@@ -153,7 +170,7 @@ try {
       assert.deepEqual(ok(await rpc(actor,'get_teacher_directory',{p_teacher_id:archived.id})),[]);
     } else assert.ok([401,403].includes(directory.status));
     checks+=3;
-    for(const patch of [{salaire_mensuel:999999},{taux_horaire:9999},{iban:'FORGED'},{notes:'FORGED'},{email:run+'-forged@example.invalid'}]) {
+    for(const patch of [{contract_type:'Freelance'},{contract_type:null},{notes:'FORGED-HR'},{notes:'FORGED'},{email:run+'-forged@example.invalid'}]) {
       const before=snapshot('teachers',t1.id);
       const r=await request(actor,`/rest/v1/teachers?id=eq.${t1.id}`,'PATCH',patch);
       if(privileged) {
@@ -176,7 +193,7 @@ try {
   }
   console.log('PASS table/directory role matrix (payroll gone for every role), embedded reads and protected-field mutations');
   for(const actor of [teacher,parent,student,admin,director]) {
-    for(const query of ['select=iban','select=*,teachers(*)','iban=eq.SYNTHETIC-PRIVATE-IBAN','order=salaire_mensuel']) {
+    for(const query of ['select=notes','select=*,teachers(*)','notes=eq.SYNTHETIC-HR-NOTE','order=contract_type']) {
       const result=await request(actor,'/rest/v1/rpc/get_teacher_directory?'+query,'POST',{});
       // Families are refused outright since PRF-r2; staff and teachers still meet the fixed projection.
       assert.ok((actor===parent||actor===student?[400,403,404]:[400,404]).includes(result.status),JSON.stringify(result)); checks++;

@@ -219,11 +219,11 @@ The owner's rule for a release that deletes data or drops objects (migrations 14
 - the dump: `supabase db dump --linked` for roles, schema and data (sign-in data included), taken while no application write is in progress, with a read-only check that nothing was written during the dump;
 - the migration ledger exported as data, read-only (the dump does not carry it);
 - a privilege snapshot taken read-only from Production: tables, sequences, functions, column grants and default privileges;
-- the triggers the application put on platform tables (`auth`, `storage`), read from Production;
+- the triggers the application put on platform tables (`auth`, `storage`), read from Production for this kit and compared with those `restore_post.sql` re-creates (a difference changes the repository copy first, through a reviewed pull request);
 - per-table row counts read from Production just after the dump;
-- `restore_all.sh` and its helper files; `SHA256SUMS` over all of the above.
+- `restore_all.sh` and its helper files, copied from the reviewed copy in [`scripts/release-kit/`](../../scripts/release-kit/README.md) at a named commit of `main` (since plan TPF-r1), never from an older kit; `SHA256SUMS` over all of the above, the copied scripts included.
 
-**The dump files alone are not a backup.** Restored on their own they lose the migration ledger, the table, sequence, function and column privileges (a bare restore gives `anon` broad access again, undoing migration 143), the sign-up trigger on `auth.users` that creates profiles, and the three `receptionist_no_truncate` triggers on storage tables. **Always restore with the kit's `restore_all.sh`,** which restores the dump into an empty private database, re-creates those triggers, loads the ledger, aligns the privileges with the snapshot and compares them.
+**The dump files alone are not a backup.** Restored on their own they lose the migration ledger, the table, sequence, function and column privileges (a bare restore gives `anon` broad access again, undoing migration 143), the sign-up trigger on `auth.users` that creates profiles, and the three `receptionist_no_truncate` triggers on storage tables. **Always restore with the kit's `restore_all.sh`** (before the restore, compare the kit's copies with the repository's at the recorded commit, as [its README](../../scripts/release-kit/README.md#how-a-new-kit-obtains-and-verifies-them) says; any difference stops the restore), which restores the dump into an empty private database, re-creates those triggers, loads the ledger, aligns the privileges with the snapshot and compares them.
 
 **The proof.** Restore into a private local database and compare with Production, all of:
 - the table list and every table's row count (application tables and sign-in data must be equal);

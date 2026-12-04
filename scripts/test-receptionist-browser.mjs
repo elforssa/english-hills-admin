@@ -102,9 +102,9 @@ try {
       ('${multipleNext}','${multipleStudent}','Confirmed','Yearly','Child 1','2027/2028'),
       ('${levelEnrollment}','${levelStudent}','Confirmed','Yearly',null,'2026/2027'),
       ('${leaverEnrollment}','${leaverStudent}','Confirmed','Yearly','Child 1','2026/2027');
-    insert into public.teachers(id,full_name,email,telephone,contract_type,taux_horaire,salaire_mensuel,iban,notes)
+    insert into public.teachers(id,full_name,email,telephone,contract_type,notes)
       values('${teacher}','${teacherName}','${run}-teacher@example.invalid','0600000000',
-        'Freelance',900,10000,'PRIVATE-BANK','Operational note');
+        'Freelance','Operational note');
     insert into public.certificates(id,student_id,student_name,niveau_complete,date_emission)
       values('${certificate}','${youngStudent}','${youngName}','Child 1',current_date);`);
   browser = await chromium.launch({ headless: true });
@@ -630,7 +630,8 @@ try {
   for (const label of ['Type de contrat', 'IBAN (virement salaire)', 'Taux horaire (MAD)', 'Salaire mensuel (MAD)']) {
     assert.equal(await page.getByText(label, { exact: true }).count(), 0, `pay field hidden: ${label}`);
   }
-  const rawTeacher = await page.request.get(`${base}/rest/v1/teachers?select=id,iban,salaire_mensuel,taux_horaire,notes&id=eq.${teacher}`, { headers: authHeaders });
+  // TPF-r1 (145): the pay columns are gone; the raw read asks for the HR columns left.
+  const rawTeacher = await page.request.get(`${base}/rest/v1/teachers?select=id,contract_type,notes&id=eq.${teacher}`, { headers: authHeaders });
   assert([200, 401, 403].includes(rawTeacher.status()));
   if (rawTeacher.status() === 200) assert.deepEqual(await rawTeacher.json(), []);
   console.log('PASS authenticated teacher response projection and base-table HR isolation');
@@ -724,7 +725,7 @@ try {
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await page.waitForURL(/\/teachers\/[0-9a-f-]{36}$/);
   const newTeacher = new URL(page.url()).pathname.split('/').at(-1);
-  assert.equal(sql(`select email||':'||coalesce(contract_type,'none')||':'||coalesce(taux_horaire::text,'none') from public.teachers where id='${newTeacher}'`),
+  assert.equal(sql(`select email||':'||coalesce(contract_type,'none')||':'||coalesce(nullif(notes,''),'none') from public.teachers where id='${newTeacher}'`),
     `${run}-new-teacher@example.invalid:none:none`);
   await page.goto(app + `/teachers/${teacher}/edit`);
   await page.waitForFunction(() => document.querySelector('#teacher_notes')?.value === 'Operational note');
@@ -732,8 +733,8 @@ try {
   await page.getByRole('textbox', { name: 'Email' }).fill(`${run}-teacher2@example.invalid`);
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await page.waitForURL(app + `/teachers/${teacher}`);
-  assert.equal(sql(`select email||':'||notes||':'||iban||':'||taux_horaire::int from public.teachers where id='${teacher}'`),
-    `${run}-teacher2@example.invalid:RPW note réception:PRIVATE-BANK:900`, 'item 19: e-mail and notes saved, pay untouched');
+  assert.equal(sql(`select email||':'||notes||':'||contract_type from public.teachers where id='${teacher}'`),
+    `${run}-teacher2@example.invalid:RPW note réception:Freelance`, 'item 19: e-mail and notes saved, contract type untouched');
   console.log('PASS stage 3: group at creation, programme/source/e-mail (logged), pick-up adults, « Sortie des jeunes », grades, portfolios, certificates (view), « Ancien apprenant » and reopen, teacher record without pay, teacher e-mail and notes');
 
   // RPW-r2 stage 4, item 23: messages to a family, a teacher and the staff list; no free address,
