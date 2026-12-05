@@ -5,7 +5,8 @@
 // ends and never covers /login.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolveProfile, showsUnavailable } from '../src/lib/sessionProfile.mjs';
+import { resolveProfile, resolveModules, showsUnavailable } from '../src/lib/sessionProfile.mjs';
+import { effectiveModules, ALL_ON, MODULE_KEYS } from '../src/lib/modules.mjs';
 
 function client({ reads, recovery = { error: null } }) {
   const calls = [];
@@ -68,4 +69,33 @@ assert.match(source, /onSignOut=\{logout\}/);
 assert.match(source, />\s*Se déconnecter\s*</);
 assert.doesNotMatch(source.slice(source.indexOf('function ConnectionProblem')), /nouvel essai|automatique/i);
 checks += 8;
+// Module switches (plan MSW-r2, review I1): the role is decided first. Pending, no profile
+// or an unknown role: the switch read is ignored, whatever it returned (no re-read). A real
+// role: a failed or refused read is re-read once (apply_pending_role may have made the role
+// real after the parallel read), then the retry screen.
+{
+  const rows = MODULE_KEYS.map(module_key => ({ module_key, available: true, enabled: true }));
+  const failed = { data: null, error: { message: 'TypeError: fetch failed' } };
+  const refused = { data: null, error: { code: '42501', message: 'Forbidden' } };
+  const sbWith = (...answers) => { const calls = []; return { calls, sb: { rpc: async (name) => { calls.push(name); return answers.shift(); } } }; };
+  for (const role of ['pending', null, undefined, 'unknown']) for (const first of [failed, refused, { data: rows, error: null }, undefined]) {
+    const { sb, calls } = sbWith();
+    assert.deepEqual(await resolveModules(sb, role, first, effectiveModules), { status: 'ignored', modules: null });
+    assert.deepEqual(calls, [], 'no switch read is examined or repeated for a pending account'); checks += 1;
+  }
+  for (const role of ['director', 'admin', 'receptionist', 'teacher', 'parent', 'student']) {
+    assert.deepEqual(await resolveModules(sbWith().sb, role, { data: rows, error: null }, effectiveModules), { status: 'ok', modules: ALL_ON });
+    { const { sb, calls } = sbWith(failed); assert.deepEqual(await resolveModules(sb, role, failed, effectiveModules), { status: 'unavailable' }); assert.deepEqual(calls, ['get_module_switches']); }
+    assert.deepEqual(await resolveModules(sbWith(refused).sb, role, refused, effectiveModules), { status: 'unavailable' });
+    assert.deepEqual(await resolveModules(sbWith({ data: rows, error: null }).sb, role, refused, effectiveModules), { status: 'ok', modules: ALL_ON }, 'role made real after the parallel read');
+    const thrower = { rpc: async () => { throw new Error('fetch failed'); } };
+    assert.deepEqual(await resolveModules(thrower, role, failed, effectiveModules), { status: 'unavailable' });
+    checks += 5;
+  }
+}
+// AuthContext wiring: switches read with the profile, unavailable on a failed read for a real role.
+assert.match(source, /sb\.rpc\('get_module_switches'\)/);
+assert.match(source, /resolveModules\(sb, resolvedRole, await switchRead, effectiveModules\)/);
+assert.match(source, /moduleState\.status === 'unavailable'\) \{[^}]*setUnavailable\(true\);/s);
+checks += 3;
 console.log(`PASS browser profile resolution: failed read → retry screen without recovery, no row → recovery as before (${checks} checks)`);

@@ -22,7 +22,7 @@ const fixturePlugin = { name: 'navigation-context-fixture', setup(b) {
         ? "import React from 'react'; export default function Link({ href, children, ...props }) { return React.createElement('a', { href, ...props }, children); }"
         : args.path === 'next/navigation'
           ? 'export const usePathname = () => globalThis.__navFixture.path; export const useSearchParams = () => new URLSearchParams(globalThis.__navFixture.search); export const useRouter = () => ({ push() {}, replace() {} });'
-          : 'export const useAuth = () => ({ role: globalThis.__navFixture.role });',
+          : 'export const useAuth = () => ({ role: globalThis.__navFixture.role, modules: globalThis.__navFixture.modules });',
       loader: 'js', resolveDir: root,
     }));
   } };
@@ -83,3 +83,48 @@ for (const role of ['director', 'admin', 'receptionist']) {
 }
 for (const role of ['teacher', 'parent', 'student', '']) assert.equal(menu(role).includes('/helpdesk'), false, `${role || 'unknown'} must not see the Aide entry`);
 console.log('Sidebar Aide entry: operations roles only');
+
+// Module switches (plan MSW-r2, layer 2). « Today » is the same sidebar built with the module
+// check replaced by a no-op (isPathClosed always false): all on must equal it exactly.
+{
+  const { MODULES, MODULE_KEYS, ALL_ON, moduleForPath } = await import('../src/lib/modules.mjs');
+  const todayPlugin = { name: 'modules-noop', setup(b) {
+    b.onResolve({ filter: /^@\/lib\/modules\.mjs$/ }, () => ({ path: 'modules-noop', namespace: 'noop' }));
+    b.onLoad({ filter: /.*/, namespace: 'noop' }, () => ({ contents: 'export const isPathClosed = () => false; export const isModuleOn = () => true;', loader: 'js' }));
+  } };
+  const todayBuild = await build({
+    stdin: { contents: "export { default as Sidebar } from './src/components/layout/Sidebar.jsx';", resolveDir: root, sourcefile: 'today.jsx' },
+    bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external', jsx: 'automatic',
+    alias: { '@': root + 'src' }, plugins: [todayPlugin, fixturePlugin],
+  });
+  const todayModule = { exports: {} };
+  new Function('require', 'module', 'exports', todayBuild.outputFiles[0].text)(require, todayModule, todayModule.exports);
+  // One render per group's active path, so every collapsed group is opened once.
+  const OPEN = ['/dashboard', '/crm/leads', '/placement-tests', '/students', '/groups', '/receipts', '/teachers', '/portfolios', '/notifications', '/activity-log', '/parent-portal', '/teacher-portal', '/student-portal', '/certificates', '/communications', '/dismissal'];
+  const render = (Component, role, modules) => OPEN.map(path => { globalThis.__navFixture = { path, search: '', role, modules }; return renderToStaticMarkup(React.createElement(Component)); }).join('\n');
+  const hrefs = html => [...html.matchAll(/href="([^"]+)"/g)].map(m => m[1].replaceAll('&amp;', '&'));
+  let n = 0;
+  for (const role of ['director', 'admin', 'receptionist', 'teacher', 'parent', 'student']) {
+    const today = render(todayModule.exports.Sidebar, role, ALL_ON);
+    assert.equal(render(Sidebar, role, ALL_ON), today, role + ': all on equals today'); n++;
+    const allOff = hrefs(render(Sidebar, role, Object.fromEntries(MODULE_KEYS.map(k => [k, false]))));
+    for (const h of hrefs(today)) assert.equal(allOff.includes(h), moduleForPath(h.split('?')[0]) === null, role + ' all off ' + h);
+    for (const key of MODULE_KEYS) {
+      const one = hrefs(render(Sidebar, role, { ...ALL_ON, [key]: false }));
+      for (const h of hrefs(today)) assert.equal(one.includes(h), moduleForPath(h.split('?')[0]) !== key, role + ' off:' + key + ' ' + h);
+      n++;
+    }
+    if (role === 'director' || role === 'admin') {
+      const html = render(Sidebar, role, Object.fromEntries(MODULE_KEYS.map(k => [k, false])));
+      assert.ok(!html.includes('Portfolios &amp; Certifs'), 'an emptied group is not drawn');
+      // Open the Communication group (its active child) to see what it keeps.
+      globalThis.__navFixture = { path: '/activity-log', search: '', role, modules: Object.fromEntries(MODULE_KEYS.map(k => [k, false])) };
+      const comm = renderToStaticMarkup(React.createElement(Sidebar));
+      assert.ok(comm.includes('Communication') && comm.includes('href="/activity-log"') && !comm.includes('href="/communications"'), 'Communication keeps the activity log');
+      assert.ok(html.includes('Admissions') && html.includes('href="/settings"') && html.includes('Finance') && html.includes('href="/dashboard"'), 'the core stays');
+      n++;
+    }
+  }
+  assert.ok(MODULES.length === 8);
+  console.log('Sidebar module switches: all on equals today; all off and each single switch hide only that module (' + n + ' checks)');
+}
