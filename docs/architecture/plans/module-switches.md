@@ -477,3 +477,41 @@ The [stop conditions](#stop-conditions) above, plus: any need for a path outside
 ### Docs and status reporting
 
 Update the documents listed under « Documentation to update » for the implementation state. Hand off with the fields of [AGENTS](../../../AGENTS.md#implementation-handoff): branch, exact head SHA, pull request, tier, checks with evidence tied to that SHA, self-check, documentation changes, remaining blockers.
+
+# Implementation record
+
+**IMPLEMENTED ON A PULL REQUEST, NOT MERGED, MIGRATION 146 NOT APPLIED** (2026-12-05). Pull request [#254](https://github.com/elforssa/english-hills-admin/pull/254), branch `claude/feat-module-switches-impl`, Tier 3. Built from `origin/main` at `677a644` (latest migration 145, 146 free). Migration 146 was applied only on a private local stack; no Production access of any kind.
+
+## The nine CRM server routes with the CRM off
+
+Rule from the review: a call made by a signed-in person answers 404; a call made by a scheduler or worker token answers the quiet skip (`200 {"skipped":true,"reason":"module_off"}`). An unreadable switch answers 503 and does nothing. Each gate runs before any other work (`src/lib/modules-server.js`, read with the server-side privileged client).
+
+| Route | Caller | CRM off | Why |
+| --- | --- | --- | --- |
+| `api/cron/crm-intake` | scheduler (pg_cron, GitHub backup) | quiet skip | scheduler call; a deliberate off is not a failure, so the backup workflow does not alarm |
+| `api/cron/crm-insights` | scheduler (pg_cron) | quiet skip | same |
+| `api/cron/crm-lifecycle` | scheduler | quiet skip | same |
+| `api/internal/crm/meta/process` | worker bearer / signed-in director | quiet skip / 404 | the route has both callers; the worker bearer is checked first (no database read) and decides which answer applies |
+| `api/internal/crm/intake/process` | same (re-exports the meta route) | quiet skip / 404 | same code |
+| `api/internal/crm/insights/process` | signed-in director | 404 | person call |
+| `api/internal/crm/lifecycle/process` (GET and POST) | signed-in director | 404 | person call |
+| `api/webhooks/meta/leads` | Meta (external) | 503 « Unavailable », the answer of an unconfigured integration | neither a person nor our scheduler (plan layer 6): Meta retries later and nothing is stored |
+| `api/public/crm-inquiry` | website visitor (external) | 403 « Formulaire indisponible. », the answer of an unconfigured site | same: the form behaves as if no site were configured and stores nothing |
+
+The last two are flagged: they follow layer 6 rather than the 404/skip rule, because their callers are outside the centre.
+
+## Deviations from the plan
+
+1. **Menu entries carry no `module:` key.** The sidebar derives each entry's module from its path through the registry (`isPathClosed`), so one table (the registry) stays the only source; the effect is the one the plan describes.
+2. **`scripts/test-teacher-pay-fields-145-upgrade.mjs` edited, outside the manifest.** With 146 present its `migration up` would also apply 146. It now migrates from a temporary workdir holding migrations up to 145 only and resets with `--version 145`; no assertion about 145 removed or weakened. Allowed by the owner, « Yes, allow it », 2026-12-05 (relayed by the coordinator).
+3. **The four harness changes listed below** are inside the manifest (« the existing navigation, middleware and classification tests »).
+
+## Changed assertions in existing suites
+
+No expectation was weakened. Harness changes only: the middleware suites inject the middleware's named imports and answer `get_module_switches` (real roles: all rows; others: 42501); the navigation suite's « today » baseline is the same sidebar built with a no-op modules plugin; the session suite covers `resolveModules`; the classification fixture gains `get_module_switches()` (receptionist « open ») and `set_module_switch(...)` (director only).
+
+## Remarks
+
+- The cron gate runs before the bearer check, as « before any other work » asks; an anonymous probe can learn that the CRM is off (a 200 skip instead of a 401). Nothing else is revealed.
+- `authLinks.destinationFor` and the « inscription-compte » page still use the role home; a reception account with the CRM off takes one extra redirect from `/crm/today` to `/dashboard` there.
+- Pre-existing, not caused by this change: on an empty database the « Horaires du centre » card shows « Horaires indisponibles » until a first follow-up policy exists, and that card is the only screen that publishes one. Existing suites publish the first policy through `crm_create_followup_policy`; the walk-through did the same as the director, then published the next version through the card.
