@@ -239,8 +239,13 @@ offKey = 'crm';
 {
   const assetId = '7b746000-0000-4000-8000-0000000000dd';
   let purpose = 'portfolio';
+  // Each RPC's real shape: resolve_storage_asset (144) returns {bucket, path} only; get_storage_upload
+  // (045) returns the full row. reserve_storage_asset files purpose portfolio in the « portfolios »
+  // bucket and every other purpose in « documents » (a legacy file may sit in either).
+  let bucket = () => (purpose === 'portfolio' ? 'portfolios' : 'documents');
   const client = { auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },
-    rpc: async () => ({ data: { purpose, bucket: 'b', path: 'p', version: 1, size: 10 }, error: null }) };
+    rpc: async name => ({ data: name === 'resolve_storage_asset' ? { bucket: bucket(), path: 'p' }
+      : { purpose, bucket: bucket(), path: 'p', version: 1, size: 10 }, error: null }) };
   const { storageRequest } = load('lib/storage-server.js', { ...common, '@/lib/supabase': { getServerClient: async () => client },
     '@/lib/supabase-admin': { getServiceRoleClient: () => ({ storage: tripwire('storage') }) },
     '@/lib/modules-server': load('lib/modules-server.js', { 'server-only': serverOnly, '@/lib/supabase-admin': { getServiceRoleClient: serviceRole }, '@/lib/modules.mjs': modules }) });
@@ -254,6 +259,10 @@ offKey = 'crm';
     await each(['on'], async () => { await storageRequest(req(), op); ok(touched.some(t => t.startsWith('storage')), `storage ${op} portfolio on: continues`); });
     purpose = 'student_photo';
     await each(['off'], async () => { await storageRequest(req(), op); ok(touched.some(t => t.startsWith('storage')), `storage ${op} other purpose with portfolios off: continues`); });
+    // A legacy unclassified file in the « portfolios » bucket closes with the switch (owner, 2026-12-05).
+    purpose = 'legacy_unclassified'; bucket = () => 'portfolios';
+    await each(['off'], async () => eq(await status(await storageRequest(req(), op)), { status: 403, body: { error: 'Module désactivé.' } }, `storage ${op} legacy file in the portfolios bucket off`));
+    bucket = () => (purpose === 'portfolio' ? 'portfolios' : 'documents');
     purpose = 'portfolio';
   }
   offKey = 'crm';

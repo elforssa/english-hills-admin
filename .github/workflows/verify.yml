@@ -685,6 +685,9 @@ jobs:
       - name: Receptionist storage permissions
         if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
         run: node scripts/test-receptionist-storage.mjs
+      - name: Module switches against the real storage functions (MSW-r2 review B1)
+        if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
+        run: node scripts/test-module-storage-sign.mjs
       - name: Receipt deletion browser flow
         if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
         run: |
