@@ -1,4 +1,4 @@
-> **Status: PROPOSED — not approved.** Revision **MSW-r2** (2026-12-05): MSW-r1 at head `b2feec387fbe85d759523bdabca8bfbd9baa6e9b` was independently reviewed CHANGES REQUIRED (I1, a test gap, N1, N2); this revision applies them, see [review corrections](#review-corrections-msw-r2). No owner decision changed. Owner: Maroine. Risk tier: **3** (sign-in routing and role access, the middleware, a new settings table that decides what each role can reach, a migration on Production). Baseline: `origin/main` `6c4cb471cd057f6cce88740ee27197d3c953cbf6` (PR #246), latest migration 145 on `main` and, as the [ledger](../../ai/SAAS_LEDGER.md) records, on Production; next free number **146** (re-verify at implementation). Architecture only: no application code, no migration file and no Production access were made for this plan. Planned, implemented, merged, deployed and Production-verified are distinct states.
+> **Status: APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-12-05, at head `3daca56fa6eed3a4198229bccf2a54d5cc5a2c16`, in the owner's words « Approve as recommended », D1–D11 = A; see the [approval record](#approval-record)). Revision **MSW-r2** (2026-12-05): MSW-r1 at head `b2feec387fbe85d759523bdabca8bfbd9baa6e9b` was independently reviewed CHANGES REQUIRED (I1, a test gap, N1, N2); this revision applies them ([review corrections](#review-corrections-msw-r2)) and was re-reviewed READY FOR FINAL REVIEW. **Not implemented;** no merge, Production read, backup, release or switch change is approved. Owner: Maroine. Risk tier: **3** (sign-in routing and role access, the middleware, a new settings table that decides what each role can reach, a migration on Production). Baseline: `origin/main` `6c4cb471cd057f6cce88740ee27197d3c953cbf6` (PR #246), latest migration 145 on `main` and, as the [ledger](../../ai/SAAS_LEDGER.md) records, on Production; next free number **146** (re-verify at implementation). Architecture only: no application code, no migration file and no Production access were made for this plan. Planned, implemented, merged, deployed and Production-verified are distinct states.
 
 # Owner summary
 
@@ -242,7 +242,7 @@ Because the portals' online pages sit under `/teacher-portal/online`, `/parent-p
 3. **Pages.** After the role rules, the middleware checks the path against the registry: a path owned by an off module redirects to the person's home page. A role closed by an off module is sent to the « Cet espace n'est pas activé » page (a variant of the existing `/unauthorized` page, no data). `ProtectedRoute.jsx` applies the same rule in the browser. The rules for roles are otherwise unchanged; the module check only ever removes access.
 4. **Home pages.** `ROLE_HOME` stays as it is while the module holding a role's home is on. When the CRM is off, reception's home, the middleware's reception fallback and the login destination become the page of decision D9.
 5. **Pieces inside core pages.** Each section, tab, quick link or banner listed in the registry table is wrapped in one shared check and is not rendered, and its data is not requested, while its module is off.
-6. **Server routes.** A shared server helper reads the switches and answers before any other work: the CRM routes called by people answer « module off » (404, JSON); the three scheduler routes and the worker route answer a quiet success marked « skipped, module off », so that a deliberate off is not reported as a failure by a scheduler; the Meta webhook and the public inquiry route answer as they do today when the integration is not configured. `api/storage/sign` and `finalize` refuse the purpose `portfolio` when portfolios are off.
+6. **Server routes.** A shared server helper reads the switches and answers before any other work: the CRM routes called by people answer « module off » (404, JSON); the three scheduler routes and the worker route answer a quiet success marked « skipped, module off », so that a deliberate off is not reported as a failure by a scheduler *(post-review correction: there are four `api/internal/crm/*/process` routes, not one worker route; the rule per caller and the per-route statement are in the [bound requirements](#requirements-bound-by-the-review))*; the Meta webhook and the public inquiry route answer as they do today when the integration is not configured. `api/storage/sign` and `finalize` refuse the purpose `portfolio` when portfolios are off.
 7. **Invitations and roles.** `api/admin/invite` and `api/admin/update-role` refuse the roles of an off module; the invitation forms (settings and the learner file) do not offer them. An account that already has such a role keeps it and lands on the « not activated » page; nothing is deleted or changed. A pending invitation stays pending.
 8. **Database.** Unchanged in option A, apart from the new table and functions. Existing data of an off module is not touched, stays in the backups and reappears when the module is turned on again.
 
@@ -412,9 +412,25 @@ Migration 146 only creates objects, and the written rule asks for a full backup 
 - **B: hide the guide chapters of an off module in this step.** More work in a large content file; it also touches the guide's tests.
 - Blocks implementation (scope).
 
+# Approval record
+
+**APPROVED, ARCHITECTURE ONLY.** Written by the plan's author on the coordinator's instruction; the owner's words, the review verdicts and the review notes are as the coordinator recorded and relayed them ([ledger](../../ai/SAAS_LEDGER.md), entries of 2026-12-05). This commit adds the record, the status lines, the requirements bound by the review and one marked post-review correction (layer 6); the rest of the design is the reviewed text.
+
+- **Approver and date:** Maroine (owner), 2026-12-05.
+- **Revision and exact head:** MSW-r2 at `3daca56fa6eed3a4198229bccf2a54d5cc5a2c16` (Verify run 47518603811 green).
+- **Independent review:** READY FOR FINAL REVIEW on that head (2026-12-05), launched by the owner, no blocking or important finding; after one CHANGES REQUIRED round on MSW-r1 at `b2feec387fbe85d759523bdabca8bfbd9baa6e9b` ([review corrections](#review-corrections-msw-r2)).
+- **Owner's words:** « Approve as recommended », after being shown the eleven decisions with the recommended answer for each.
+- **Answers: D1–D11 = A**, each the recommended option: **D1** screens and doors; **D2** the eight independent switches of the registry table; **D3** portfolios are a switch, on at English Hills; **D4** « CRM off » turns off the prospect side and keeps the shared machinery; **D5** no teacher sign-in when teacher accounts are off; **D6** the director changes a switch, only for modules the supplier made available; **D7** every switch on at English Hills on release day; **D8** no switch for online in this step; **D9** reception's home is the dashboard when the CRM is off; **D10** a full proved backup before migration 146; **D11** the help guide and the « Rôles & accès » text unchanged in this step.
+- **Three points told to the owner before his answer:**
+  1. **D1 = A leaves the stated limit:** with a module off, a signed-in staff member with technical skill could still call that module's database functions by hand; the hardening (option B) comes before a module is sold as a paid add-on.
+  2. **D5 = A means no teacher sign-in at all** when teacher accounts are off; reception records attendance.
+  3. **D10 = A means a full dump proved through `restore_all.sh` before 146;** it was noted to him that he skipped the backup for release 145, so the latest proved backup is the kit of 2026-11-30.
+- **Review notes bound into the implementation:** the two requirements of the re-review are written out in the [implementation contract](#requirements-bound-by-the-review).
+- **Scope of the approval:** architecture only. Implementation may start from this plan once this pull request is merged. **Not approved:** the merge of this pull request, the review of the implementation, the read-only counts (M2), the backup (M3), the release of migration 146 (M4), the merge of the implementation (M5), and turning any switch off; each still needs the owner's own explicit approval or, for a switch, his own action.
+
 ## IMPLEMENTATION CONTRACT
 
-Valid only after the owner's recorded approval of this plan with D1–D11 answered. Written for the recommended options; an answer other than the recommendation changes the scope and must be reflected in the approval record before implementation starts.
+The owner's approval is recorded [above](#approval-record) with D1–D11 = A, the options this contract was written for. Implementation starts only after this pull request is merged.
 
 ### Scope
 
@@ -423,9 +439,16 @@ One pull request (Tier 3): migration 146 as designed, its restore script, `src/l
 ### Prerequisites
 
 1. `origin/main` freshly fetched; latest migration is 145 and no migration is unreleased; 146 is free.
-2. The approval record names the answers D1–D11.
+2. The approval record names the answers D1–D11 (done: all A).
 3. Re-measure the inventory on a clean local database at 145 (policies, functions and grants per module) and compare with this plan; record differences in the implementation record.
 4. `export HILLS_LOCAL_STACK=<project_id>` before any database suite; synthetic data only; external e-mail disabled.
+
+### Requirements bound by the review
+
+From the re-review of `3daca56f…` (READY FOR FINAL REVIEW), binding on the implementation:
+
+1. **Invariant-6 walk-through.** The card « Horaires du centre » is director-only (`CentreHoursCard`, on a settings tab shown only to the director). The walk-through therefore publishes the opening hours **as the director first**, then runs every other step as reception with all eight switches off.
+2. **The nine CRM server routes.** There are four routes `api/internal/crm/{insights,intake,lifecycle,meta}/process`, not « the worker route » alone. The implementation record states, for each of the nine CRM routes (three `api/cron/crm-*`, four `api/internal/crm/*/process`, `api/webhooks/meta/leads`, `api/public/crm-inquiry`), whether it answers 404 or the quiet skip when the CRM is off, and why. Rule to apply: a call made by a signed-in person answers 404; a call made by a scheduler or worker token answers the quiet skip.
 
 ### Module manifest
 
