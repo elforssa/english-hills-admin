@@ -515,3 +515,37 @@ No expectation was weakened. Harness changes only: the middleware suites inject 
 - The cron gate runs before the bearer check, as « before any other work » asks; an anonymous probe can learn that the CRM is off (a 200 skip instead of a 401). Nothing else is revealed.
 - `authLinks.destinationFor` and the « inscription-compte » page still use the role home; a reception account with the CRM off takes one extra redirect from `/crm/today` to `/dashboard` there.
 - Pre-existing, not caused by this change: on an empty database the « Horaires du centre » card shows « Horaires indisponibles » until a first follow-up policy exists, and that card is the only screen that publishes one. Existing suites publish the first policy through `crm_create_followup_policy`; the walk-through did the same as the director, then published the next version through the card.
+
+## Browser walk-throughs (private local stack, synthetic data, 2026-12-05)
+
+Built application (production build, Sentry off) against a private local stack at 146; one synthetic director, one synthetic reception account, one synthetic teacher and group.
+
+- **Director, certificates (passed).** With every switch on, the menu shows « Certificats » under « Portfolios & Certifs ». Paramètres › Modules › Certificats off asks for confirmation, saves (« Certificats : désactivé »); the menu entry disappears while « Portfolios » stays; `/certificates` redirects to `/dashboard`; the activity log shows one `UPDATE center_modules enabled` row by the director. Turned back on: the entry returns and `/certificates` opens.
+- **Opening hours first (requirement 1).** The director published the opening hours (version 2, through the « Horaires du centre » card; version 1 through `crm_create_followup_policy` as the director, see the remark on empty databases above), then turned all eight modules off through the card (10 journal rows in all).
+- **Reception, all eight off (passed).** Signs in and lands on `/dashboard`; `/crm` redirects to `/dashboard`; the menu shows only the core. Then: created a learner (`/students/new`); booked a placement test (`/placement-tests`) and entered its result (level Child 2, score 42; « Résultat saisi »); « Inscrire et encaisser » from the learner file → « Enregistrer et générer le reçu » (receipt `EH-2026-00002`, 1 000 MAD paid of 3 000); « Imprimer A5 » produced the PDF (« PDF A5 prêt… »); added the learner to the group (1 / 12, enrollment carries the group); recorded attendance (« Présences enregistrées », 1 présent). The learner file showed no family accounts, authorized adults, assessments or prospect marker. No step needed a module.
+- **Test-clock note.** A placement result can only be entered once the test's start time has passed; the synthetic test was moved to 12:00 of the same day in the local database (a fixture shift) instead of waiting for the slot.
+
+## Cost of the extra middleware read
+
+The middleware reads the profile and the switches in parallel. Measured on the private local stack through the API gateway with a reception session, 200 runs after warm-up: profile read alone p50 1.6 ms / p95 2.3 ms; profile and switches together p50 2.1 ms / p95 3.0 ms (switch read alone p50 1.8 ms). Added cost about +0.5 ms p50, +0.7 ms p95 locally; in Production it is one extra parallel request to the same database, so the added time is the difference between the two round trips, not their sum. No visible delay.
+
+## Inventory re-measured at 145 (prerequisite 3)
+
+Clean local database at 145, same queries for every module.
+
+| Item | Plan | Measured | Note |
+| --- | --- | --- | --- |
+| `crm_*` tables (functions only, no policy) | 37 | 37, none with a policy | equal |
+| `crm_*` functions / callable by `authenticated` | 121 / 74 | 123 / 74 | two more functions, none callable by signed-in staff |
+| `dismissal_logs` / `authorized_adults` policies | 6 / 4 | 6 / 4 | equal |
+| `family_links` | functions only | no policy | equal |
+| `messages` / `notifications` / `announcements` policies | 8 / 6 / 6 | 7 / 6 / 6 | `messages` has 7 |
+| `assessments` / `certificates` / `portfolios` policies | 10 / 6 / 13 | 10 / 6 / 13 | equal |
+| `portfolios` triggers | 4 | 6 | the two extra are the generic `receptionist_no_truncate` and `log_activity_t` |
+
+None of the differences changes the design: no table policy or function is touched by 146.
+
+## Rehearsals
+
+- 145 → 146 (`scripts/test-module-switches-146-upgrade.mjs`): passed. The « previous application build works against 146 » point is shown by equality: every pre-existing object's definition and privileges and every pre-existing table's rows are unchanged by 146, so the previous build sees exactly the database it knew.
+- The edited 144 → 145 rehearsal passed locally with 146 present in the migrations folder.
