@@ -19,6 +19,7 @@ import { recordHref } from '@/lib/navigation.mjs';
 import ContextLink from '@/components/ContextLink';
 import { hasCapability } from '@/lib/roleAccess.mjs';
 import { getTeacherOperations } from '@/lib/teacher-directory';
+import { isPathClosed } from '@/lib/modules.mjs';
 
 // A failed count reports like the entity reads it replaces (console + error toast).
 async function countRows(entityName, query) {
@@ -35,7 +36,7 @@ async function countRows(entityName, query) {
 
 export default function Dashboard() {
   const router = useRouter();
-  const { user, role } = useAuth();
+  const { user, role, modules } = useAuth();
   const identity = `${user?.id}:${role}`;
   const hasUser = Boolean(user);
   const [authScope, setAuthScope] = useState(null);
@@ -285,7 +286,8 @@ export default function Dashboard() {
                 { href: '/students?view=cards', label: 'Liste des apprenants', icon: Users, color: '#059669' },
                 { href: '/dismissal', label: 'Sortie des jeunes', icon: LogOut, color: '#B91C2E' },
               ] : []),
-            ].map(({ href, label, icon: Icon, color }) => (
+            // Module switches (plan MSW-r2): a quick link of a module that is off is not drawn.
+            ].filter(({ href }) => !isPathClosed(href.split('?')[0], modules)).map(({ href, label, icon: Icon, color }) => (
               <Link
                 key={href}
                 href={href}

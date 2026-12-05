@@ -5,6 +5,18 @@ import { getServerClient } from '@/lib/supabase';
 import { getServiceRoleClient } from '@/lib/supabase-admin';
 import { rejectCrossOrigin } from '@/lib/http/requestOrigin.mjs';
 import { hasCapability } from '@/lib/roleAccess.mjs';
+import { effectiveModules, isModuleOn, moduleForRole } from '@/lib/modules.mjs';
+
+// Module switches (plan MSW-r2, layer 7): a role that exists only for a module that is off
+// is neither invited nor given. Read with the caller's own session; a failed read refuses.
+async function roleModuleRefusal(supabase, role) {
+  const key = moduleForRole(role);
+  if (!key) return null;
+  const { data, error } = await supabase.rpc('get_module_switches');
+  if (error || !Array.isArray(data)) return NextResponse.json({ error: 'Service indisponible. Réessayez plus tard.' }, { status: 503 });
+  return isModuleOn(effectiveModules(data), key) ? null
+    : NextResponse.json({ error: "Ce type de compte n'est pas activé pour le centre.", reason: 'modules.role_off' }, { status: 403 });
+}
 
 const ALLOWED_ROLES = ['student', 'parent', 'teacher', 'admin', 'director', 'receptionist'];
 const PRIVILEGED_ROLES = ['admin', 'director'];
@@ -114,6 +126,8 @@ export async function POST(request) {
   if (familyInviterOnly && !['parent', 'student'].includes(role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
+  const moduleRefusal = await roleModuleRefusal(supabase, role);
+  if (moduleRefusal) return moduleRefusal;
 
   // Authorize and persist via the caller's JWT, before any Auth email is
   // sent. Existing active accounts cannot change role through re-invitation.

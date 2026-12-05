@@ -24,7 +24,8 @@
 import { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { receptionistCanAccess, isDirectorAnalyticsPath, isDirectorLifecyclePath, ROLE_HOME, isOnlineRoomPath, familyCanAccess } from '@/lib/roleAccess.mjs';
+import { receptionistCanAccess, isDirectorAnalyticsPath, isDirectorLifecyclePath, ROLE_HOME, isOnlineRoomPath, familyCanAccess, homeFor } from '@/lib/roleAccess.mjs';
+import { isRoleClosed, isPathClosed, NOT_ACTIVATED_PATH, NOT_ACTIVATED_QUERY } from '@/lib/modules.mjs';
 
 const TEACHER_ROUTES = [
   '/teacher-portal', '/attendance', '/assessments', '/portfolios',
@@ -36,13 +37,13 @@ function matchesAny(path, allowedList) {
 }
 
 export default function ProtectedRoute({ children, allowedRoles }) {
-  const { user, role, isLoading } = useAuth();
+  const { user, role, modules, isLoading } = useAuth();
   const router    = useRouter();
   const pathname  = usePathname();
 
   // Decide before rendering: an effect-only redirect lets disallowed children
   // mount and start queries during the navigation window.
-  const redirectTo = (() => {
+  const decided = (() => {
     if (isLoading) return null;
 
     // Not signed in
@@ -51,12 +52,17 @@ export default function ProtectedRoute({ children, allowedRoles }) {
       return `/login?returnTo=${returnTo}`;
     }
 
-    if (role !== 'director' && (isDirectorAnalyticsPath(pathname) || isDirectorLifecyclePath(pathname))) return ROLE_HOME[role] || '/unauthorized';
+    // Module switches (plan MSW-r2): a role whose whole space is off sees the « not
+    // activated » page; the session loader never hands a real role without its switches.
+    if (Object.hasOwn(ROLE_HOME, role) && isRoleClosed(role, modules)) return NOT_ACTIVATED_PATH + NOT_ACTIVATED_QUERY;
+    const home = homeFor(role, modules);
+
+    if (role !== 'director' && (isDirectorAnalyticsPath(pathname) || isDirectorLifecyclePath(pathname))) return ROLE_HOME[role] ? home : '/unauthorized';
 
     // An explicit allowlist cannot expand the receptionist operational surface.
     if (role === 'receptionist' && (!receptionistCanAccess(pathname) ||
       (pathname === '/settings' && typeof window !== 'undefined' &&
-        (window.location.search || window.location.hash)))) return '/crm/leads';
+        (window.location.search || window.location.hash)))) return home;
 
     // Explicit per-route allowlist takes precedence
     if (Array.isArray(allowedRoles)) {
@@ -91,6 +97,9 @@ export default function ProtectedRoute({ children, allowedRoles }) {
     // Unknown role
     return '/unauthorized';
   })();
+  // After the role rules, a path owned by a module that is off goes home. Only ever closes.
+  const redirectTo = decided || (!isLoading && user && Object.hasOwn(ROLE_HOME, role)
+    && isPathClosed(pathname, modules) ? homeFor(role, modules) : null);
 
   useEffect(() => {
     if (redirectTo) router.replace(redirectTo);

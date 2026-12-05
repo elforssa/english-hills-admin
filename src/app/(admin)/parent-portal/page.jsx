@@ -12,6 +12,7 @@ import { downloadReceiptPDF, showReceiptPdfError } from '@/lib/receiptPdf';
 import { getOfficeRecipient } from '@/lib/centerInfo';
 import { markMyNotificationsRead } from '@/lib/notifications';
 import MessagesTab from '@/components/portals/MessagesTab';
+import { isModuleOn } from '@/lib/modules.mjs';
 import { PAYMENT_STATUS_COLORS, ATTENDANCE_STATUS_COLORS } from '@/lib/statusColors';
 import { getLearnerRecord, getMyLearners, getMyMessages } from '@/lib/portal';
 import { money, receiptAmounts, receiptStatus } from '@/lib/receiptFinance';
@@ -39,7 +40,12 @@ const NOTIF_TYPE_LABELS = {
 };
 
 export default function ParentPortal() {
-  const { user: sessionUser } = useAuth();
+  const { user: sessionUser, modules } = useAuth();
+  // Module switches (plan MSW-r2, layer 5): tabs of a module that is off are not drawn
+  // and their data is not requested.
+  const on = key => isModuleOn(modules, key);
+  const TAB_MODULE = { grades: 'assessments', notes: 'assessments', portfolio: 'portfolios', pickup: 'dismissal', notifications: 'messages', messages: 'messages' };
+  const tabOn = id => !TAB_MODULE[id] || on(TAB_MODULE[id]);
   const [user, setUser] = useState(null);
   const [students, setStudents] = useState([]);
   const [selectedStudent, setSelectedStudent] = useState(null);
@@ -68,13 +74,13 @@ export default function ParentPortal() {
         if (myStudents.length > 0) setSelectedStudent(myStudents[0]);
         // RLS scopes announcements to what this parent may see (audience 'all',
         // 'parents', and their child's group).
-        const ann = await entities.Announcement.list('-created_date', 20);
+        const ann = on('messages') ? await entities.Announcement.list('-created_date', 20) : [];
         setAnnouncements(ann);
         // Personal notifications addressed to this account (RLS: account and links).
-        entities.Notification.filterAll({ recipient_profile_id: u?.id }, '-created_date')
+        if (on('messages')) entities.Notification.filterAll({ recipient_profile_id: u?.id }, '-created_date')
           .then(setNotifications).catch(() => {});
         // Unread direct messages — drives the tab badge.
-        getMyMessages('inbox').then(rows => setUnreadMessages(rows.filter(m => !m.read).length)).catch(() => {});
+        if (on('messages')) getMyMessages('inbox').then(rows => setUnreadMessages(rows.filter(m => !m.read).length)).catch(() => {});
         getOfficeRecipient().then(setOffice).catch(() => {});
       } catch (err) {
         // eslint-disable-next-line no-console
@@ -98,9 +104,9 @@ export default function ParentPortal() {
     // carries no staff-only field; the other sections stay link-scoped by RLS.
     Promise.all([
       getLearnerRecord(selectedStudent.id),
-      entities.Assessment.filter({ student_id: selectedStudent.id }, '-created_date'),
-      entities.Portfolio.filter({ student_id: selectedStudent.id }),
-      entities.AuthorizedAdult.filter({ student_id: selectedStudent.id }),
+      on('assessments') ? entities.Assessment.filter({ student_id: selectedStudent.id }, '-created_date') : [],
+      on('portfolios') ? entities.Portfolio.filter({ student_id: selectedStudent.id }) : [],
+      on('dismissal') ? entities.AuthorizedAdult.filter({ student_id: selectedStudent.id }) : [],
     ])
       .then(async ([record, ass, port, adults]) => {
         if (cancelled) return;
@@ -116,7 +122,9 @@ export default function ParentPortal() {
         setAttendance([]); setAssessments([]); setReceipts([]); setCharges([]); setPortfolios([]); setAuthorizedAdults([]);
       });
     return () => { cancelled = true; };
-  }, [selectedStudent]);
+  // `on` reads the session's switches; a change reloads the page's session state.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedStudent, modules]);
 
   // Mark notifications read when the tab is opened, then clear the badge.
   useEffect(() => {
@@ -182,7 +190,7 @@ export default function ParentPortal() {
     ...(isYoungLearner ? [{ id: 'pickup', label: 'Sortie / Pickup' }] : []),
     { id: 'notifications', label: 'Notifications', badge: notifications.filter(n => !n.read_at).length },
     { id: 'messages', label: 'Messages', badge: unreadMessages },
-  ];
+  ].filter(t => tabOn(t.id));
 
   return (
     <div className="p-4 lg:p-8 max-w-5xl mx-auto">
@@ -264,7 +272,7 @@ export default function ParentPortal() {
         ))}
       </div>
 
-      {tab === 'overview' && selectedStudent && (
+      {tab === 'overview' && tabOn('overview') && selectedStudent && (
         <div className="space-y-4">
           <div className="bg-card border border-border rounded-xl p-5">
             <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:justify-between">
@@ -308,7 +316,7 @@ export default function ParentPortal() {
         </div>
       )}
 
-      {tab === 'attendance' && (
+      {tab === 'attendance' && tabOn('attendance') && (
         <div className="bg-card border border-border rounded-lg overflow-hidden">
           <div className="px-4 py-2 border-b border-border text-xs text-muted-foreground">
             {attendance.length} séance{attendance.length > 1 ? 's' : ''} enregistrée{attendance.length > 1 ? 's' : ''}
@@ -325,7 +333,7 @@ export default function ParentPortal() {
         </div>
       )}
 
-      {tab === 'grades' && (
+      {tab === 'grades' && tabOn('grades') && (
         <div className="space-y-3">
           {assessments.map(a => (
             <div key={a.id} className="bg-card border border-border rounded-lg p-4">
@@ -345,7 +353,7 @@ export default function ParentPortal() {
         </div>
       )}
 
-      {tab === 'finance' && (
+      {tab === 'finance' && tabOn('finance') && (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-card border border-border rounded-lg p-4">
             <div>
@@ -389,7 +397,7 @@ export default function ParentPortal() {
         </div>
       )}
 
-      {tab === 'portfolio' && (
+      {tab === 'portfolio' && tabOn('portfolio') && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {portfolios.filter(p => p.visible_to_parent).map(p => (
             <div key={p.id} className="bg-card border border-border rounded-xl p-4">
@@ -402,7 +410,7 @@ export default function ParentPortal() {
         </div>
       )}
 
-      {tab === 'pickup' && (
+      {tab === 'pickup' && tabOn('pickup') && (
         <div className="space-y-4">
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-800 flex items-start gap-2">
             <ShieldCheck size={16} className="mt-0.5 flex-shrink-0" />
@@ -434,7 +442,7 @@ export default function ParentPortal() {
         </div>
       )}
 
-      {tab === 'notifications' && (
+      {tab === 'notifications' && tabOn('notifications') && (
         <div className="bg-card border border-border rounded-lg overflow-hidden divide-y divide-border">
           {notifications.map(n => (
             <div key={n.id} className="px-4 py-3">
@@ -455,7 +463,7 @@ export default function ParentPortal() {
         </div>
       )}
 
-      {tab === 'messages' && (
+      {tab === 'messages' && tabOn('messages') && (
         <MessagesTab learners={students} onUnreadChange={setUnreadMessages} />
       )}
 
