@@ -116,6 +116,12 @@
     },
     "@sentry/bundler-plugins": {
       "glob": "14.0.7"
+    },
+    "jspdf": {
+      "dompurify": "3.5.0"
+    },
+    "flat-cache": {
+      "rimraf": "6.1.4"
     }
   }
 }
