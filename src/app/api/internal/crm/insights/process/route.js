@@ -1,8 +1,12 @@
 import 'server-only';
 import { getServerClient } from '@/lib/supabase';
+import { personGate } from '@/lib/modules-server';
 export const runtime = 'nodejs';
 // Queue only. The scheduler processes queued runs (/api/cron/crm-insights).
 export async function POST(request) {
+  // Module switch (plan MSW-r2): called by a signed-in director; CRM off → 404.
+  const off = await personGate('crm');
+  if (off) return off;
   const client = await getServerClient();
   const { data: { user } } = await client.auth.getUser();
   if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });

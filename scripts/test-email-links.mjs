@@ -262,6 +262,8 @@ globalThis.__inviteFixture = {
     } }) }) }),
     rpc: async (name, args) => {
       if (name === 'consume_rate_limit') return { data: true, error: null };
+      // Module switches (MSW-r2): every module on, as at English Hills.
+      if (name === 'get_module_switches') return { data: ['crm', 'dismissal', 'teacher_portal', 'family_portal', 'messages', 'assessments', 'certificates', 'portfolios'].map(module_key => ({ module_key, available: true, enabled: true })), error: null };
       routeCalls.push(`rpc:${name}:${args.p_email}`);
       return { data: structuredClone(fixture.result), error: null };
     },

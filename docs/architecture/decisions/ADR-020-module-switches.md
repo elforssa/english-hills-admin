@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-05) with the [module switches plan](../plans/module-switches.md), revision MSW-r2 (MSW-r1 was reviewed CHANGES REQUIRED on 2026-12-05 and corrected). The plan was approved by the owner for architecture only on 2026-12-05 (D1–D11 = A); this record stays proposed until the owner accepts it or the implementation is released. Not implemented.
+**Proposed** (2026-12-05) with the [module switches plan](../plans/module-switches.md), revision MSW-r2 (MSW-r1 was reviewed CHANGES REQUIRED on 2026-12-05 and corrected). The plan was approved by the owner for architecture only on 2026-12-05 (D1–D11 = A); this record stays proposed until the owner accepts it or the implementation is released. Implemented on a pull request (migration 146 not applied, not merged) as of 2026-12-05; see the plan's [implementation record](../plans/module-switches.md#implementation-record).
 
 ## Date
 

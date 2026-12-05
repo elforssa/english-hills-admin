@@ -477,3 +477,89 @@ The [stop conditions](#stop-conditions) above, plus: any need for a path outside
 ### Docs and status reporting
 
 Update the documents listed under « Documentation to update » for the implementation state. Hand off with the fields of [AGENTS](../../../AGENTS.md#implementation-handoff): branch, exact head SHA, pull request, tier, checks with evidence tied to that SHA, self-check, documentation changes, remaining blockers.
+
+# Implementation record
+
+**IMPLEMENTED ON A PULL REQUEST, NOT MERGED, MIGRATION 146 NOT APPLIED** (2026-12-05). Pull request [#254](https://github.com/elforssa/english-hills-admin/pull/254), branch `claude/feat-module-switches-impl`, Tier 3. Built from `origin/main` at `677a644` (latest migration 145, 146 free). Migration 146 was applied only on a private local stack; no Production access of any kind.
+
+## The nine CRM server routes with the CRM off
+
+Rule from the review: a call made by a signed-in person answers 404; a call made by a scheduler or worker token answers the quiet skip (`200 {"skipped":true,"reason":"module_off"}`). An unreadable switch answers 503 and does nothing. Each gate runs before any other work (`src/lib/modules-server.js`, read with the server-side privileged client).
+
+| Route | Caller | CRM off | Why |
+| --- | --- | --- | --- |
+| `api/cron/crm-intake` | scheduler (pg_cron, GitHub backup) | quiet skip | scheduler call; a deliberate off is not a failure, so the backup workflow does not alarm |
+| `api/cron/crm-insights` | scheduler (pg_cron) | quiet skip | same |
+| `api/cron/crm-lifecycle` | scheduler | quiet skip | same |
+| `api/internal/crm/meta/process` | worker bearer / signed-in director | quiet skip / 404 | the route has both callers; the worker bearer is checked first (no database read) and decides which answer applies |
+| `api/internal/crm/intake/process` | same (re-exports the meta route) | quiet skip / 404 | same code |
+| `api/internal/crm/insights/process` | signed-in director | 404 | person call |
+| `api/internal/crm/lifecycle/process` (GET and POST) | signed-in director | 404 | person call |
+| `api/webhooks/meta/leads` | Meta (external) | 503 « Unavailable », the answer of an unconfigured integration | neither a person nor our scheduler (plan layer 6): Meta retries later and nothing is stored |
+| `api/public/crm-inquiry` | website visitor (external) | 403 « Formulaire indisponible. », the answer of an unconfigured site | same: the form behaves as if no site were configured and stores nothing |
+
+The last two are flagged: they follow layer 6 rather than the 404/skip rule, because their callers are outside the centre.
+
+## Deviations from the plan
+
+1. **Menu entries carry no `module:` key.** The sidebar derives each entry's module from its path through the registry (`isPathClosed`), so one table (the registry) stays the only source; the effect is the one the plan describes.
+2. **`scripts/test-teacher-pay-fields-145-upgrade.mjs` edited, outside the manifest.** With 146 present its `migration up` would also apply 146. It now migrates from a temporary workdir holding migrations up to 145 only and resets with `--version 145`; no assertion about 145 removed or weakened. Allowed by the owner, « Yes, allow it », 2026-12-05 (relayed by the coordinator).
+3. **`scripts/test-email-links.mjs` edited, outside the manifest.** Its invite-route fake answered every RPC with one fixture and read `args.p_email`, so the route's new switch read crashed it. The fake now answers `get_module_switches` with all eight modules on; no expectation changed, removed or weakened. Allowed by the owner, « Yes, allow it », 2026-12-05 (relayed by the coordinator).
+4. **`scripts/test-ui-foundation-browser.mjs` edited, outside the manifest (third out-of-path file).** Its presentation harness fails on any RPC it does not know, and the layout now reads `get_module_switches`. The stub answers it with the eight rows, all available and enabled; no expectation changed. Allowed by the owner, « Yes, both », 2026-12-05 (relayed by the coordinator).
+5. **`scripts/test-receptionist-browser.mjs` edited, outside the manifest (fourth out-of-path file). This widens a security expectation.** The test keeps an exact allow-list of RPCs the Students page may call; `'/rest/v1/rpc/get_module_switches'` is added to it and nothing else, so any other unexpected call still fails the test. What the function returns: one row per module: `module_key`, `available`, `enabled` and the row's `updated_at` — module names and on/off only, no person, learner or money data. Who may call it under the plan: any signed-in account whose profile has a real role (pending and profile-less accounts get 42501) and the service role; only the director may change a switch (`set_module_switch`). The app reads it on each page load. Allowed by the owner, « Yes, both », 2026-12-05 (relayed by the coordinator).
+6. **The four harness changes listed below** are inside the manifest (« the existing navigation, middleware and classification tests »).
+
+## Review finding B1 (independent review at e4ca9ef, 2026-12-05)
+
+- **Defect.** `/api/storage/sign` checked `asset.purpose === 'portfolio'`, but `resolve_storage_asset` (latest definition 144) returns only `{bucket, path}`, so a portfolio file was still signed with portfolios off. Finalize was right: `get_storage_upload` (045, still the latest) returns `purpose`. CI was green because `scripts/test-module-routes.mjs` stubbed both functions with a shape the sign function never returns.
+- **Fix (application only, no database function changed).** The gate is `asset.purpose === 'portfolio' || asset.bucket === 'portfolios'`. Every reserve function (045, 052, 144) files purpose `portfolio` in the `portfolios` bucket and every other purpose in `documents`; premium (054) uses `documents`.
+- **Accepted limit (owner « Yes, accept », 2026-12-05, relayed by the coordinator).** The storage backfill registers unresolved objects found in a supported bucket as `legacy_unclassified` / `staff_only`, so such a file may sit in the `portfolios` bucket; `resolve_storage_asset` signs an unbound one for admin or director. While portfolios are off those files are refused too, for the director and admin as well. This only ever closes access: nothing is deleted and they reopen with the switch. Whether such rows exist in Production is unknown; step M2 counts them before any switch is turned off (see below).
+- **M2 addition.** Read-only count: `storage_assets` rows with `purpose = 'legacy_unclassified'` and `bucket_id = 'portfolios'` (with their state, and how many are unbound).
+- **Observation, nothing changed.** `scripts/README-storage-backfill.md` says the signer rejects unbound legacy files even for staff; the live body (144) signs them for admin or director when they have no binding.
+- **Tests.** The route-test stubs now return each function's real shape (`{bucket, path}` for sign, the full row for finalize) and cover a legacy file in the `portfolios` bucket; restoring the old condition fails them. New `scripts/test-module-storage-sign.mjs` runs the built app against the real functions on a local stack (CI shard `browser-security`): portfolios off → a parent's and the director's portfolio sign, the director's legacy file and a new portfolio finalize are refused (403 « Module désactivé. »), the learner photo still signs for parent and director; on → all sign again.
+- **Reproduction (private local stack at 146, synthetic data).** Before the fix (build of e4ca9ef): parent, portfolios off, `POST /api/storage/sign` on a `visible_to_parent` portfolio file → **200 with a signed URL**. After the fix: **403 « Module désactivé. »**; the full new suite passes (13 checks).
+- **Same class of bug, checked.** Every other field this PR reads from a function or table result exists in the real one: `get_module_switches` rows (`module_key`, `available`, `enabled`, `updated_at`: 146 return table) in the middleware, session loader, server gate and settings card; `get_storage_upload` (`purpose`, `bucket`, `path`, `version`, `size`: 045) on finalize; `profiles.role` and the `profiles` count in the card; `set_module_switch`'s result is not read; the website form and Meta webhook only replace the site lookup with « no site » (`crm_get_website_site` returns the site or null, and the endpoint tests truthiness).
+
+## Changed assertions in existing suites
+
+No expectation was weakened. Harness changes only: the middleware suites inject the middleware's named imports and answer `get_module_switches` (real roles: all rows; others: 42501); the navigation suite's « today » baseline is the same sidebar built with a no-op modules plugin; the session suite covers `resolveModules`; the classification fixture gains `get_module_switches()` (receptionist « open ») and `set_module_switch(...)` (director only).
+
+## Remarks
+
+- The cron gate runs before the bearer check, as « before any other work » asks; an anonymous probe can learn that the CRM is off (a 200 skip instead of a 401). Nothing else is revealed.
+- `authLinks.destinationFor` and the « inscription-compte » page still use the role home; a reception account with the CRM off takes one extra redirect from `/crm/today` to `/dashboard` there.
+- Pre-existing, not caused by this change: on an empty database the « Horaires du centre » card shows « Horaires indisponibles » until a first follow-up policy exists, and that card is the only screen that publishes one. Existing suites publish the first policy through `crm_create_followup_policy`; the walk-through did the same as the director, then published the next version through the card.
+
+## Browser walk-throughs (private local stack, synthetic data, 2026-12-05)
+
+Built application (production build, Sentry off) against a private local stack at 146; one synthetic director, one synthetic reception account, one synthetic teacher and group.
+
+- **Director, certificates (passed).** With every switch on, the menu shows « Certificats » under « Portfolios & Certifs ». Paramètres › Modules › Certificats off asks for confirmation, saves (« Certificats : désactivé »); the menu entry disappears while « Portfolios » stays; `/certificates` redirects to `/dashboard`; the activity log shows one `UPDATE center_modules enabled` row by the director. Turned back on: the entry returns and `/certificates` opens.
+- **Opening hours first (requirement 1).** The director published the opening hours (version 2, through the « Horaires du centre » card; version 1 through `crm_create_followup_policy` as the director, see the remark on empty databases above), then turned all eight modules off through the card (10 journal rows in all).
+- **Reception, all eight off (passed).** Signs in and lands on `/dashboard`; `/crm` redirects to `/dashboard`; the menu shows only the core. Then: created a learner (`/students/new`); booked a placement test (`/placement-tests`) and entered its result (level Child 2, score 42; « Résultat saisi »); « Inscrire et encaisser » from the learner file → « Enregistrer et générer le reçu » (receipt `EH-2026-00002`, 1 000 MAD paid of 3 000); « Imprimer A5 » produced the PDF (« PDF A5 prêt… »); added the learner to the group (1 / 12, enrollment carries the group); recorded attendance (« Présences enregistrées », 1 présent). The learner file showed no family accounts, authorized adults, assessments or prospect marker. No step needed a module.
+- **Test-clock note.** A placement result can only be entered once the test's start time has passed; the synthetic test was moved to 12:00 of the same day in the local database (a fixture shift) instead of waiting for the slot.
+
+## Cost of the extra middleware read
+
+The middleware reads the profile and the switches in parallel. Measured on the private local stack through the API gateway with a reception session, 200 runs after warm-up: profile read alone p50 1.6 ms / p95 2.3 ms; profile and switches together p50 2.1 ms / p95 3.0 ms (switch read alone p50 1.8 ms). Added cost about +0.5 ms p50, +0.7 ms p95 locally; in Production it is one extra parallel request to the same database, so the added time is the difference between the two round trips, not their sum. No visible delay.
+
+## Inventory re-measured at 145 (prerequisite 3)
+
+Clean local database at 145, same queries for every module.
+
+| Item | Plan | Measured | Note |
+| --- | --- | --- | --- |
+| `crm_*` tables (functions only, no policy) | 37 | 37, none with a policy | equal |
+| `crm_*` functions / callable by `authenticated` | 121 / 74 | 123 / 74 | two more functions, none callable by signed-in staff |
+| `dismissal_logs` / `authorized_adults` policies | 6 / 4 | 6 / 4 | equal |
+| `family_links` | functions only | no policy | equal |
+| `messages` / `notifications` / `announcements` policies | 8 / 6 / 6 | 7 / 6 / 6 | `messages` has 7 |
+| `assessments` / `certificates` / `portfolios` policies | 10 / 6 / 13 | 10 / 6 / 13 | equal |
+| `portfolios` triggers | 4 | 6 | the two extra are the generic `receptionist_no_truncate` and `log_activity_t` |
+
+None of the differences changes the design: no table policy or function is touched by 146.
+
+## Rehearsals
+
+- 145 → 146 (`scripts/test-module-switches-146-upgrade.mjs`): passed. The « previous application build works against 146 » point is shown by equality: every pre-existing object's definition and privileges and every pre-existing table's rows are unchanged by 146, so the previous build sees exactly the database it knew.
+- The edited 144 → 145 rehearsal passed locally with 146 present in the migrations folder.

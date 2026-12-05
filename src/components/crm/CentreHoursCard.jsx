@@ -8,14 +8,18 @@ import { crmRpc, useCrmRead, useCrmRefresh } from '@/lib/crm/queries';
 import { actionErrorMessage, staffLabel } from '@/lib/crm/presentation.mjs';
 import { DAYS, draftFrom, hoursDraftProblem, hoursPayload } from '@/lib/crm/centreHours.mjs';
 import { useCrmCommand } from './useCrmCommand';
+import { useAuth } from '@/context/AuthContext';
+import { isModuleOn } from '@/lib/modules.mjs';
 
 const control = 'min-h-9 rounded-md border border-border bg-white px-2 text-sm';
 
 // « Horaires du centre » (director only, OD-3 = B): one set of hours for calls and
 // the desk, the closed dates, and the default owner of new intake prospects (OD-6).
 export default function CentreHoursCard() {
+  // The hours are core (plan MSW-r2, Finding 1); the prospect default owner is CRM only.
+  const crmOn = isModuleOn(useAuth().modules, 'crm');
   const hours = useCrmRead('crm_get_centre_hours', {});
-  const staff = useCrmRead('crm_list_staff', { p_limit: 50, p_offset: 0 });
+  const staff = useCrmRead('crm_list_staff', { p_limit: 50, p_offset: 0 }, crmOn);
   const command = useCrmCommand();
   const refresh = useCrmRefresh();
   const [draft, setDraft] = useState(null), [newDate, setNewDate] = useState('');
@@ -66,7 +70,7 @@ export default function CentreHoursCard() {
       {(problem || command.error) && <p role="alert" className="text-sm text-red-800">{command.error ? actionErrorMessage(command.error) : problem}</p>}
       <div className="flex flex-wrap gap-2"><Button type="button" disabled={!!problem || command.busy} onClick={publish}>{command.busy ? 'Publication…' : 'Publier ces horaires'}</Button><Button type="button" variant="ghost" disabled={command.busy} onClick={() => { command.clearError(); setDraft(draftFrom(hours.data)); }}>Annuler les modifications</Button></div>
     </fieldset>
-    <div className="space-y-2 border-t pt-4"><p className="text-sm font-medium">Responsable par défaut des nouveaux prospects (Meta, site)</p>
+    {crmOn && <div className="space-y-2 border-t pt-4"><p className="text-sm font-medium">Responsable par défaut des nouveaux prospects (Meta, site)</p>
       <p className="text-xs text-muted-foreground">Sans responsable, les nouveaux prospects arrivent « Non attribué ». Seuls les comptes de l’équipe avec un nom sont proposés.</p>
       <div className="flex flex-wrap items-center gap-2"><select aria-label="Responsable par défaut" className={control} disabled={savingOwner || staff.isPending} value={owner} onChange={e => { setOwnerError(null); setOwner(e.target.value); }}>
         <option value="">Aucun (non attribué)</option>
@@ -74,6 +78,6 @@ export default function CentreHoursCard() {
         {named.map(person => <option key={person.id} value={person.id}>{staffLabel(person)}</option>)}
       </select><Button type="button" variant="outline" disabled={savingOwner || owner === (hours.data.default_owner_id || '')} onClick={saveOwner}>{savingOwner ? 'Enregistrement…' : 'Enregistrer'}</Button></div>
       {ownerError && <p role="alert" className="text-sm text-red-800">{actionErrorMessage(ownerError)}</p>}
-    </div>
+    </div>}
   </div>;
 }

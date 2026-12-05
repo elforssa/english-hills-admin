@@ -31,7 +31,8 @@ import {
 import { getBrowserClient } from '@/lib/supabase';
 import { usePathname } from 'next/navigation';
 import { queryClientInstance } from '@/lib/query-client';
-import { resolveProfile, showsUnavailable } from '@/lib/sessionProfile.mjs';
+import { resolveProfile, resolveModules, showsUnavailable } from '@/lib/sessionProfile.mjs';
+import { effectiveModules } from '@/lib/modules.mjs';
 
 const AuthContext = createContext(null);
 
@@ -55,6 +56,8 @@ async function applyPendingRoleIfAny(sb, profile) {
 export function AuthProvider({ children }) {
   const [user,      setUser]      = useState(null);
   const [role,      setRole]      = useState(null);
+  // Effective module switches (plan MSW-r2); null for no session or a pending account.
+  const [modules,   setModules]   = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const identityRef = useRef(null);
@@ -76,11 +79,15 @@ export function AuthProvider({ children }) {
       identityRef.current = null;
       setUser(null);
       setRole(null);
+      setModules(null);
       setUnavailable(false);
       setIsLoading(false);
       return;
     }
 
+    // The switches are read at the same moment as the profile (MSW-r2 layer 1).
+    const switchRead = Promise.resolve().then(() => sb.rpc('get_module_switches'))
+      .then((r) => r, (e) => ({ data: null, error: e }));
     // eslint-disable-next-line no-console
     const resolved = await resolveProfile(sb, authUser, (...args) => console.error(...args));
     if (resolved.status === 'unavailable') {
@@ -90,6 +97,7 @@ export function AuthProvider({ children }) {
       identityRef.current = null;
       setUser(null);
       setRole(null);
+      setModules(null);
       setUnavailable(true);
       setIsLoading(false);
       return;
@@ -102,6 +110,19 @@ export function AuthProvider({ children }) {
     if (requestId !== requestRef.current) return;
 
     const resolvedRole = profile?.role || 'pending';
+    const moduleState = await resolveModules(sb, resolvedRole, await switchRead, effectiveModules);
+    if (requestId !== requestRef.current) return;
+    if (moduleState.status === 'unavailable') {
+      // Fail closed, as for a failed profile read: no role, no page.
+      queryClientInstance.clear();
+      identityRef.current = null;
+      setUser(null);
+      setRole(null);
+      setModules(null);
+      setUnavailable(true);
+      setIsLoading(false);
+      return;
+    }
     const identity = `${authUser.id}:${resolvedRole}`;
     if (identityRef.current !== identity) {
       queryClientInstance.clear();
@@ -120,6 +141,7 @@ export function AuthProvider({ children }) {
       created_date:      profile?.created_at || authUser.created_at,
     });
     setRole(resolvedRole);
+    setModules(moduleState.modules);
     setIsLoading(false);
   }, []);
 
@@ -139,6 +161,7 @@ export function AuthProvider({ children }) {
         identityRef.current = null;
         setUser(null);
         setRole(null);
+        setModules(null);
         setUnavailable(false);
       } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
         loadSession({ silent: true });
@@ -162,8 +185,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, role, isLoading, logout, reload: loadSession }),
-    [user, role, isLoading, logout, loadSession]
+    () => ({ user, role, modules, isLoading, logout, reload: loadSession }),
+    [user, role, modules, isLoading, logout, loadSession]
   );
 
   // The retry screen never covers the sign-in pages.

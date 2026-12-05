@@ -8,6 +8,8 @@ import { crmRpc, useCrmRefresh } from '@/lib/crm/queries';
 import { useCatalogue } from '@/lib/useCatalogue';
 import { actionErrorMessage } from '@/lib/crm/presentation.mjs';
 import { DEFAULT_SCHOOL_YEAR, SCHOOL_YEAR_OPTIONS } from '@/lib/receiptPresentation';
+import { useAuth } from '@/context/AuthContext';
+import { isModuleOn } from '@/lib/modules.mjs';
 
 const control = 'min-h-9 rounded-md border border-border bg-white px-2 text-sm';
 const mad = value => `${Number(value).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} MAD`;
@@ -18,6 +20,8 @@ const mad = value => `${Number(value).toLocaleString('fr-FR', { minimumFractionD
 // (still editable). Each change is a new row, so no release is needed.
 export default function CatalogueCard() {
   const catalogue = useCatalogue();
+  // The catalogue is core; « Proposé aux prospects » is CRM only (plan MSW-r2).
+  const crmOn = isModuleOn(useAuth().modules, 'crm');
   const refresh = useCrmRefresh();
   const [year, setYear] = useState(DEFAULT_SCHOOL_YEAR);
   const [drafts, setDrafts] = useState({});
@@ -77,10 +81,10 @@ export default function CatalogueCard() {
             <Button type="button" size="sm" disabled={!changed || busy !== null} onClick={() => savePrice(programme, current, value)}>{busy === programme.code ? 'Enregistrement…' : 'Enregistrer'}</Button>
             {current?.amount != null && <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => savePrice(programme, current, '')}>Retirer le prix</Button>}
           </>}
-          <label className="flex items-center gap-2 text-xs text-slate-700">
+          {crmOn && <label className="flex items-center gap-2 text-xs text-slate-700">
             <input type="checkbox" checked={programme.crm_selectable} disabled={busy !== null} onChange={() => toggleSelectable(programme)} />
             Proposé aux prospects
-          </label>
+          </label>}
           {error && (error.key === programme.code || error.key === `sel:${programme.code}`) && <p role="alert" className="basis-full text-sm text-red-800">{error.message}</p>}
         </div>;
       })}

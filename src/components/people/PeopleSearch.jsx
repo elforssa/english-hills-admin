@@ -8,6 +8,8 @@ import { STATUS } from '@/lib/crm/presentation.mjs';
 import { formatPhoneFr } from '@/lib/phone.mjs';
 import { MATCH_REASONS, PERSON_KINDS, personHref } from '@/lib/people.mjs';
 import { dossierLabel } from '@/lib/ui/presentation.mjs';
+import { useAuth } from '@/context/AuthContext';
+import { isModuleOn } from '@/lib/modules.mjs';
 
 // « Rechercher une personne » (RWR-r5 §5.2): one search over prospects (active and
 // closed) and students (active and archived) by name, e-mail or phone in any format
@@ -18,7 +20,9 @@ export default function PeopleSearch({ open, onClose, onPick, title = 'Recherche
   const [query, setQuery] = useState(''), [term, setTerm] = useState('');
   useEffect(() => { const id = setTimeout(() => setTerm(query.trim()), 250); return () => clearTimeout(id); }, [query]);
   const found = useCrmRead('find_people', { p_query: term, p_limit: 20 }, open && term.length >= 2);
-  const rows = found.data?.rows || [];
+  // Prospect results are CRM only (plan MSW-r2, layer 5); learners stay.
+  const crmOn = isModuleOn(useAuth().modules, 'crm');
+  const rows = (found.data?.rows || []).filter(row => crmOn || row.kind !== 'prospect');
   function go(row) { setQuery(''); if (onPick) { onPick(row); return; } onClose(); router.push(personHref(row)); }
   return <Dialog open={open} onOpenChange={value => { if (!value) onClose(); }}><DialogContent className="operational top-[10%] translate-y-0 sm:max-w-[600px]">
     <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description || 'Prospects et apprenants, y compris clôturés et archivés : nom, e-mail ou téléphone (6 chiffres ou plus, tous formats).'}</DialogDescription></DialogHeader>

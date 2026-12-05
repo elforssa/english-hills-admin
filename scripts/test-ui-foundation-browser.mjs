@@ -162,6 +162,8 @@ const studentPills=async role=>{
      if(mode==='error')return failure();if(mode==='missing')return json(null);if(mode==='malformed')return json({encaisse:null});
      return json(name==='get_finance_charge_summary'?{total_encaisse:0,total_restant:0}:{encaisse:0,restant:0,total:0,count:0});
     }
+    // Migration 146 (MSW-r2): the layout reads the module switches; every module on, as before 146.
+    if(name==='get_module_switches')return json(['crm','dismissal','teacher_portal','family_portal','messages','assessments','certificates','portfolios'].map(module_key=>({module_key,available:true,enabled:true})));
     assert.fail('Unexpected RPC in presentation harness: '+name);
    }
    if(name==='placement_tests' && placementMode==='error')return failure();

@@ -8,7 +8,8 @@
 
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
-import { receptionistCanAccess, isDirectorAnalyticsPath, isDirectorLifecyclePath, ROLE_HOME, isOnlineRoomPath, familyCanAccess } from './lib/roleAccess.mjs';
+import { receptionistCanAccess, isDirectorAnalyticsPath, isDirectorLifecyclePath, ROLE_HOME, isOnlineRoomPath, familyCanAccess, homeFor } from './lib/roleAccess.mjs';
+import { effectiveModules, isRoleClosed, isPathClosed, NOT_ACTIVATED_PATH, NOT_ACTIVATED_QUERY } from './lib/modules.mjs';
 
 // Paths that are reachable without a session.
 const PUBLIC_PATHS = new Set([
@@ -131,48 +132,66 @@ export async function middleware(request) {
   }
 
   // Signed in — look up the role. profiles.id == auth.users.id (migration 002).
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle();
+  // The module switches (plan MSW-r2, layer 1) are read at the same moment; their result
+  // is looked at only once the role is known and is a real role.
+  const [{ data: profile, error: profileError }, switchRead] = await Promise.all([
+    supabase.from('profiles').select('role').eq('id', user.id).maybeSingle(),
+    Promise.resolve().then(() => supabase.rpc('get_module_switches'))
+      .then((r) => r, (error) => ({ data: null, error })),
+  ]);
 
   // An error is never "no profile": no row is pending, a failed read is a 503.
   if (profileError) return unavailable();
   const role = profile?.role || 'pending';
 
-  if (role !== 'director' && (isDirectorAnalyticsPath(pathname) || isDirectorLifecyclePath(pathname))) {
-    const url = request.nextUrl.clone();
-    url.pathname = ROLE_HOME[role] || '/unauthorized';
-    url.search = '';
-    return redirect(url);
-  }
-
-  // Pending / unknown → /unauthorized.
-  if (role === 'pending') {
-    if (pathname === '/unauthorized') return response;
+  // Pending / profile-less / unknown → /unauthorized, as before; the switch read (refused
+  // for them by design) is discarded without being examined (MSW-r2 I1).
+  if (!Object.hasOwn(ROLE_HOME, role)) {
+    if (role === 'pending' && pathname === '/unauthorized') return response;
     const url = request.nextUrl.clone();
     url.pathname = '/unauthorized';
     url.search = '';
     return redirect(url);
   }
 
-  if (role === 'receptionist') {
-    if (receptionistCanAccess(pathname) &&
-      (pathname !== '/settings' || !request.nextUrl.search)) return response;
+  // A real role: a failed or refused switch read is a connection problem (fail closed).
+  if (!switchRead || switchRead.error || !Array.isArray(switchRead.data)) return unavailable();
+  const modules = effectiveModules(switchRead.data);
+  const home = homeFor(role, modules);
+
+  // A role whose whole space is off (teacher, parent, learner): « Cet espace n'est pas activé ».
+  if (isRoleClosed(role, modules)) {
     const url = request.nextUrl.clone();
-    url.pathname = '/crm/leads';
+    url.pathname = NOT_ACTIVATED_PATH;
+    url.search = NOT_ACTIVATED_QUERY;
+    return redirect(url);
+  }
+
+  const goHome = () => {
+    const url = request.nextUrl.clone();
+    url.pathname = home;
     url.search = '';
     return redirect(url);
+  };
+
+  if (role !== 'director' && (isDirectorAnalyticsPath(pathname) || isDirectorLifecyclePath(pathname))) return goHome();
+
+  // After the role rules, a path owned by a module that is off goes home. Only ever closes.
+  const open = () => (isPathClosed(pathname, modules) ? goHome() : response);
+
+  if (role === 'receptionist') {
+    if (receptionistCanAccess(pathname) &&
+      (pathname !== '/settings' || !request.nextUrl.search)) return open();
+    return goHome();
   }
 
   // Full-access roles.
   if (role === 'admin' || role === 'director') {
-    return response;
+    return open();
   }
 
   if (role === 'teacher') {
-    if (matchesAny(pathname, TEACHER_ROUTES) || isOnlineRoomPath(pathname)) return response;
+    if (matchesAny(pathname, TEACHER_ROUTES) || isOnlineRoomPath(pathname)) return open();
     const url = request.nextUrl.clone();
     url.pathname = '/teacher-portal';
     url.search = '';
@@ -180,7 +199,7 @@ export async function middleware(request) {
   }
 
   if (role === 'parent') {
-    if (familyCanAccess('parent', pathname)) return response;
+    if (familyCanAccess('parent', pathname)) return open();
     const url = request.nextUrl.clone();
     url.pathname = '/parent-portal';
     url.search = '';
@@ -188,7 +207,7 @@ export async function middleware(request) {
   }
 
   if (role === 'student') {
-    if (familyCanAccess('student', pathname)) return response;
+    if (familyCanAccess('student', pathname)) return open();
     const url = request.nextUrl.clone();
     url.pathname = '/student-portal';
     url.search = '';

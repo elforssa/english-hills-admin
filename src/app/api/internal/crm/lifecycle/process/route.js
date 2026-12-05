@@ -1,9 +1,13 @@
 import 'server-only';
 import { getServerClient } from '@/lib/supabase';
 import { lifecycleLiveEnabled } from '@/lib/crm/lifecycle/server';
+import { personGate } from '@/lib/modules-server';
 // Phase 10 deliberately exposes reconciliation only. No token/fetch/send path.
 export const runtime = 'nodejs';
 async function authorize() {
+  // Module switch (plan MSW-r2): called by a signed-in director; CRM off → 404.
+  const off = await personGate('crm');
+  if (off) return { response: off };
   const client = await getServerClient();
   const { data: { user } } = await client.auth.getUser();
   if (!user) return { response: Response.json({ error: 'Unauthorized' }, { status: 401 }) };

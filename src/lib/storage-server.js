@@ -2,6 +2,7 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { getServerClient } from '@/lib/supabase';
 import { getServiceRoleClient } from '@/lib/supabase-admin';
+import { serverModuleOn } from '@/lib/modules-server';
 
 export async function storageRequest(request, operation) {
   const reply = (body, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -14,6 +15,11 @@ export async function storageRequest(request, operation) {
     // Only assetId is consumed: caller path, actor, metadata and expiry ignored.
     const { data: asset, error: denied } = await client.rpc(operation === 'sign' ? 'resolve_storage_asset' : 'get_storage_upload', { p_asset_id: body.assetId });
     if (denied || !asset) return reply({ error: 'Forbidden' }, 403);
+    // Module switch (plan MSW-r2): no portfolio file is signed or accepted while portfolios are off.
+    // resolve_storage_asset (sign) returns only {bucket, path}; every portfolio file lives in the
+    // « portfolios » bucket, so the bucket decides there. Legacy unclassified files kept in that bucket
+    // close with the switch too (owner « Yes, accept », 2026-12-05); nothing is deleted.
+    if ((asset.purpose === 'portfolio' || asset.bucket === 'portfolios') && (await serverModuleOn('portfolios')) !== true) return reply({ error: 'Module désactivé.' }, 403);
     const backend = getServiceRoleClient();
     if (operation === 'sign') {
       const { data, error: signError } = await backend.storage.from(asset.bucket).createSignedUrl(asset.path, 300);
