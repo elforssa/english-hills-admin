@@ -21,7 +21,9 @@ import * as cards from '../src/lib/online/room-cards.mjs';
 import { groupState, leaveGroup, GROUP_STATUS, GROUP_EVENTS, GROUP_TEXT } from '../src/lib/online/zoom-groups.mjs';
 import { frenchToolkitTexts, watchToolkitTexts, DEFAULT_DEVICE_LABEL, HELP_REQUEST_TITLE, BUTTON_TEXTS, MESSAGE_TEXTS, SELF_VIEW_LABEL, CHAT } from '../src/lib/online/zoom-toolkit-messages.mjs';
 import { CONNECTION_LOST_TEXT, CHAT_NOTICE_TEXT, GROUP_WARNINGS, groupReturnText, groupReturnLeft, groupWarningDue } from '../src/lib/online/room-notice.mjs';
-import { END_FOR_ALL, LEAVE_TOGGLE, CHAT_INPUT, NETWORK_RECONNECT } from '../src/lib/online/zoom-room-session.mjs';
+import { END_FOR_ALL, LEAVE_TOGGLE, CHAT_INPUT, NETWORK_RECONNECT, BOARD_CHECK_MS, BOARD_CLOSE_GRACE_MS, BOARD_BUTTON } from '../src/lib/online/zoom-room-session.mjs';
+import { closeBoardOverlays, watchBoardOverlays, BOARD_CHOOSER, BOARD_CLOUD_BANNER, BOARD_CONTAINER } from '../src/lib/online/zoom-whiteboard.mjs';
+import { PEN_HINT_TEXT, BOARD_LOST_TEXT, BOARD_CLOSED_TEXT, BIG_VIEW_TEXT, bigViewSize } from '../src/lib/online/room-notice.mjs';
 import { groupWaitSeconds } from '../src/lib/online/zoom-groups.mjs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
@@ -460,7 +462,8 @@ function open(toolkit, calls, logs, extra = {}) {
     assert.equal(sent().length, 5);
     r.toolkit.emit('whiteboard-status-change', 0);
     assert.deepEqual({ ...WHITEBOARD_SIGNAL }, { open: 'eh-whiteboard:open', closed: 'eh-whiteboard:closed', ask: 'eh-whiteboard:ask' }, 'three fixed texts and nothing else');
-    assert.deepEqual(r.board, [{ open: true, readOnly: false }, { open: false, readOnly: false }, { open: true, readOnly: false }, { open: false, readOnly: false }]);
+    // Round 4: the presenter's report says so (`presenting: true`), so the page gives it no pen hint.
+    assert.deepEqual(r.board, [{ open: true, readOnly: false, presenting: true }, { open: false, readOnly: false }, { open: true, readOnly: false, presenting: true }, { open: false, readOnly: false }]);
     // A room that stops with an answer waiting sends nothing afterwards.
     r.toolkit.emit('whiteboard-status-change', 2);
     r.toolkit.emit('command-channel-message', { senderId: '3', text: WHITEBOARD_SIGNAL.ask });
@@ -637,7 +640,10 @@ function open(toolkit, calls, logs, extra = {}) {
   const source = read('src/lib/online/zoom-room-session.mjs').replace(/^\s*\/\/.*$/gm, '').replace(/'(closing-)?subsession-countdown'/g, "''");
   assert.ok(!/breakout|main session|subsession/i.test(source), 'no behaviour depends on the reason text');
   assert.equal((source.match(/payload\?\.reason/g) || []).length, 5, 'the reason is only printed (connection, room move), handed to the error mapping (on Fail), mapped by closedKind (on Closed, reliability PR) or compared with the network failover (step 3)');
-  assert.match(source, /if \(payload\?\.reason === NETWORK_RECONNECT\) lost\(\{ network: true \}\);/);
+  // Round 4: the same comparison also remembers a presenter's board for the check after the reconnection.
+  // Only the presenter's (#251 review B1): a learner with the canvas also has `own`.
+  assert.match(source, /if \(payload\?\.reason === NETWORK_RECONNECT\) \{ lost\(\{ network: true \}\); if \(s\.board\.presenting\) s\.board\.cut = true; \}/);
+  assert.ok(!/s\.board\.presenting \|\| s\.board\.own/.test(source), 'the board check never arms or counts for a learner\'s own board');
   assert.match(source, /export const NETWORK_RECONNECT = 'failover';/);
   // Closed still leaves, once.
   toolkit.emit('connection-change', { state: 'Closed', reason: 'ended by host' });
@@ -963,12 +969,15 @@ function fakeChannels() {
   // audit): same text, same marker logic, keyed on what the room says (readOnly), never on
   // the width. Only the « turn your phone » part asks the window (room-notice.mjs).
   assert.match(component, /\{notice\.readOnly && <span data-testid="room-whiteboard-readonly">\{WHITEBOARD_READ_ONLY_TEXT\}<\/span>\}/);
-  assert.match(component, /tell\('board', open, board\.readOnly === true\)/);
-  assert.ok(!/innerWidth|matchMedia|sm:hidden[^\n]*whiteboard/.test(component.replace('window.matchMedia(PORTRAIT_PHONE)', '')), 'the read-only line is not keyed on the window width (the only media query is the « turn » part\'s)');
+  // Round 4: the board's report also says whether this participant presents it (pen hint for viewers only).
+  assert.match(component, /tell\('board', open, board\.readOnly === true, board\.presenting === true\)/);
+  // Round 4: « Voir en grand » asks the same portrait query as the « turn » part (both are phone-held-upright only).
+  assert.equal(component.split('window.matchMedia(PORTRAIT_PHONE)').length - 1, 2, 'the « turn » part and « Voir en grand »');
+  assert.ok(!/innerWidth|matchMedia|sm:hidden[^\n]*whiteboard/.test(component.replaceAll('window.matchMedia(PORTRAIT_PHONE)', '')), 'the read-only line is not keyed on the window width (the only media query is the portrait one)');
   // The room effect depends on the embed only; the page's callbacks are read through a ref.
   // The size observer (below) runs once, with no dependencies.
   const deps = [...component.matchAll(/\}, \[([^\]]*)\]\);/g)].map(m => m[1]);
-  assert.deepEqual(deps, ['token, sessionName, displayName, role', '', 'hands, closing', 'group, closing', 'noticeAt', 'lineAt', 'turning'], 'one effect on the embed only, the size observer, the hands and the group state going up to the page, the notice timer, the line timer (review B2 of #247), the turn');
+  assert.deepEqual(deps, ['token, sessionName, displayName, role', '', 'hands, closing', 'group, closing', 'noticeAt', 'lineAt', 'turning', 'sharing, showRoom', 'bigOn'], 'one effect on the embed only, the size observer, the hands and the group state going up to the page, the notice timer, the line timer (review B2 of #247), the turn, and (round 4) « Voir en grand »: offered while sharing, measured while on');
   assert.match(component, /useEffect\(\(\) => \(\) => callbacks\.current\.onHands\?\.\(null\), \[\]\);/, 'no hands left on the page once the room is gone');
   assert.match(component, /useEffect\(\(\) => \(\) => callbacks\.current\.onGroup\?\.\(null\), \[\]\);/, 'no group state left on the page once the room is gone');
   // Room size (the squeezed whiteboard, owner, Production, 2026-11-22). The room box fills
@@ -977,7 +986,8 @@ function fakeChannels() {
   // toolkit hears a window resize whenever the room box changes size.
   // A phone in landscape has about 300 px for the room: the room's own minimum is lower
   // below `lg` (a computer keeps 18rem), so the page never scrolls (UI/UX audit P0-2).
-  assert.match(component, /data-testid="zoom-room" lang="fr" hidden=\{closing\} data-share=\{sharing \? 'on' : undefined\}\n\s+className="min-h-40 w-full flex-1 overflow-hidden rounded-xl border bg-black lg:min-h-72" \/>/);
+  // Round 4: the box also carries « Voir en grand » (`data-big` and its sizes, only while it is on); its classes are unchanged.
+  assert.match(component, /data-testid="zoom-room" lang="fr" hidden=\{closing\} data-share=\{sharing \? 'on' : undefined\} data-big=\{bigOn \? 'on' : undefined\} style=\{bigStyle\}\n\s+className="min-h-40 w-full flex-1 overflow-hidden rounded-xl border bg-black lg:min-h-72" \/>/);
   assert.ok(!/min-h-\[70vh\]/.test(component), 'no minimum height alone');
   for (const rule of ['[data-testid="zoom-room"] div[style*="height: 100svh"] { height: 100% !important; }', '[data-testid="zoom-room"] div[style*="width: 100vw"] { width: 100% !important; }',
     '[data-testid="zoom-room"] #uikit-whiteboard-container[style*="height: 75%"] { height: max(75%, calc(100% - 8.5rem)) !important; }'])
@@ -1867,7 +1877,11 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   assert.deepEqual(noticeFor('share', { portrait: true, readOnly: true }), { about: 'share', rotate: true, readOnly: false });
   assert.deepEqual(noticeFor('board', { portrait: true, readOnly: true }), { about: 'board', rotate: true, readOnly: true }, 'one line for both');
   assert.deepEqual(noticeFor('board', { portrait: false, readOnly: true }), { about: 'board', rotate: false, readOnly: true }, 'the read-only line in landscape or on a tablet');
-  assert.equal(noticeFor('board', { portrait: false, readOnly: false }), null);
+  // Round 4 (P0 item 2): a board on a device with the canvas (a computer) now says how to write,
+  // except to its presenter; before round 4 this case said nothing.
+  assert.deepEqual(noticeFor('board', { portrait: false, readOnly: false }), { about: 'board', rotate: false, readOnly: false, pen: true });
+  assert.equal(noticeFor('board', { portrait: false, readOnly: false, presenting: true }), null, 'the teacher who presents gets no pen hint');
+  assert.equal(noticeFor('share', { portrait: false, readOnly: false }), null, 'never for a share');
   assert.equal(portraitPhone({ matchMedia: query => ({ matches: query === PORTRAIT_PHONE }) }), true);
   assert.equal(portraitPhone({ matchMedia: () => { throw new Error('no'); } }), false);
   assert.equal(portraitPhone({}), false);
@@ -1889,7 +1903,7 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   // and stays in the safe area on a phone.
   const component = read('src/components/online/ZoomRoom.jsx');
   assert.match(component, /onShare: event => \{ share\.current = event\.active === true; setSharing\(share\.current \|\| boardOpen\.current\); tell\('share', share\.current\); \},\n\s+onAudio: setAudio,/);
-  assert.match(component, /const next = noticeFor\(about, \{ readOnly, portrait: portraitPhone\(window\) \}\);/);
+  assert.match(component, /const next = noticeFor\(about, \{ readOnly, presenting, portrait: portraitPhone\(window\) \}\);/);
   assert.ok(component.includes("if (about === 'share' && boardOpen.current) return;"), 'the whiteboard (also a share for Zoom) keeps its own notice');
   assert.ok(component.includes('window.matchMedia(PORTRAIT_PHONE)') && component.includes('current?.readOnly ? { ...current, rotate: false } : null'), 'turning the phone takes the « turn » part away');
   assert.match(component, /const timer = setTimeout\(\(\) => setNotice\(null\), NOTICE_MS\);/);
@@ -2396,6 +2410,293 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
   // The self-view hidden during a share or the whiteboard: the toolkit's mobile layout only.
   assert.ok(component.includes('[data-testid="zoom-room"][data-share="on"]:has(.uikit-footer-mobile) div.cursor-move:has(> video-player-container) { visibility: hidden !important; }'));
   assert.ok(!component.includes('[data-testid="zoom-room"][data-share="on"] div.cursor-move'), 'never on the laptop layout');
+}
+
+// 19. Round 4 (P0 of the investigation of the 2026-11-30 test).
+// 19a. Zoom's template chooser and cloud-recording banner are closed with Zoom's own close button,
+//      once per box, only inside the whiteboard, only for exactly Zoom's text, never in the chat.
+{
+  assert.equal(BOARD_CONTAINER, '#uikit-whiteboard-container');
+  assert.deepEqual({ ...BOARD_CHOOSER }, { box: '[class*="_popupOutlet_"] > [class*="_cardInMeeting_"]', title: 'h2', text: 'De quoi avez-vous besoin pour cette réunion ?', close: '[class*="_header_"] button[aria-label="Fermer"]' });
+  assert.deepEqual({ ...BOARD_CLOUD_BANNER }, { box: '[class*="_alertOutlet_"] [role="alert"]', title: '[class*="_alertDescription_"]', text: 'L’enregistrement dans le cloud est désactivé lors de cette réunion.', close: '.MuiAlert-action button[aria-label="Fermer"]' });
+  // A stand-in DOM that answers exactly the selectors the watcher asks (the live markup is
+  // asserted by the real-Zoom classroom script, part « round4 »).
+  const button = () => ({ clicks: 0, click() { this.clicks++; } });
+  const box = ({ title, close = button(), inChat = false }) => ({ close, title,
+    querySelector: selector => (selector === BOARD_CHOOSER.title || selector === BOARD_CLOUD_BANNER.title ? { textContent: title }
+      : selector === BOARD_CHOOSER.close || selector === BOARD_CLOUD_BANNER.close ? close : null),
+    closest: selector => (inChat && selector.includes('uikit-chat-message') ? {} : null) });
+  const board = (chooser = [], banner = []) => ({ matches: selector => selector === BOARD_CONTAINER, closest: () => null,
+    querySelectorAll: selector => (selector === BOARD_CHOOSER.box ? chooser : selector === BOARD_CLOUD_BANNER.box ? banner : []) });
+  const page = boards => ({ matches: () => false, closest: () => null, querySelectorAll: selector => (selector === BOARD_CONTAINER ? boards : []) });
+  // Zoom writes a no-break space before « ? »: the text is compared with spaces normalised.
+  const chooser = box({ title: 'De quoi avez-vous besoin pour cette réunion ?' });
+  const banner = box({ title: BOARD_CLOUD_BANNER.text });
+  const other = box({ title: 'Erreur du tableau blanc' });
+  const chat = box({ title: BOARD_CHOOSER.text, inChat: true });
+  const noButton = box({ title: BOARD_CHOOSER.text, close: null });
+  const done = new WeakSet();
+  const root = page([board([chooser, other, chat, noButton], [banner])]);
+  assert.deepEqual(closeBoardOverlays(root, { done }), ['chooser', 'banner'], 'the chooser and the banner, nothing else');
+  assert.deepEqual([chooser.close.clicks, banner.close.clicks, other.close.clicks, chat.close.clicks], [1, 1, 0, 0], 'Zoom\'s own close button, once; another popup and a chat look-alike untouched');
+  assert.deepEqual(closeBoardOverlays(root, { done }), [], 'a box already closed is never clicked again');
+  assert.equal(chooser.close.clicks, 1);
+  // The banner can be left alone.
+  const banner2 = box({ title: BOARD_CLOUD_BANNER.text }), chooser2 = box({ title: BOARD_CHOOSER.text });
+  assert.deepEqual(closeBoardOverlays(page([board([chooser2], [banner2])]), { kinds: { chooser: BOARD_CHOOSER } }), ['chooser']);
+  assert.equal(banner2.close.clicks, 0);
+  // Outside the whiteboard nothing is looked at.
+  assert.deepEqual(closeBoardOverlays(page([])), []);
+  assert.deepEqual(closeBoardOverlays(null), []);
+  assert.equal(typeof watchBoardOverlays({}), 'function', 'no document: a no-op stop');
+  // Started and stopped with the room, as the text watcher.
+  const session = read('src/lib/online/zoom-room-session.mjs');
+  assert.match(session, /if \(boardOverlays\) s\.stopOverlays = watchBoardOverlays\(win, \{ banner: boardBanner, onClosed: name => log\('whiteboard overlay', \{ closed: name \}\) \}\);/);
+  assert.match(session, /if \(s\.stopOverlays\) \{ s\.stopOverlays\(\); s\.stopOverlays = null; \}/, 'disconnected at teardown');
+  const watcher = read('src/lib/online/zoom-whiteboard.mjs');
+  assert.ok(watcher.includes("const OVERLAY_NO_TOUCH = '#uikit-chat-message-list, [id^=\"uikit-chat-message-\"]';"), 'the same chat exclusion as the text watcher');
+  assert.ok(!/style\.display|\.remove\(\)|display: none/.test(watcher.replace(/^\s*\/\/.*$/gm, '')), 'nothing hidden or removed: only Zoom\'s own close button is clicked');
+}
+// 19b. The pen hint (laptop learner), the board lost on a teacher reconnection, « Voir en grand ».
+{
+  assert.equal(PEN_HINT_TEXT, 'Pour écrire au tableau : touche P, ou « Tous les outils » puis « Stylo ».');
+  assert.equal(BOARD_LOST_TEXT.title, 'La connexion a été perdue et Zoom a fermé le tableau blanc. Son contenu ne peut pas être récupéré.');
+  assert.equal(BOARD_LOST_TEXT.reopen, 'Rouvrir le tableau blanc');
+  assert.equal(BOARD_CLOSED_TEXT, 'Le tableau blanc a été fermé.');
+  assert.deepEqual({ ...BIG_VIEW_TEXT }, { open: 'Voir en grand', close: 'Fermer' });
+  assert.equal(BOARD_CHECK_MS, 4000); assert.equal(BOARD_CLOSE_GRACE_MS, 3000); assert.equal(BOARD_BUTTON, '#uikit-footer-whiteboard');
+  // A 2:1 board in the 372 × 728 video area of a 390 × 844 phone: full height, 1456 × 728, panned.
+  assert.deepEqual(bigViewSize({ width: 372, height: 728 }, { width: 356, height: 178 }), { area: { width: 372, height: 728 }, picture: { width: 1456, height: 728 }, pan: true });
+  // A tall picture fits without panning.
+  assert.deepEqual(bigViewSize({ width: 372, height: 728 }, { width: 100, height: 200 }), { area: { width: 372, height: 728 }, picture: { width: 364, height: 728 }, pan: false });
+  for (const bad of [[null, { width: 1, height: 1 }], [{ width: 0, height: 1 }, { width: 1, height: 1 }], [{ width: 1, height: 1 }, { width: NaN, height: 1 }]]) assert.equal(bigViewSize(...bad), null);
+
+  const HOST = { userId: 16778240, displayName: 'Sara L.', isHost: true }, LEARNER = { userId: 16781312, displayName: 'Amal B.', isHost: false };
+  const sdk = ({ capable, users = [], sent = [], status = () => 2 }) => ({ sent,
+    getWhiteboardClient: () => ({ isWhiteboardEnabled: () => capable, getWhiteboardStatus: status }),
+    getAllUser: () => users, getCommandClient: () => ({ send: async text => { sent.push(text); } }) });
+  const start = async (client, extra = {}) => {
+    const calls = [], logs = [], board = [], lost = [], toolkit = fakeToolkit(calls);
+    const { room, win } = open(toolkit, calls, logs, { onWhiteboard: state => board.push(state), onBoardLost: detail => lost.push(detail), boardCheckMs: 30, boardGraceMs: 30, boardAnswerMs: 10, ...extra });
+    win.zmClient = client;
+    await room.ready;
+    toolkit.connect();
+    return { calls, logs, board, lost, toolkit, room, win };
+  };
+  // The teacher presents; Zoom reconnects the page for the network; the board is closed after it.
+  {
+    let status = 2;
+    const r = await start(sdk({ capable: true, users: [HOST], status: () => status }));
+    r.toolkit.emit('whiteboard-status-change', 2);
+    assert.deepEqual(r.board, [{ open: true, readOnly: false, presenting: true }]);
+    const sent = () => r.win.zmClient.sent.filter(text => text !== WHITEBOARD_SIGNAL.ask);
+    assert.deepEqual(sent(), [WHITEBOARD_SIGNAL.open]);
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: NETWORK_RECONNECT });
+    status = 0;
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    // Newcomers ask while the board is in doubt: no « open » answer.
+    r.toolkit.emit('user-added', [{ userId: 7, displayName: 'Nour K.' }]);
+    r.toolkit.emit('command-channel-message', { senderId: '7', text: WHITEBOARD_SIGNAL.ask });
+    await tick(20);
+    assert.deepEqual(sent(), [WHITEBOARD_SIGNAL.open], 'no answer while the board is in doubt');
+    assert.deepEqual(r.lost, []);
+    await tick(40);
+    assert.deepEqual(r.lost, [{ presenter: true }], 'the page is told once');
+    assert.deepEqual(r.board.at(-1), { open: false, readOnly: false });
+    assert.deepEqual(sent(), [WHITEBOARD_SIGNAL.open], 'no marker: nobody else has the board any more');
+    assert.deepEqual(r.logs.filter(([event]) => event === 'whiteboard after reconnection').map(([, d]) => d), [{ status: 0 }]);
+    // « Rouvrir »: the toolkit's own button.
+    let clicked = 0;
+    r.win.document.querySelector = selector => (selector === BOARD_BUTTON ? { matches: s2 => s2 === 'button', disabled: false, getAttribute: () => null, click: () => { clicked++; } } : null);
+    assert.equal(r.room.board.reopen(), true);
+    assert.equal(clicked, 1);
+    r.toolkit.emit('whiteboard-status-change', 2);
+    assert.deepEqual(r.board.at(-1), { open: true, readOnly: false, presenting: true });
+    assert.equal(r.room.board.reopen(), false, 'nothing to reopen while it is open');
+    await r.room.stop();
+  }
+  // Still in progress after the reconnection: nothing is said, the held answers go out.
+  {
+    const r = await start(sdk({ capable: true, users: [HOST], status: () => 2 }));
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: NETWORK_RECONNECT });
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    r.toolkit.emit('command-channel-message', { senderId: '7', text: WHITEBOARD_SIGNAL.ask });
+    await tick(60);
+    assert.deepEqual(r.lost, []);
+    assert.deepEqual(r.board, [{ open: true, readOnly: false, presenting: true }]);
+    assert.ok(r.win.zmClient.sent.filter(text => text === WHITEBOARD_SIGNAL.open).length >= 2, 'the question is answered once the board is confirmed');
+    await r.room.stop();
+  }
+  // #251 review note 1: Zoom reports the presenter's board closed (status 0) between
+  // `Reconnecting` and the check: the card all the same.
+  {
+    let status = 2;
+    const r = await start(sdk({ capable: true, users: [HOST], status: () => status }));
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: NETWORK_RECONNECT });
+    status = 0;
+    r.toolkit.emit('whiteboard-status-change', 0);
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    await tick(60);
+    assert.deepEqual(r.lost, [{ presenter: true }], 'the board was presenting at Reconnecting');
+    assert.deepEqual(r.logs.filter(([event]) => event === 'whiteboard after reconnection').map(([, d]) => d), [{ status: 0 }]);
+    await r.room.stop();
+  }
+  // #251 review note 2: an answer already waiting on its timer is not sent while the board is in doubt.
+  {
+    let status = 2;
+    const r = await start(sdk({ capable: true, users: [HOST], status: () => status }), { boardAnswerMs: 15, boardCheckMs: 40 });
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('command-channel-message', { senderId: '7', text: WHITEBOARD_SIGNAL.ask });
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: NETWORK_RECONNECT });
+    status = 0;
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    await tick(25);
+    const opens = () => r.win.zmClient.sent.filter(text => text === WHITEBOARD_SIGNAL.open).length;
+    assert.equal(opens(), 1, 'the waiting answer stays silent while `cut`');
+    await tick(60);
+    assert.deepEqual(r.lost, [{ presenter: true }]);
+    assert.equal(opens(), 1, 'never « open » for a board Zoom closed');
+    await r.room.stop();
+  }
+  // #251 review B1: a learner with the canvas, its own network reconnection, the teacher's board
+  // still open (Zoom raises the learner's status 0 and a peer stop just after `Connected`, then the
+  // board again): no check, no card, no « fermé » line.
+  {
+    let status = 2;
+    const r = await start(sdk({ capable: true, users: [HOST, LEARNER], status: () => status }));
+    r.toolkit.emit('command-channel-message', { senderId: String(HOST.userId), text: WHITEBOARD_SIGNAL.open });
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Start', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: NETWORK_RECONNECT });
+    status = 0;
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    r.toolkit.emit('whiteboard-status-change', 0);
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Stop', userId: HOST.userId });
+    await tick(60);
+    assert.deepEqual(r.lost, [], 'no card and no line for the learner');
+    assert.ok(!r.logs.some(([event]) => event === 'whiteboard after reconnection' || event === 'whiteboard lost'), 'the check is the presenter\'s only');
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Start', userId: HOST.userId });
+    status = 2; r.toolkit.emit('whiteboard-status-change', 2);
+    assert.deepEqual(r.board.at(-1), { open: true, readOnly: false }, 'the learner still sees the board, never as presenter');
+    await tick(60);
+    assert.deepEqual(r.lost, []);
+    // Later, outside the settling window, Zoom's stop without the teacher's marker is the line as before.
+    r.toolkit.emit('user-removed', [HOST]);
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Stop', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 0);
+    await tick(60);
+    assert.deepEqual(r.lost, [{ presenter: false }]);
+    await r.room.stop();
+  }
+  // The teacher's reconnection while a learner with the canvas watches: the teacher gets the card.
+  // (Covered by the first case above; the learner's side follows its marker as before.)
+  // #251 review note 3: a learner with the canvas moved into a group; the main room's board stop
+  // arrives just after the move's `Connected`: no « fermé » line.
+  {
+    const r = await start(sdk({ capable: true, users: [HOST, LEARNER], status: () => 0 }));
+    r.toolkit.emit('command-channel-message', { senderId: String(HOST.userId), text: WHITEBOARD_SIGNAL.open });
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Start', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: 'move to subsession' });
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Stop', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 0);
+    await tick(60);
+    assert.deepEqual(r.board.at(-1), { open: false, readOnly: false });
+    assert.deepEqual(r.lost, [], 'a stop that belongs to the move');
+    await r.room.stop();
+  }
+  // A move into a group is not a network reconnection: no check, no card.
+  {
+    const r = await start(sdk({ capable: true, users: [HOST], status: () => 0 }));
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: 'move to subsession' });
+    r.toolkit.emit('connection-change', { state: 'Connected' });
+    await tick(60);
+    assert.deepEqual(r.lost, []);
+    assert.ok(!r.logs.some(([event]) => event === 'whiteboard after reconnection'));
+    await r.room.stop();
+  }
+  // A learner without the canvas: the presenter is gone (a new identity after its reconnection).
+  {
+    const users = [HOST, LEARNER];
+    const r = await start(sdk({ capable: false, users }));
+    r.toolkit.emit('command-channel-message', { senderId: String(HOST.userId), text: WHITEBOARD_SIGNAL.open });
+    r.toolkit.emit('user-removed', [HOST]);
+    assert.deepEqual(r.board.at(-1), { open: false, readOnly: false });
+    await tick(60);
+    assert.deepEqual(r.lost, [{ presenter: false }]);
+    await r.room.stop();
+  }
+  // A learner with the canvas: the teacher closes the board (peer stop, own status 0, then the
+  // presenter's marker): no line. Zoom's own stop without the marker, the presenter gone: the line.
+  {
+    const r = await start(sdk({ capable: true, users: [HOST, LEARNER] }));
+    r.toolkit.emit('command-channel-message', { senderId: String(HOST.userId), text: WHITEBOARD_SIGNAL.open });
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Start', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 2);
+    assert.deepEqual(r.board, [{ open: true, readOnly: false }], 'a viewer is never reported as presenting (Zoom raises its own status too)');
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Stop', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 0);
+    r.toolkit.emit('command-channel-message', { senderId: String(HOST.userId), text: WHITEBOARD_SIGNAL.closed });
+    await tick(60);
+    assert.deepEqual(r.lost, [], 'closed by the teacher');
+    r.toolkit.emit('command-channel-message', { senderId: String(HOST.userId), text: WHITEBOARD_SIGNAL.open });
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Start', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 2);
+    r.toolkit.emit('user-removed', [HOST]);
+    r.toolkit.emit('peer-whiteboard-state-change', { action: 'Stop', userId: HOST.userId });
+    r.toolkit.emit('whiteboard-status-change', 0);
+    await tick(60);
+    assert.deepEqual(r.lost, [{ presenter: false }], 'closed with its presenter gone');
+    assert.ok(!r.win.zmClient.sent.some(text => text === WHITEBOARD_SIGNAL.open || text === WHITEBOARD_SIGNAL.closed), 'a viewer never sends « open » or « closed »');
+    await r.room.stop();
+  }
+  // The learner's own reconnection or move closes its board without any line.
+  {
+    const r = await start(sdk({ capable: false, users: [HOST, LEARNER] }));
+    r.toolkit.emit('command-channel-message', { senderId: String(HOST.userId), text: WHITEBOARD_SIGNAL.open });
+    r.toolkit.emit('connection-change', { state: 'Reconnecting', reason: 'move to subsession' });
+    await tick(60);
+    assert.deepEqual(r.lost, []);
+    await r.room.stop();
+  }
+  // The component.
+  const component = read('src/components/online/ZoomRoom.jsx');
+  assert.match(component, /onBoardLost: \(\{ presenter \}\) => \{ if \(presenter\) setBoardLost\(true\); else say\('board-closed', BOARD_CLOSED_TEXT\); \},/, 'the teacher\'s card, the learner\'s 8 s line');
+  assert.match(component, /\{notice\.pen && <span data-testid="room-whiteboard-pen">\{PEN_HINT_TEXT\}<\/span>\}/);
+  assert.match(component, /if \(open\) setBoardLost\(false\);/, 'the card goes when the board is open again');
+  assert.match(component, /data-testid="room-board-reopen">\{BOARD_LOST_TEXT\.reopen\}<\/button>/);
+  // « Voir en grand »: the toolkit's mobile layout only, under `data-big`, view only.
+  assert.ok(component.includes("const MOBILE_ROOM = '[data-testid=\"zoom-room\"]:has(.uikit-footer-mobile)';"));
+  assert.ok(component.includes('export const BIG_SHARE = `${MOBILE_ROOM} .uikit-main-content div.bg-black:has(> div.react-draggable > video-player-container)`;'));
+  assert.match(component, /\{ position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; transform: none !important; z-index: 20 !important; overflow-x: auto !important;/);
+  assert.ok(!/rotate\(90deg\)|rotate-90/.test(component), 'no quarter turn: Zoom\'s SDK draws from on-screen rectangles');
+  // The finger pans the picture: the toolkit's swipe box cancels touch starts, so the room stops
+  // the touches at the share's box while big, and only then (removed on « Fermer »).
+  assert.ok(component.includes("const BIG_TOUCHES = ['touchstart', 'touchmove', 'touchend', 'touchcancel'];") && component.includes('const keepTouch = event => event.stopPropagation();'));
+  assert.match(component, /if \(share && !held\.includes\(share\)\) \{ held\.push\(share\); for \(const type of BIG_TOUCHES\) share\.addEventListener\(type, keepTouch, \{ passive: true \}\); \}/);
+  assert.match(component, /for \(const share of held\) for \(const type of BIG_TOUCHES\) share\.removeEventListener\(type, keepTouch\);/);
+  assert.ok(!/preventDefault/.test(component.slice(component.indexOf('const BIG_TOUCHES'), component.indexOf('const ROOM_STYLE'))), 'the room never cancels a touch itself');
+  assert.ok(!/@media/.test(component.slice(component.indexOf('const BIG_STYLE'), component.indexOf('const ROOM_STYLE'))), 'no media query: nothing applies without data-big');
+  assert.match(component, /\{bigAvailable && showRoom && !bigOn && \(/);
+  // #251 review note 5: « Voir en grand » follows the toolkit's changes at once (one observer per
+  // effect, a frame at most), and a tap before the picture is sized is kept until it is.
+  assert.equal((component.match(/const stopWatch = watchRoom\(container\.current, (look|measure)\);/g) || []).length, 2);
+  assert.ok(component.includes("observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });"));
+  assert.ok(component.includes('bigAsked.current = !size;') && component.includes('if (there && bigAsked.current) {'));
+  // The guide.
+  const guide = read('src/app/(admin)/teacher-portal/online/page.jsx');
+  // #251 review note 6: one story for export and reopening.
+  assert.ok(guide.includes('Le contenu d’un tableau blanc fermé ne peut pas être récupéré : en le fermant, choisissez « Exporter et fermer » pour en garder une copie (PDF).'));
+  assert.ok(guide.includes('menu ☰ en haut à gauche du tableau, puis « Exporter » (en PDF ou en PNG, selon ce que Zoom propose)'));
+  assert.ok(guide.includes('« Rouvrir le tableau blanc » ouvre un nouveau tableau, vide.'));
+  assert.ok(!/ne peut pas être rouvert|Exportez le tableau \(PNG\)|rouvrez-le/.test(guide), 'no « cannot be reopened » beside « Rouvrir », no PNG-only line');
+  assert.ok(guide.includes('« Participer », en haut du tableau, sert seulement à suivre de nouveau votre vue'));
+  assert.ok(guide.includes('N’insérez pas d’objet « Dessin »'));
+  assert.ok(guide.includes('touche P (ou « Tous les outils » puis « Stylo »)') && !guide.includes('« + » puis « Stylo »'), 'the guide uses the hint\'s wording (owner, 2026-12-02)');
 }
 
 console.log('online room unit regressions passed');

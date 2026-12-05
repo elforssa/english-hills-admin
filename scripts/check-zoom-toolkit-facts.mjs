@@ -7,7 +7,8 @@
 // `userIdentity`, `removeUser` (behind the toolkit's « Retirer »; the platform never calls
 // it, D15) and the three `ClosedReason` values. The room-size fix (2026-11-22) adds how the
 // toolkit sizes itself: from its container's height, or from the window; its follow-up,
-// the markup of the pre-join card and of the phone header.
+// the markup of the pre-join card and of the phone header. Round 4 (2026-12-02) adds the
+// footer whiteboard button and getWhiteboardStatus.
 //
 //   node scripts/check-zoom-toolkit-facts.mjs                 the installed packages (npm test)
 //   node scripts/check-zoom-toolkit-facts.mjs 2.6.10-1        a packed tarball of that toolkit
@@ -132,6 +133,11 @@ export const FACTS = [
   ['the chat: #uikit-chat-message-input, #uikit-chat-file-select, #uikit-chat-send-message, .uikit-chat-option-dropdown; names in text-[#007AFF]', 'ZoomRoom.jsx (CHAT_CONTROLS, P1-12), zoom-room-session.mjs (CHAT_INPUT)', () => ['uikit-chat-message-input', 'uikit-chat-file-select', 'uikit-chat-send-message'].every(id => bundle.includes(`id: "${id}"`)) && bundle.includes('uikit-chat-option-dropdown') && bundle.includes('text-[#007AFF]')],
   ['the SDK events the room listens to: subsession-countdown, closing-subsession-countdown, chat-on-message; ReconnectReason.Failover is « failover »', 'zoom-room-session.mjs (P1-7, P1-8, P1-4)', () => { const client = read(sdkDir, 'dist/types/videoclient.d.ts'); return ["'subsession-countdown'", "'closing-subsession-countdown'", "'chat-on-message'"].every(event => client.includes(`event: ${event}`)) && /Failover = 'failover'/.test(read(sdkDir, 'dist/types/common.d.ts')); }],
   ['the subsession options carry waitSeconds (the closing buffer)', 'zoom-groups.mjs (groupWaitSeconds)', () => /waitSeconds/.test(read(sdkDir, 'dist/types/subsession.d.ts'))],
+  // Round 4 (P0 of the 2026-11-30 test): « Rouvrir le tableau blanc » and the check after a reconnection.
+  ['the footer whiteboard button is #uikit-footer-whiteboard, its onClick the toolkit\'s handleWhiteboardToggle', 'zoom-room-session.mjs (BOARD_BUTTON, reopenBoard)', () => /handleWhiteboardToggle: ([\w$]+),[\s\S]{0,1800}?id: "uikit-footer-whiteboard",\s*icon: [\s\S]{0,120}?onClick: \1,/.test(bundle)
+    && /\.startWhiteboardScreen\(document\.getElementById\([\w$]+\), \{/.test(bundle)],
+  ['getWhiteboardStatus() returns WhiteboardStatus Closed = 0, Pending = 1, InProgress = 2', 'zoom-room-session.mjs (checkBoardAfterCut)', () => { const board = read(sdkDir, 'dist/types/whiteboard.d.ts'); return /function getWhiteboardStatus\(\): WhiteboardStatus;/.test(board) && /Closed = 0,[\s\S]{0,80}Pending = 1,[\s\S]{0,80}InProgress = 2,/.test(board); }],
+  ['the whiteboard program draws inside #uikit-whiteboard-container (its chooser and banner are Zoom-served, checked live by test-online-zoom-classroom.mjs « round4 »)', 'zoom-whiteboard.mjs (BOARD_CONTAINER)', () => bundle.includes('= "uikit-whiteboard-container"')],
   // French interface.
   ['the en-US resource table is inline', 'zoom-fr-FR.json', () => /"en-US":\s*\{\s*translation:\s*[\w$]+\s*\}/.test(bundle)],
 ];

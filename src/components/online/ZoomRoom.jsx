@@ -42,13 +42,20 @@
 // for the network; a warning 60 s and 10 s before the groups' timer brings everybody back;
 // a short notice for a teacher's chat message while the chat is closed. On the toolkit's
 // mobile layout the self-view is small, in the bottom corner, and hidden during a share.
+// Round 4 (P0 of the investigation of the 2026-11-30 test): Zoom's template chooser over a
+// whiteboard that opens is closed by the room (zoom-whiteboard.mjs); a learner with the canvas
+// is told how to write (« touche P ») for 8 s when the board becomes visible; a teacher whose
+// board was closed by a reconnection gets a card with « Rouvrir le tableau blanc », a learner
+// « Le tableau blanc a été fermé. »; on a phone held upright a share or the whiteboard can be
+// seen « en grand », at the full height of the room, panned sideways (view only; « Fermer » returns).
 import { useEffect, useRef, useState } from 'react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import '@zoom/videosdk-ui-toolkit/dist/videosdk-ui-toolkit.css';
 import { startZoomRoom } from '@/lib/online/zoom-room-session.mjs';
 import { preloadZoomMediaChunks } from '@/lib/online/zoom-media-chunks.mjs';
 import { WHITEBOARD_READ_ONLY_TEXT } from '@/lib/online/zoom-whiteboard.mjs';
-import { AUDIO_HINT_TEXT, ROTATE_TEXT, NOTICE_MS, PORTRAIT_PHONE, CONNECTION_LOST_TEXT, CHAT_NOTICE_TEXT, showAudioHint, noticeFor, portraitPhone, groupReturnText } from '@/lib/online/room-notice.mjs';
+import { AUDIO_HINT_TEXT, ROTATE_TEXT, NOTICE_MS, PORTRAIT_PHONE, CONNECTION_LOST_TEXT, CHAT_NOTICE_TEXT, PEN_HINT_TEXT, BOARD_LOST_TEXT, BOARD_CLOSED_TEXT, BIG_VIEW_TEXT,
+  showAudioHint, noticeFor, portraitPhone, groupReturnText, bigViewSize } from '@/lib/online/room-notice.mjs';
 import frFR from '@/lib/online/zoom-fr-FR.json';
 
 export const ROOM_LANGUAGE = 'fr-FR';
@@ -222,6 +229,38 @@ ${[500, 600].map(shade => inRoom(blue('text', shade))).join(', ')} { color: hsl(
 ${inRoom(blue('border', 500))} { border-color: hsl(var(--primary)) !important; }
 ${inRoom('.text-\\[\\#007AFF\\]')} { color: hsl(var(--primary)) !important; }
 :root[zoom-data-theme] { --color-primary: hsl(var(--primary)) !important; }`;
+// « Voir en grand » (round 4, P0 item 4, S1), the toolkit's mobile layout only. The share (or
+// the whiteboard, which a phone receives as a share) is a black box in the toolkit's video
+// area (`.uikit-main-content`, positioned): a `react-draggable` box holding the share's
+// `video-player-container`, whose first box the toolkit sizes to the picture (inline px).
+// While `data-big="on"` the black box is laid over the whole video area and the picture is
+// fitted to the area's full height, keeping its shape (ZoomRoom's --eh-big-* sizes); a picture
+// wider than the screen is panned sideways with a finger. A quarter turn was tried first
+// (2026-12-02, development key): Zoom's SDK sizes its drawing from the boxes' on-screen
+// rectangles, which a turn swaps, and drew the board as a thin strip in a corner, so the
+// brief's fallback is used. Nothing in it takes a tap (view only: the toolkit's own box does not
+// take pointer events), « Fermer » is the room's own button. Without `data-big` nothing here
+// applies, so the laptop and the landscape phone are untouched. The toolkit's phone video area
+// sits in a swipe box that cancels every touch start (to swipe between its pages), which also
+// stops any scrolling inside it; while big the room stops the touches at the share's box
+// (BIG_TOUCHES), so the finger pans the picture and the toolkit does not change page.
+const MOBILE_ROOM = '[data-testid="zoom-room"]:has(.uikit-footer-mobile)';
+export const BIG_SHARE = `${MOBILE_ROOM} .uikit-main-content div.bg-black:has(> div.react-draggable > video-player-container)`;
+const BIG = BIG_SHARE.replace(MOBILE_ROOM, `${MOBILE_ROOM}[data-big="on"]`);
+const BIG_TOUCHES = ['touchstart', 'touchmove', 'touchend', 'touchcancel'];
+const keepTouch = event => event.stopPropagation();
+// Calls `then` once a frame at most while the toolkit changes the room (nodes or their style).
+function watchRoom(root, then) {
+  if (!root || typeof MutationObserver === 'undefined') return () => {};
+  let frame = 0;
+  const observer = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; then(); }); });
+  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+  return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); };
+}
+const BIG_STYLE = `${BIG} { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; transform: none !important; z-index: 20 !important; overflow-x: auto !important; overflow-y: hidden !important; overscroll-behavior: contain !important; touch-action: pan-x pinch-zoom !important; pointer-events: auto !important; visibility: visible !important; justify-content: flex-start !important; }
+${BIG} > div.react-draggable { transform: none !important; flex: none !important; margin-inline: auto !important; width: max(100%, var(--eh-big-pw)) !important; height: 100% !important; justify-content: flex-start !important; }
+${BIG} video-player-container { margin-inline: auto !important; }
+${BIG} video-player-container > div { width: var(--eh-big-pw) !important; height: var(--eh-big-ph) !important; }`;
 const ROOM_STYLE = `[data-testid="zoom-room"] div[style*="height: 100svh"] { height: 100% !important; }
 [data-testid="zoom-room"] div[style*="width: 100vw"] { width: 100% !important; }
 ${SCREEN} { height: 100% !important; min-height: 0 !important; max-height: 100% !important; }
@@ -281,13 +320,18 @@ ${POLISH_STYLE}`;
 const loadToolkit = () => import('@zoom/videosdk-ui-toolkit');
 // Below `lg` the notice lies over the top of the room, under the page's bar and inside
 // the safe area, and lets every tap through; on a computer it is a line above the room.
-const PLACE = 'pointer-events-none z-30 max-lg:fixed max-lg:left-[max(0.5rem,env(safe-area-inset-left))] max-lg:right-[max(0.5rem,env(safe-area-inset-right))] max-lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
+const AT = 'z-30 max-lg:fixed max-lg:left-[max(0.5rem,env(safe-area-inset-left))] max-lg:right-[max(0.5rem,env(safe-area-inset-right))] max-lg:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)]';
+const PLACE = `pointer-events-none ${AT}`;
 const NOTICE_CARD = 'rounded-lg border bg-card p-3 text-sm shadow-md';
 const NOTICE = `${PLACE} ${NOTICE_CARD}`;
 // The notice of a share or the whiteboard and the room's own short line (a group warning, a
 // teacher's message) are two cards in one place, one under the other: the line never
 // replaces nor shortens the notice (review B2 of #247; owner rule of 2026-11-30, 8 s).
 const NOTICES = `${PLACE} flex flex-col gap-2`;
+// « Voir en grand » and its « Fermer »: bottom right of the room, above the toolkit's footer,
+// where the phone's self-view is (hidden during a share).
+const BIG_BUTTON = 'fixed z-30 right-[max(0.75rem,env(safe-area-inset-right))] bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.75rem)] min-h-11 rounded-lg border bg-card px-3 text-sm font-semibold shadow-md';
+const px = value => { const n = parseFloat(value); return Number.isFinite(n) && n > 0 ? n : null; };
 
 // « Terminer le cours » (P1-6): the room's own question before the lesson ends for everybody.
 export const END_TEXT = Object.freeze({ title: 'Terminer le cours pour tous les apprenants ?', detail: 'Tous les apprenants quittent la salle.', cancel: 'Annuler', confirm: 'Terminer pour tous' });
@@ -304,6 +348,9 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
   const [lost, setLost] = useState(false);
   const [ending, setEnding] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [boardLost, setBoardLost] = useState(false);
+  const [bigAvailable, setBigAvailable] = useState(false);
+  const [big, setBig] = useState(null);
   const room = useRef(null);
   const boardOpen = useRef(false);
   const share = useRef(false);
@@ -319,6 +366,8 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
     setLost(false);
     setEnding(false);
     setSharing(false);
+    setBoardLost(false);
+    setBig(null);
     boardOpen.current = false;
     share.current = false;
     // A share or a whiteboard starting: one notice, for NOTICE_MS; it goes sooner when
@@ -326,10 +375,10 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
     // time the room reports the board open again (owner, 2026-11-30: no permanent line).
     // Zoom also reports the open whiteboard as a share: the board's notice (with its
     // read-only line) is not replaced by the share's.
-    const tell = (about, active, readOnly) => {
+    const tell = (about, active, readOnly, presenting) => {
       if (!active) { setNotice(current => (current?.about === about ? null : current)); return; }
       if (about === 'share' && boardOpen.current) return;
-      const next = noticeFor(about, { readOnly, portrait: portraitPhone(window) });
+      const next = noticeFor(about, { readOnly, presenting, portrait: portraitPhone(window) });
       if (next) setNotice({ ...next, at: Date.now() });
     };
     // A line of its own (a group warning, a teacher's message), for NOTICE_MS, in its own
@@ -355,8 +404,10 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
         if (open === boardOpen.current) return;
         boardOpen.current = open;
         setSharing(open || share.current);
-        tell('board', open, board.readOnly === true);
+        if (open) setBoardLost(false);
+        tell('board', open, board.readOnly === true, board.presenting === true);
       },
+      onBoardLost: ({ presenter }) => { if (presenter) setBoardLost(true); else say('board-closed', BOARD_CLOSED_TEXT); },
       onShare: event => { share.current = event.active === true; setSharing(share.current || boardOpen.current); tell('share', share.current); },
       onAudio: setAudio,
       hands: role === 'host' ? 'teacher' : 'learner',
@@ -430,17 +481,91 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
     query.addEventListener?.('change', onTurn);
     return () => query.removeEventListener?.('change', onTurn);
   }, [turning]);
+  // « Voir en grand »: offered on the toolkit's mobile layout held upright, while a share or the
+  // whiteboard is in the room. The share's box is looked for as soon as the toolkit changes the
+  // room (#251 review note 5: a mutation observer, at most once a frame; the 1 s timer is only a
+  // fallback), and a tap before the toolkit has sized the picture is kept until it has.
+  const showRoom = !closing && !lost;
+  const bigAsked = useRef(false);
+  const measureBig = () => {
+    const box = container.current;
+    const area = box?.querySelector('.uikit-main-content')?.getBoundingClientRect();
+    const picture = box?.querySelector(`${BIG_SHARE} video-player-container > div`);
+    return bigViewSize(area && { width: area.width, height: area.height }, picture && { width: px(picture.style.width), height: px(picture.style.height) });
+  };
+  useEffect(() => {
+    if (!sharing || !showRoom) { bigAsked.current = false; setBigAvailable(false); setBig(null); return undefined; }
+    let query = null;
+    try { query = window.matchMedia(PORTRAIT_PHONE); } catch { /* no media queries */ }
+    const look = () => {
+      const upright = !!query?.matches;
+      const there = upright && !!document.querySelector(BIG_SHARE);
+      setBigAvailable(there);
+      if (!upright) { bigAsked.current = false; setBig(null); return; }
+      if (there && bigAsked.current) {
+        const size = measureBig();
+        if (size) { bigAsked.current = false; console.info(`[online room] ${new Date().toISOString()} big view open=yes`); setBig(size); }
+      }
+    };
+    const stopWatch = watchRoom(container.current, look);
+    look();
+    const timer = setInterval(look, 1000);
+    query?.addEventListener?.('change', look);
+    return () => { stopWatch(); clearInterval(timer); query?.removeEventListener?.('change', look); };
+  }, [sharing, showRoom]);
+  // While big: the box takes the video area; the picture keeps the shape the toolkit gave it, at the area's full height.
+  const bigOn = big !== null && bigAvailable;
+  useEffect(() => {
+    if (!bigOn) return undefined;
+    const held = [];
+    const measure = () => {
+      const box = container.current;
+      const share = box?.querySelector(BIG_SHARE);
+      if (share && !held.includes(share)) { held.push(share); for (const type of BIG_TOUCHES) share.addEventListener(type, keepTouch, { passive: true }); }
+      const area = box?.querySelector('.uikit-main-content')?.getBoundingClientRect();
+      const picture = box?.querySelector(`${BIG_SHARE} video-player-container > div`);
+      const size = bigViewSize(area && { width: area.width, height: area.height }, picture && { width: px(picture.style.width), height: px(picture.style.height) });
+      if (size) setBig(current => (current && current.picture.width === size.picture.width && current.picture.height === size.picture.height ? current : size));
+    };
+    const stopWatch = watchRoom(container.current, measure);
+    measure();
+    const timer = setInterval(measure, 1000);
+    window.addEventListener('resize', measure);
+    return () => {
+      stopWatch(); clearInterval(timer); window.removeEventListener('resize', measure);
+      for (const share of held) for (const type of BIG_TOUCHES) share.removeEventListener(type, keepTouch);
+    };
+  }, [bigOn]);
+  const openBig = () => {
+    const size = measureBig();
+    bigAsked.current = !size;
+    console.info(`[online room] ${new Date().toISOString()} big view open=${size ? 'yes' : 'pending'}`);
+    if (size) setBig(size);
+  };
+  const bigStyle = bigOn && big.picture ? { '--eh-big-pw': `${big.picture.width}px`, '--eh-big-ph': `${big.picture.height}px` } : undefined;
+  const reopenBoard = () => { if (room.current?.board?.reopen()) setBoardLost(false); };
   return (
     <>
       <style href="online-zoom-room" precedence="default">{ROOM_STYLE}</style>
+      <style href="online-zoom-room-big" precedence="default">{BIG_STYLE}</style>
       {showAudioHint(audio) && !closing && <p className="rounded-lg border bg-card p-2 text-sm sm:hidden" data-testid="room-audio-hint">{AUDIO_HINT_TEXT}</p>}
       {lost && !closing && <p role="status" data-testid="room-connection-lost" className={`${NOTICE} border-amber-300 bg-amber-50 text-amber-950`}>{CONNECTION_LOST_TEXT}</p>}
+      {boardLost && showRoom && (
+        <div role="alert" data-testid="room-board-lost" className={`pointer-events-auto ${AT} ${NOTICE_CARD} border-amber-300 bg-amber-50 text-amber-950`}>
+          <p>{BOARD_LOST_TEXT.title}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className="min-h-11 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground" onClick={reopenBoard} data-testid="room-board-reopen">{BOARD_LOST_TEXT.reopen}</button>
+            <button type="button" className="min-h-11 rounded-md border bg-card px-3 text-sm" onClick={() => setBoardLost(false)} data-testid="room-board-lost-close">{BOARD_LOST_TEXT.dismiss}</button>
+          </div>
+        </div>
+      )}
       {(showNotice || showLine) && (
         <div data-testid="room-notices" className={NOTICES}>
           {showNotice && (
             <p role="status" data-testid="room-notice" className={NOTICE_CARD}>
-              {notice.rotate && <span data-testid="room-rotate">{ROTATE_TEXT}</span>}{notice.rotate && notice.readOnly && ' '}
+              {notice.rotate && <span data-testid="room-rotate">{ROTATE_TEXT}</span>}{notice.rotate && (notice.readOnly || notice.pen) && ' '}
               {notice.readOnly && <span data-testid="room-whiteboard-readonly">{WHITEBOARD_READ_ONLY_TEXT}</span>}
+              {notice.pen && <span data-testid="room-whiteboard-pen">{PEN_HINT_TEXT}</span>}
               {notice.text && <span data-testid={`room-notice-${notice.about}`}>{notice.text}</span>}
             </p>
           )}
@@ -465,7 +590,13 @@ export default function ZoomRoom({ embed, onLeft, onError, onJoined, onNewer, on
         </AlertDialogContent>
       </AlertDialog>
       {closing && <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">Fermeture de la salle…</p>}
-      <div ref={container} data-testid="zoom-room" lang="fr" hidden={closing} data-share={sharing ? 'on' : undefined}
+      {bigAvailable && showRoom && !bigOn && (
+        <button type="button" className={BIG_BUTTON} onClick={openBig} data-testid="room-big-open">{BIG_VIEW_TEXT.open}</button>
+      )}
+      {bigOn && showRoom && (
+        <button type="button" className={BIG_BUTTON} onClick={() => setBig(null)} data-testid="room-big-close">{BIG_VIEW_TEXT.close}</button>
+      )}
+      <div ref={container} data-testid="zoom-room" lang="fr" hidden={closing} data-share={sharing ? 'on' : undefined} data-big={bigOn ? 'on' : undefined} style={bigStyle}
         className="min-h-40 w-full flex-1 overflow-hidden rounded-xl border bg-black lg:min-h-72" />
     </>
   );
