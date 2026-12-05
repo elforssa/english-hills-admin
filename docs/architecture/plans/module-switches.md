@@ -504,7 +504,8 @@ The last two are flagged: they follow layer 6 rather than the 404/skip rule, bec
 
 1. **Menu entries carry no `module:` key.** The sidebar derives each entry's module from its path through the registry (`isPathClosed`), so one table (the registry) stays the only source; the effect is the one the plan describes.
 2. **`scripts/test-teacher-pay-fields-145-upgrade.mjs` edited, outside the manifest.** With 146 present its `migration up` would also apply 146. It now migrates from a temporary workdir holding migrations up to 145 only and resets with `--version 145`; no assertion about 145 removed or weakened. Allowed by the owner, « Yes, allow it », 2026-12-05 (relayed by the coordinator).
-3. **The four harness changes listed below** are inside the manifest (« the existing navigation, middleware and classification tests »).
+3. **`scripts/test-email-links.mjs` edited, outside the manifest.** Its invite-route fake answered every RPC with one fixture and read `args.p_email`, so the route's new switch read crashed it. The fake now answers `get_module_switches` with all eight modules on; no expectation changed, removed or weakened. Allowed by the owner, « Yes, allow it », 2026-12-05 (relayed by the coordinator).
+4. **The four harness changes listed below** are inside the manifest (« the existing navigation, middleware and classification tests »).
 
 ## Changed assertions in existing suites
 
