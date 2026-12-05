@@ -1,4 +1,4 @@
-> **Status: APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-11-30, at head `1ecbaecaab000830fb7f577290dc3737e3753848`, in the owner's words « Approve as recommended »; see the [approval record](#approval-record)). Revision **TPF-r1** (2026-11-30). Owner: Maroine. Risk tier: **3** (a destructive migration on Production data; staff pay and bank fields; the teacher table that the HR isolation of migration 043 protects). Baseline: `origin/main` `659ec91eaebc64b507749b469c14d0ebb1feb3f5` (PR #242), latest migration 144 on `main` and on Production, next free number **145** (re-verify at implementation). **Implemented on PR #246, not released** (see the [implementation record](#implementation-record)); nothing is merged, deployed or run on Production. Planned, implemented, merged, deployed and Production-verified are distinct states.
+> **Status: APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-11-30, at head `1ecbaecaab000830fb7f577290dc3737e3753848`, in the owner's words « Approve as recommended »; see the [approval record](#approval-record)). Revision **TPF-r1** (2026-11-30). Owner: Maroine. Risk tier: **3** (a destructive migration on Production data; staff pay and bank fields; the teacher table that the HR isolation of migration 043 protects). Baseline: `origin/main` `659ec91eaebc64b507749b469c14d0ebb1feb3f5` (PR #242), latest migration 144 on `main` and on Production, next free number **145** (re-verify at implementation). **RELEASED 2026-12-02** (migration 145 applied, PR #246 merged as `6c4cb47` and deployed, verified read-only; director-side on-screen check 2026-12-05), with two owner deviations: no backup for this release (step T3 skipped) and the reception part of the on-screen check waived; see the [release record](#release-record-t2t6--2026-12-02). Planned, implemented, merged, deployed and Production-verified are distinct states.
 
 # Owner summary
 
@@ -398,7 +398,7 @@ Report per [AGENTS](../../../AGENTS.md#implementation-handoff): branch, exact he
 
 # Implementation record
 
-**IMPLEMENTED ON A PULL REQUEST, NOT RELEASED** (2026-11-30). Author session `teacher-pay-impl` (Opus 5.5), branch `claude/feat-teacher-pay-fields-removal-8cb0fc`, PR #246, one pull request (D4 = A). Base `origin/main` `a0e32ba` (PR #245), rebased on 2026-12-02 onto `origin/main` `e48af54` (#244, #247, #249; no migration, no file in common). Migration 145 is not applied anywhere but private local databases; nothing is merged; no Production access of any kind was made by this task. The exact head, the CI run and the local evidence are in the pull request's handoff.
+**IMPLEMENTED ON A PULL REQUEST** (2026-11-30; released on 2026-12-02, see the [release record](#release-record-t2t6--2026-12-02); the text below is the record as written before the release). Author session `teacher-pay-impl` (Opus 5.5), branch `claude/feat-teacher-pay-fields-removal-8cb0fc`, PR #246, one pull request (D4 = A). Base `origin/main` `a0e32ba` (PR #245), rebased on 2026-12-02 onto `origin/main` `e48af54` (#244, #247, #249; no migration, no file in common). Migration 145 is not applied anywhere but private local databases; nothing is merged; no Production access of any kind was made by this task. The exact head, the CI run and the local evidence are in the pull request's handoff.
 
 ## Prerequisites re-verified
 
@@ -490,3 +490,51 @@ Independent review of `392c7f71bc7bf9b71f68263488a0ed9208244881`: **CHANGES REQU
 ## Not done by this task
 
 The release steps T2–T7 (pre-checks, backup and D5 rehearsal, release of 145, merge and deployment, closeout), each on its own owner approval. A tab still showing the previous build's form is refused on save after 145 until it is reloaded (the rehearsal proves the refusal writes nothing).
+
+---
+
+# Release record (T2–T6) — 2026-12-02
+
+**RELEASED: MIGRATION 145 APPLIED / PR #246 MERGED AND DEPLOYED / PRODUCTION VERIFIED READ-ONLY (2026-12-02); DIRECTOR-SIDE ON-SCREEN CHECK (2026-12-05).** Closeout step T7, written on 2026-12-05 by the architecture session of the next reviewed pull request (the module switches plan), under the standing rule that closeout records ride in the next pull request that goes to an independent review. **Sources:** the coordinator's [ledger](../../ai/SAAS_LEDGER.md), entries of 2026-12-02 and 2026-12-05, and GitHub (pull request, deployment, Verify runs). This session made no Production access and read no file of the private kit; every Production fact below is as the ledger states it, and nothing from the kit goes beyond what the ledger states.
+
+## Two owner deviations from this plan
+
+Both were the owner's own decisions, recorded by the coordinator in his words. They are stated here plainly because the plan above says otherwise.
+
+1. **Step T3 was skipped: no backup.** On 2026-12-02 the owner asked « do we need the backup? or can we skip it ». The coordinator told him what it protects (the one hourly rate, which exists nowhere else after 145; two days of Production work since the dump of 2026-11-30, Production having no automatic backup) and what it does not (145 is one transaction that undoes itself on any failure; the dry run on Production proves the Production-only checks), and recommended keeping it. The owner answered « skip it ». Consequences:
+   - no dump was taken for this release and no restore was proved;
+   - **the D5 rehearsal on a restored copy did not happen** (there was no copy), although D5 = A was approved; the only rehearsals were the synthetic one in CI, a local one on a private 144 copy with synthetic data, and the dry run on Production;
+   - **the latest proved full backup is the kit of 2026-11-30** (taken before migration 144);
+   - the one hourly rate is not recoverable from anything later than that kit, unless the owner noted it himself; the restore script re-creates the three columns empty only;
+   - the two points the re-review said could only be proved on Production data (the all-schema name scan and the exact text of the `contract_type` check) were proved by the read-only pre-check T2 and by the dry run, not by a rehearsal on a restored copy.
+2. **The reception part of the T6 on-screen check was waived.** T6 asks for a check as director and of reception's « Ajouter » form. The director part was done on 2026-12-05 (below). The reception account was not checked on Production; on 2026-12-05 the owner said « skip the receptionist test ». Reception's form was covered before the release by the pull request's browser walk-through on synthetic data (review round 1, I1) and by CI.
+
+A third difference, already recorded in the [implementation record](#deviation-from-the-approved-plan-three-test-files-outside-the-allowed-paths): three test files outside the allowed paths were edited on the owner's « Yes, all three » (2026-11-30).
+
+## Steps
+
+| Step | Owner's words | What happened |
+| --- | --- | --- |
+| T1 review | — | Round 1 at `392c7f71bc7bf9b71f68263488a0ed9208244881`: CHANGES REQUIRED (one evidence gap, I1). Re-review at `5489a2a5fe17146e998fbbbfcb25d36b1d19bd77`: READY FOR FINAL REVIEW, no blocking or important finding. Verify 46877726051 green on that head |
+| T2 pre-checks | « Approve pre-checks » | 2026-12-02, 19:40:55–19:41:00 UTC: five read-only queries built from the reviewed file (SHA-256 `9ba1b45a…`). Value counts 1 / 0 / 0, equal to D1; the T-N2 hash taken; ledger 144; no dependency, default, index, constraint, trigger column list or column grant on the three columns; 6 policies, 5 triggers; column shapes and the `contract_type` check as the migration requires; name scan empty apart from the three columns; 15 columns; 10 teachers (9 active). No name, id or value selected |
+| T3 backup | « skip it » | **Not run** (deviation 1) |
+| T4 export | — | Not applicable (D1 = A) |
+| T5 preparation | — | Wrapper files built in the private kit from the reviewed file; the wrapper body differs from it only by the lines `begin;` and `commit;` (review note N4). Local proof on a private 144 copy with synthetic data: wrong hash, wrong count and second run refused; dry run `DRYRUN_OK` leaving 144 and fifteen columns; real run committed. The pull request was closed and reopened at the same head to run Verify 46978124940 on its merge with `main` `b274cc5`: green |
+| T5 release | « Approve 145 + merge » (T3's absence restated to him first) | 2026-12-02: fresh read-only re-check 22:12:31–34 UTC (counts 1 / 0 / 0, hash equal to the declaration, ledger 144); dry run 22:12:37–40 UTC, `DRYRUN_OK` (transaction 1283 ms), ledger and columns unchanged; **one real run, committed between 22:12:51 and 22:12:52 UTC** (transaction 409 ms), no retry |
+| T5 post-checks | — | 22:12:57–59 UTC, read-only, all pass: ledger 001–145 complete with row 145 `teacher_pay_fields_removal`; twelve `teachers` columns; name scan empty; `contract_type` check unchanged; no column grant; privileges, policies, triggers, the 10 teachers, their kept columns, their row versions and the activity log equal to T2; anonymous privileges unchanged. The coordinator's own read-only check agreed (ceiling 145, 145 rows, twelve columns, no pay column) |
+| T6 merge | same approval | Squash merge of the reviewed head as `6c4cb471cd057f6cce88740ee27197d3c953cbf6` at 22:13:50 UTC; GitHub `Production` deployment `8239978499` `success` at 22:15:20 UTC; Verify 46982802425 on `6c4cb47` green |
+| T6 on-screen check | « can you test that by yourself », « Yes, save one »; then « skip the receptionist test » | 2026-12-05, by the coordinator in the owner's open director session on the Production application: teacher list, « Ajouter » form, one teacher's page and its edit form show no pay field or wording, contract type present, no console error; one test teacher record saved with no field changed (« Enseignant mis à jour »), the only write. Reception part waived (deviation 2) |
+| T7 closeout | — | This record, with [CURRENT_STATE](../../ai/CURRENT_STATE.md#removing-the-teacher-pay-fields-tpf-r1--released-2026-12-02-migration-145), [SECURITY_RULES](../../ai/SECURITY_RULES.md#sensitive-data-and-privileged-code), [FEATURE_INDEX](../FEATURE_INDEX.md), the [plans index](README.md), [OWNER_DECISIONS](../../ai/OWNER_DECISIONS.md#saas-work-queue--decisions-2026-11-28) and the ledger |
+
+## Notes carried from the re-review
+
+- Whitespace-only IBANs were dropped without a declaration, as the plan defines a value (note 3).
+- The help guide carries version 2.9 dated 30 novembre 2026 (note 4, cosmetic).
+- Test gaps the reviewer named and that remain: the browser walk-through is not repeatable in CI; the restore script's `lock_timeout` path is not exercised.
+
+## State after the release
+
+- Production ledger 001–145; no migration is unreleased. `teachers` has twelve columns. The capability `view_teacher_compensation` is unchanged.
+- The restore script `scripts/rollback/145_teacher_pay_fields_restore.sql` was not run. If it ever is, the consequences in « After a restore on Production (T-N3) » apply.
+- Retention (D2 = A) now concerns the kit of 2026-11-30 and older dumps, which still hold the three columns; no new private copy was created by this release.
+- **Not moved to `completed/`:** the plan's closeout section asks for it. It is left in place by this documents-only pull request because three test scripts (`scripts/test-teacher-pay-fields-145-upgrade.mjs`, `scripts/test-teacher-pay-fields-removal.sql`, `scripts/test-premium-retirement-absence.mjs`) name the plan by file name in their comments, as happened for the Premium retirement plan; moving it belongs to a pull request that may edit scripts.
