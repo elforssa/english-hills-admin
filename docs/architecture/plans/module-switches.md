@@ -1,0 +1,445 @@
+> **Status: PROPOSED — not reviewed, not approved.** Revision **MSW-r1** (2026-12-05). Owner: Maroine. Risk tier: **3** (sign-in routing and role access, the middleware, a new settings table that decides what each role can reach, a migration on Production). Baseline: `origin/main` `6c4cb471cd057f6cce88740ee27197d3c953cbf6` (PR #246), latest migration 145 on `main` and, as the [ledger](../../ai/SAAS_LEDGER.md) records, on Production; next free number **146** (re-verify at implementation). Architecture only: no application code, no migration file and no Production access were made for this plan. Planned, implemented, merged, deployed and Production-verified are distinct states.
+
+# Owner summary
+
+**Module on/off switches.** This is item 3(a) of the SaaS queue, the first of the four « Essentiel » outcomes of your [brief](../../saas-decisions-brief.md). Each optional part of the platform gets a switch. A module that is off disappears from the menu, its pages cannot be opened, and its doors to the outside (invitations, automatic jobs, uploads) are closed. Its data is kept and comes back when the switch is turned on again. The core (« Essentiel ») has no switch.
+
+## What will change
+
+- **A new card « Modules » in Paramètres.** One line per optional module, with an on/off switch and a short description of what turning it off hides.
+- **Eight proposed switches** (decision D2): CRM (prospects), dismissal and authorized adults, teacher accounts, family accounts, messages and announcements, assessments and report cards, certificates, portfolios.
+- **What « off » does.** The menu entries disappear for every role; typing the address sends the person back to their home page; sections of that module inside core pages (for example « Adultes autorisés au retrait » in the learner file) are hidden; invitations for a role whose module is off are refused; the module's automatic jobs do nothing.
+- **Nothing changes at English Hills on release day** if you follow recommendation D7: every switch starts **on**. You then turn off what you want, when you want.
+- **One finding you must know (decision D4).** « CRM off » cannot mean « the whole CRM machinery is off ». Placement tests, the admissions calendar, the people search, the catalogue and the centre's opening hours all run on database pieces that carry the CRM name. So the CRM switch proposed here turns off the **prospect side** (Opportunités, Tâches, marketing analysis, Meta, the website form) and leaves that shared machinery working.
+
+## What staff/users will be able to do
+
+- **Director:** turn each available module on or off from Paramètres, without a developer. Each change is written in the activity log with who and when.
+- **Everyone else:** exactly what they do today, minus the modules you turn off.
+- **A future client centre:** starts with the Essentiel modules only; its director cannot turn on a module you have not made available to that centre (decision D6).
+
+## What remains restricted
+
+- No role gains anything. A switch can only remove reach, never add it.
+- Only the director can change a switch (decision D6). Admin, reception, teachers, parents and students cannot.
+- The core cannot be switched off: learners and families, groups, levels and timetable, enrollment and placement tests, attendance, fees and receipts, settings, roles, the activity log, the dashboard, reports and the help guide.
+- The online module is not touched and gets no switch in this step (decision D8).
+
+## UI impact
+
+- One new card in Paramètres (director only).
+- Menu entries, quick links, sections and tabs of a module disappear while it is off. With every switch on, every screen is identical to today.
+- A person whose whole space is off (a teacher when teacher accounts are off, a parent or learner when family accounts are off) sees a short page: « Cet espace n'est pas activé ».
+- When the CRM is off, reception's home page is no longer « Opportunités » (decision D9).
+
+## Database impact
+
+- **One additive migration (146):** one new small table (one row per module) and three new functions. It creates; it deletes nothing, changes no existing table, function, policy or permission, and rewrites no row.
+- The switches live in each centre's own database, which fits your decision « one separate database per center ».
+- The old application ignores the new table, so the migration can be applied first and the application merged minutes later, as usual.
+
+## Important security decisions
+
+- **A switch is product packaging, not a wall between centres.** Each centre has its own database; nobody reaches another centre through a switch. « Off » removes screens and doors for the people of that same centre.
+- **How deep « off » goes (decision D1).** Recommended for this step: menu, pages (checked on the server, not only in the browser), the module's server routes, invitations and automatic jobs. **Not** in this step: a refusal written into every database function and table rule of each module. That deeper layer means rebuilding dozens of existing security functions; it is offered as option B and as a later hardening step. The plan states the resulting limit plainly: a signed-in staff member with technical skill could still call an off module's database functions by hand.
+- **Fail closed.** If the application cannot read the switches (connection problem), it shows the existing « Connexion impossible » retry page. It never guesses « all on » or « all off ». A module the database does not know is treated as off.
+- **Migration first, always.** The new application refuses to work without the new table, so the migration is applied before the merge, never after.
+
+## Risks / owner review points
+
+1. **The CRM name is misleading (D4).** Part of what the code calls CRM is core. One consequence for a new centre: placement tests cannot be booked until the centre's opening hours are published once in Paramètres, because the booking checks them. That card therefore stays visible when the CRM is off, and the future « new center » script (queue item 4) must publish default hours.
+2. **Teachers today (D5).** Teachers use the same pages as reception for groups, attendance and timetable. Your brief says « attendance by reception » for Essentiel. The plan reads that as: when teacher accounts are off, teachers do not sign in at all. If you want teachers to keep attendance without their portal, that is option B and a different design.
+3. **Turning a module off at English Hills hides real work.** Before you turn one off, a read-only count (your approval, step M2) tells you how many records it holds and how recently it was used. Nothing is deleted either way.
+4. **One more database read per page.** The server already reads the person's role on every page; it will read the switches at the same moment, in parallel. Expected cost: none visible; it is measured in the implementation.
+5. **Open browser tabs.** A tab already open keeps showing a module's menu entry until its next page load. The server refuses the page at that next load.
+6. **The help guide is not adapted in this step (D11).** With the CRM off, the guide still contains its prospects chapter. This matters for client centres, not for English Hills.
+7. **No backup has been taken since 2026-11-30** (release 145 skipped its backup by your decision). Migration 146 deletes nothing, but the plan recommends a fresh proved backup before it (decision D10).
+
+---
+
+# What the brief asks for
+
+From the [SaaS decisions brief](../../saas-decisions-brief.md) (owner, 2026-11-28, saved verbatim), the lines that govern this item:
+
+- Order of work, step 3: « Step 1 for Essentiel modules only: module on/off switches; branding and contacts from settings; one receipt template with the prefix as a setting; programmes, levels, age bands and terms as editable lists. »
+- Goal: « Each center's director changes their own settings without code edits. »
+- Architecture: « One separate database per center (own Supabase project, own address), same code. » « One repository for everyone, no fork. English Hills and clients differ by settings only. »
+- What is sold: « Version 1 = Essentiel only: students and families; groups, levels, timetable; enrollment and placement tests; attendance by reception; fees and receipts; settings, roles, activity log. » « A module joins the offer only after English Hills has used it for real: teacher portal, family portal with announcements and messages, assessments and report cards, certificates, online classes. » « CRM stays for English Hills only, switched off in client copies. » « Online classes become a paid add-on later. »
+- Keep, switch off, remove: « Keep: portfolios. » « Keep, switched off: dismissal and authorized adults; teacher portal, family portal, messages, announcements, assessments, report cards, certificates until used at English Hills. »
+
+## What the brief decides, and what it leaves open
+
+| Part of the platform | Brief | This plan |
+| --- | --- | --- |
+| Learners and families; groups, levels, timetable; enrollment and placement tests; attendance by reception; fees and receipts; settings, roles, activity log | Essentiel | Core, no switch |
+| Dashboard, reports, help guide, people search, the user's own account | Not named | Core, no switch (they serve the Essentiel parts and hold no data of their own) |
+| CRM | « English Hills only, switched off in client copies » | Switch `crm`; **what it covers is open → D4** |
+| Dismissal and authorized adults | Keep, switched off | Switch `dismissal` |
+| Teacher portal | Keep, switched off | Switch `teacher_portal`; **whether teachers keep attendance is open → D5** |
+| Family portal | Keep, switched off | Switch `family_portal` |
+| Messages, announcements | Keep, switched off | Switch `messages`; **one switch or bundled with the family portal is open → D2** |
+| Assessments, report cards | Keep, switched off | Switch `assessments` |
+| Certificates | Keep, switched off | Switch `certificates` |
+| Portfolios | « Keep » only; neither Essentiel nor in the switched-off list | **Open → D3** |
+| Online classes | A module, paid add-on later; owner constraint: not touched | **Open → D8** |
+| « switched off … until used at English Hills » | Does not say whether these are off at English Hills itself from the first day | **Open → D7** |
+| Who flips a switch | « Each center's director changes their own settings », and modules are also what is sold | **Open → D6** |
+
+# Verified current state
+
+## Baseline and evidence limits
+
+- **Code:** read at `origin/main` `6c4cb47` on 2026-12-05: [middleware](../../../src/middleware.js), [roleAccess](../../../src/lib/roleAccess.mjs), [Sidebar](../../../src/components/layout/Sidebar.jsx), [ProtectedRoute](../../../src/components/ProtectedRoute.jsx), the settings page, the pages and server routes of each module, and the session loading in `src/context/AuthContext.jsx`.
+- **Database:** read from the migration files 001–145 in order, taking the latest definition of each function and policy. **Not** read from a live catalogue: counts of policies and functions below are approximate (about ±1 per table) and the implementation re-measures them on a clean local database (prerequisite 3). Policies created inside loops (migrations 012, 077, 096) were traced by hand.
+- **Production:** not read. Nothing in this plan depends on a Production value; the counts of step M2 are for the owner's choice of what to turn off.
+- **Not verified:** exact grants per function (taken from the migration text); the timing of the extra middleware read.
+
+## No module switch exists today
+
+Nothing in the application or the database is a module switch. What exists:
+
+| Existing switch | Where | Who changes it | What it closes |
+| --- | --- | --- | --- |
+| `ONLINE_LEARNING_LIVE_ENABLED` | Deployment environment variable, read in `src/lib/online/gate.mjs` | Whoever configures the deployment, by redeploying | Only the online server routes; pages and menu stay |
+| `CRM_META_LIFECYCLE_LIVE_ENABLED`, `CRM_META_INSIGHTS_LIVE_ENABLED`, `DISABLE_EXTERNAL_EMAIL` | Environment variables | Same | One background job or e-mail sending |
+| `enabled` on CRM connections and CRM settings (migrations 086–088, 115) | Rows and JSON inside CRM tables | Director, through CRM commands | One integration |
+
+## How access is decided today
+
+1. **Menu:** `Sidebar.jsx` lists a `roles:` array per entry (the menu-by-capability follow-up F7 of [ADR-018](../decisions/ADR-018-one-capability-list.md) is still open).
+2. **Pages, on the server:** `src/middleware.js` reads the session, then `profiles.role` (one database read per page), then applies per-role rules: director and admin everywhere; reception by the route-to-capability table of `roleAccess.mjs`; teachers by `TEACHER_ROUTES`; parents and learners by `FAMILY_ROUTES`. It skips `/api/*`: each server route authorizes itself. A failed read gives the 503 « Connexion impossible » page and grants nothing.
+3. **Pages, in the browser:** `ProtectedRoute.jsx` repeats the same rules.
+4. **Database:** SQL functions and row policies decide independently. Staff commands use the capability list (`operational_security.has_capability`, kept equal to the JavaScript list by `scripts/test-capability-parity.mjs`); table policies mostly test the role directly (`get_my_role()`).
+
+## Settings storage today
+
+`public.app_config` is a key/value text table (keys in use: `center_info`, `current_term`, `current_year`, `portal_office_profile_id`, `crm_reception_default_owner`). Admin **and** director may write every key by direct table access; every signed-in role except reception may read it; reception is refused entirely. The settings page writes it directly, with no command and no version check.
+
+## Inventory per module
+
+Paths are under `src/`. « Direct » means the pages read and write the table through row policies; « functions only » means the table has no policy and is reached through database functions.
+
+| Module | Pages and menu | Server routes and automatic behaviour | Database | Pieces inside core pages |
+| --- | --- | --- | --- | --- |
+| **CRM (prospect side)** | `/crm/leads`, `/crm/today`, `/crm/analytics`, `/crm/integrations/lifecycle`; menu « CRM », « Analyse marketing », « Retour Meta » | `api/cron/crm-*` (3), `api/internal/crm/**` (4), `api/webhooks/meta/leads`, `api/public/crm-inquiry`; three scheduled database jobs; one GitHub schedule. Each is already inert without its own secret or connection row | 37 `crm_*` tables, functions only; 121 `crm_*` functions, 74 callable by signed-in staff | Prospect results in the people search; « Ouvrir le prospect » on the receipt form and payment panel; the prospect banner in the learner file; « CRM » status in the finance review list; the default-owner field in « Horaires du centre »; the « proposé au CRM » toggle in the catalogue |
+| **Dismissal and authorized adults** | `/dismissal`; menu « Sortie des jeunes » | E-mail to the parent on each dismissal | `dismissal_logs` (6 policies), `authorized_adults` (4), direct | « Adultes autorisés au retrait » in the learner file; dashboard quick link; « Sortie / Pickup » tab in the parent portal; a count in the merge dialog |
+| **Teacher accounts** | `/teacher-portal`; teacher access to `/groups`, `/attendance`, `/timetable`, `/assessments`, `/portfolios`; menu entries for the role; « Espace Enseignants » preview for direction | Teacher invitations (`api/admin/invite`) | No table of its own; about 12 functions and 14 teacher policies on other tables | Teacher option in the invitation form; teacher branches inside the shared academic pages |
+| **Family accounts** | `/parent-portal`, `/student-portal`; previews for direction | Family invitations (settings and the learner file) | `family_links`, functions only; about 40 functions; about 12 family policies on other tables | « Comptes famille » panel in the learner file |
+| **Messages and announcements** | `/communications`, `/notifications`; menu « Communication » (which also holds the activity log, core) | E-mails sent from those pages | `messages` (8 policies), `notifications` (6), `announcements` (6), direct; about 15 functions | Messages and notifications tabs in the three portals |
+| **Assessments and report cards** | `/assessments`; menu « Notes & bulletins » | — | `assessments` (10 policies), direct | « Notes & évaluations » in the learner file; grade tabs in the portals |
+| **Certificates** | `/certificates` | E-mail on issue | `certificates` (6 policies), direct | — |
+| **Portfolios** | `/portfolios` | File uploads with purpose `portfolio` (`api/storage/sign`, `finalize`) | `portfolios` (13 policies), direct; four triggers | Portfolio tabs in the parent and learner portals |
+
+## Finding 1 — the CRM is two things under one name
+
+A walk-in can be enrolled and paid without any CRM record: `/students/new` saves through `save_receptionist_student`, `/receipts/new` through `create_charge_payment`. But the core depends on machinery that carries the CRM name:
+
+| Core feature | CRM-named piece it uses |
+| --- | --- |
+| Booking or moving a placement test for a learner (`book_student_placement_test`, `update_placement_test_result`, migration 141) | `crm_security.require_reader` as its permission check, and `crm_security.assert_in_hours`, which **raises « No effective follow-up policy » when no opening-hours policy has ever been published**. No migration creates one; only the settings card « Horaires du centre » does |
+| Attendance on closed days (`enforce_attendance_integrity`, 141) | Reads the same opening-hours policy (returns « not closed » when none exists) |
+| Admissions calendar (`?view=calendar`) | `crm_get_admissions_calendar`; it lists learner tests as well as prospect appointments |
+| People search and the duplicate check of the learner and receipt forms (`find_people`, 139) | Reads `crm_leads` and `crm_contacts`; returns learners only when those are empty |
+| Learner merge (`merge_students` and its preview, 139) | `crm_security.require_merger` |
+| Payments (`create_charge_payment`, `get_open_balances`, the receipt guards and the deferred revenue trigger) | Read CRM tables; do nothing when no CRM row is linked |
+| Catalogue (`get_catalogue`, `useCatalogue`) and learner origin (`crm_security.origin_selectable`) | Catalogue tables and helpers created with the CRM |
+| Generic helpers `crmRpc` / `useCrmRead` (`src/lib/crm/queries.js`) | Used by placement tests, the catalogue and the people search for non-CRM commands |
+
+Consequences: the `crm_*` tables, the `crm_security` schema and those functions must stay installed and working in every centre; `crm_security.require_reader` cannot be the place where a CRM switch refuses; and « Horaires du centre » is core.
+
+## Finding 2 — teachers share core pages
+
+`/groups`, `/attendance` and `/timetable` each have a `role === 'teacher'` branch. Turning off only `/teacher-portal` would leave a teacher signed in with those three pages and no home page. The switch must therefore be defined on the **role** (D5).
+
+## Finding 3 — table rules do not go through one gate
+
+The module tables' row policies test `get_my_role()` directly, and the module functions use several different helpers (`portal_security.*`, `operational_security.*`, `crm_security.*`), some shared with the core (for example `can_message_recipient`, used by the core e-mail route). There is no single place in the database where one added line would close a module. This is why the deep database layer is costly (D1).
+
+# Scope and non-goals
+
+**In scope:** the switches table and its functions; the module registry in the application; the menu, the server and browser page gates; the module's server routes; invitations and role changes for teacher, parent and learner; the settings card; hiding module pieces inside core pages; reception's home page when the CRM is off; tests; the release steps.
+
+**Non-goals:**
+
+- The online module: no file under `src/components/online`, `src/lib/online`, `src/app/(admin)/online` or `src/app/api/online` changes, and no online migration object. Its own environment switch stays as it is.
+- Any change to an existing table, function, policy, grant or capability. Migration 146 is additive.
+- Deleting, archiving or moving any module's data.
+- Queue items 3(b), 3(c), 3(d), 4 and 5. How they relate is in [its own section](#relation-to-the-other-essentiel-outcomes).
+- Separating the shared machinery from the CRM name (renaming functions, moving the catalogue). Listed as a follow-up.
+- Adapting the help guide and the static « Rôles & accès » text to the switches (D11).
+- Pricing, billing or licence checks.
+
+# Options considered
+
+## Where the switches live
+
+| Option | How | For | Against |
+| --- | --- | --- | --- |
+| **1. In each centre's database (recommended)** | A small table read by the application and changed from Paramètres | Matches « one database per center, differ by settings only »; the director can change it without a developer or a redeploy; one source of truth that database functions can also read later; every change is logged | One migration; one more read per page; Tier 3 |
+| 2. Deployment environment variables | One variable per module per deployment, like the online switch | No migration; cannot be changed by a client | Needs a developer and a redeploy for every change, so « the director changes their own settings » is not met; the database cannot see it, so no later hardening; a mismatch between a deployment and its database is silent |
+| 3. A configuration file in the repository per centre | Code edit per centre | Simple to read | Contradicts « one repository, no fork, differ by settings only » and « without code edits » |
+| 4. Rows in the existing `app_config` table | New keys in the key/value table | No new table | Admin can write every key today, parents and learners can read every key, values are free text with no validation, there is no version check and no command; closing those gaps means changing the existing policies of a table five other features use |
+
+**Recommendation: option 1, with a dedicated table** rather than `app_config` (option 4's faults are exactly the properties a permission-bearing setting must not have).
+
+## How deep « off » goes (decision D1)
+
+| Layer | A — screens and doors (recommended) | B — A plus database refusals | C — screens only |
+| --- | --- | --- | --- |
+| Menu | Hidden | Hidden | Hidden |
+| Page, server-side (middleware) | Redirect | Redirect | Redirect |
+| Page, browser-side | Redirect | Redirect | Redirect |
+| Module pieces inside core pages | Hidden, their data not requested | Same | Hidden |
+| The module's own server routes | Refuse or skip | Same | Unchanged |
+| Invitations and role changes for a role whose module is off | Refused by the server routes | Refused by the routes **and** by the database functions | Unchanged |
+| Automatic jobs, e-mails, uploads of the module | Skip | Skip | Unchanged |
+| Database functions of the module | **Unchanged** | Refuse when the module is off | Unchanged |
+| Table rules of the module | **Unchanged** | One added restrictive rule per directly-read table (8 tables) | Unchanged |
+| Migration | Additive: 1 table, 3 functions | The same **plus** rebuilding existing security functions from their latest definitions (invitation and role functions of 077, 123 and 135, the portal entry functions, the prospect command service of the CRM) and 8 new policies | Additive |
+| Risk to the core | Low: nothing existing is rebuilt | Higher: some of those functions are shared with the core (Finding 1 and 3), so each needs its own proof that the core path still works with the module off | Low |
+
+**Recommendation: A now.** It gives the director a real, server-enforced switch and keeps the migration additive. B is the right hardening before a module is sold as a paid add-on or before a centre with real portal accounts turns a portal off; it should be its own item, one module at a time, each with its own proof. C is rejected: invitations and automatic jobs would keep running for a module the centre believes is off.
+
+**The limit of A, stated plainly:** with a module off, (1) a signed-in staff member could still call that module's database functions or read its tables with hand-made requests, within what their role already allows today; (2) an existing teacher, parent or learner account whose space is off can no longer open any page, but its session could still make the same hand-made database requests its role allows today. Neither reaches another centre, and neither gains anything the role does not already have while the module is on.
+
+# Design
+
+## The switches table (migration 146)
+
+File `supabase/migrations/146_module_switches.sql` (number re-verified at implementation). Additive; one transaction with its own `begin` / `commit`, which the release wrapper strips.
+
+- **Table `public.center_modules`:** `module_key` (text, primary key, limited by a check to the registered keys), `available` (boolean: the supplier allows this centre to use the module), `enabled` (boolean: the director's switch), `updated_at`, `updated_by`. Row-level security on, **no policy**, every privilege revoked from `public`, `anon` and `authenticated`: it is reached only through the functions below, the same pattern as the catalogue tables of migration 140.
+- **Seed:** one row per registered module. Values follow decision D7 (recommended: `available` and `enabled` true for all, so nothing changes at English Hills).
+- **`public.get_module_switches()`** — returns key, `available`, `enabled` and `updated_at` for every row. Security definer, fixed `search_path`. Callable by `authenticated` and `service_role`; refuses a caller with no profile or with role `pending`; never callable by `anon`. Module names are not sensitive; every signed-in role needs them to draw its menu.
+- **`public.set_module_switch(p_key, p_enabled, p_expected_updated_at)`** — director only (decision D6). Refuses an unknown key, a module that is not `available`, and a stale `p_expected_updated_at` with the non-retryable conflict code `PT409` used since migration 119. Writes the row and one activity-log entry (who, which module, old and new value).
+- **`module_security.is_on(p_key)`** — internal helper (stable, security definer, executable by no application role): true only when the row exists and both booleans are true. Not called by any existing function in 146; it is the single place a later hardening (option B) will use.
+- **`available` has no command.** It is changed only by the operator through the guarded release path, on the owner's approval, and later by the « new center » script (item 4).
+- **Effective state** of a module = `available AND enabled`. A missing row or an unknown key means off.
+
+## The module registry (application)
+
+A new file `src/lib/modules.mjs` holds the one list of modules. For each: its key, its French label and description for the settings card, the route prefixes it owns, the menu entries it owns, the roles that exist only for it, and the server routes it owns. A new test (`scripts/test-module-parity.mjs`) reads this file and the seed of migration 146 and fails when the keys differ, on the model of the capability parity test.
+
+Proposed registry (decision D2; boundaries from the inventory above):
+
+| Key | Label | Routes closed when off | Roles closed when off | Also closed or hidden when off |
+| --- | --- | --- | --- | --- |
+| `crm` | Prospects (CRM) | `/crm/**` | — | The nine CRM server routes; prospect links and banners in core pages; the default-owner field; the « proposé au CRM » toggle. **Stays:** « Horaires du centre », the catalogue, placement tests and their calendar, the people search, merges |
+| `dismissal` | Sortie des jeunes | `/dismissal` | — | « Adultes autorisés au retrait » in the learner file; the dashboard quick link; the pickup tab of the parent portal; the dismissal e-mail |
+| `teacher_portal` | Comptes enseignants | `/teacher-portal/**` and every page for the teacher role | teacher | Teacher invitations and role changes to teacher; the « Espace Enseignants » preview. **Stays:** the teacher directory and teacher records (core) |
+| `family_portal` | Comptes familles | `/parent-portal/**`, `/student-portal/**` | parent, student | Family invitations; the « Comptes famille » panel; the two previews |
+| `messages` | Messages et annonces | `/communications`, `/notifications` | — | Messages and notifications tabs in the portals. **Stays:** the core e-mail route and receipt e-mails |
+| `assessments` | Notes et bulletins | `/assessments` | — | « Notes & évaluations » in the learner file; grade tabs in the portals; the report-card print |
+| `certificates` | Certificats | `/certificates` | — | The certificate e-mail |
+| `portfolios` | Portfolios | `/portfolios` | — | Portfolio tabs in the portals; uploads with purpose `portfolio` |
+
+Because the portals' online pages sit under `/teacher-portal/online`, `/parent-portal/online` and `/student-portal/online`, and because the lesson room is opened by role, turning off teacher or family accounts also closes those people's way into online lessons. No online file changes; this follows from the role being closed, and it is stated here so that it is not a surprise.
+
+## What « off » does, layer by layer (option A)
+
+1. **Reading the switches.** The middleware reads them with the same request client it uses for `profiles.role`, at the same moment (both reads start together), on every page request that is not public and not `/api/*`. In the browser, the session loader (`AuthContext`) reads them once with the profile and again on its existing silent refreshes. A failed read is handled exactly like a failed profile read: the 503 retry page on the server, the « Connexion impossible » screen in the browser. No cache in the middleware: a change by the director applies at everyone's next page load.
+2. **Menu.** Each `Sidebar.jsx` entry gains an optional `module:` key; an entry whose module is off is not drawn; a group left empty is not drawn (« Portfolios & Certifs »); a group left with one core entry stays (« Communication » keeps the activity log).
+3. **Pages.** After the role rules, the middleware checks the path against the registry: a path owned by an off module redirects to the person's home page. A role closed by an off module is sent to the « Cet espace n'est pas activé » page (a variant of the existing `/unauthorized` page, no data). `ProtectedRoute.jsx` applies the same rule in the browser. The rules for roles are otherwise unchanged; the module check only ever removes access.
+4. **Home pages.** `ROLE_HOME` stays as it is while the module holding a role's home is on. When the CRM is off, reception's home, the middleware's reception fallback and the login destination become the page of decision D9.
+5. **Pieces inside core pages.** Each section, tab, quick link or banner listed in the registry table is wrapped in one shared check and is not rendered, and its data is not requested, while its module is off.
+6. **Server routes.** A shared server helper reads the switches and answers before any other work: the CRM routes called by people answer « module off » (404, JSON); the three scheduler routes and the worker route answer a quiet success marked « skipped, module off », so that a deliberate off is not reported as a failure by a scheduler; the Meta webhook and the public inquiry route answer as they do today when the integration is not configured. `api/storage/sign` and `finalize` refuse the purpose `portfolio` when portfolios are off.
+7. **Invitations and roles.** `api/admin/invite` and `api/admin/update-role` refuse the roles of an off module; the invitation forms (settings and the learner file) do not offer them. An account that already has such a role keeps it and lands on the « not activated » page; nothing is deleted or changed. A pending invitation stays pending.
+8. **Database.** Unchanged in option A, apart from the new table and functions. Existing data of an off module is not touched, stays in the backups and reappears when the module is turned on again.
+
+## The settings card
+
+In Paramètres, for the director only: one line per module with its label, one sentence on what turning it off hides, and a switch. A module that is not `available` is shown greyed with « Non inclus dans votre offre » and cannot be turned on. Turning a module **off** asks for confirmation and names what disappears; turning off teacher or family accounts also shows how many accounts of that role exist (a count, no names). The card saves through `set_module_switch`; a conflict (someone else changed it meanwhile) shows the existing French refresh message.
+
+## Existing data of a module that is off
+
+Kept, untouched and hidden. No row is deleted, archived or rewritten by a switch. Activity-log entries about the module remain in the journal (core). Learner merges keep moving a module's rows (authorized adults, family links) even while it is off, so the data stays consistent for the day it is turned on again. Files already uploaded stay in storage.
+
+## What happens in a centre that starts with the CRM off
+
+Stated for item 4, not built here: the CRM tables stay empty; the scheduled database job for lead intake, created active by migration 095, fails every five minutes in a database without its secrets and must be left unscheduled by the « new center » script; that script must also publish default opening hours (Finding 1). Both are requirements on item 4.
+
+# Security boundaries
+
+- **No role gains reach.** The module check runs after the role rules and can only close.
+- **New write right:** `set_module_switch`, director only. **New read:** `get_module_switches`, every signed-in role with a real profile. `anon` gets nothing (migration 143's rule that new tables grant `anon` nothing is kept; the test of 143 covers new tables).
+- **The table is not writable by direct access** by any role, the director included; only the command writes it, with a version check and a journal entry.
+- **The supplier lock (`available`)** cannot be changed from the application by anyone.
+- **Fail closed** on a failed read, a missing row and an unknown key.
+- **Not a tenant boundary.** Isolation between centres is the separate database of each centre.
+- **Limit of option A:** the database functions and table rules of an off module are unchanged (see [how deep](#how-deep--off--goes-decision-d1)).
+- **Receptionist rule kept:** an explicit allowlist can never widen reception's reach; the module check is applied in addition to `receptionistCanAccess`.
+- **Service role:** only the server helper for the module routes reads the switches with the privileged client, server-side.
+
+# Invariants
+
+1. With every switch on, every role's menu, reachable pages, redirects and server-route answers are identical to `main` at the baseline.
+2. A switch never widens what a role can reach.
+3. A failed switch read never renders a protected page.
+4. A module that is off issues no invitation, runs no automatic job of its own and accepts no upload of its own.
+5. Turning a module off and on again leaves its data byte-for-byte unchanged.
+6. The core is reachable in every combination of switches, for director, admin and reception. In particular a learner can be created, enrolled, paid, tested and placed with every switch off.
+7. Migration 146 changes no existing object: the catalogue digest of everything that existed at 145 is equal before and after.
+8. No online file and no online database object changes.
+
+# Test strategy
+
+- **Registry unit tests:** path-to-module matching (prefixes, look-alike paths such as `/crmx`, encoded paths), effective state (missing row, unknown key, `available` false).
+- **Parity test** between `src/lib/modules.mjs` and the 146 seed.
+- **Middleware tests** (`scripts/test-middleware-security.mjs` extended): for each module and each role, the module's paths redirect when off and behave as today when on; a closed role lands on the « not activated » page; a failed switch read gives 503; public paths and `/api/*` are unaffected.
+- **Navigation tests** (`test-navigation.mjs`, `test-navigation-components.mjs` extended): the rendered menu per role for all-on (equal to today's pinned expectations), all-off, and each single switch.
+- **Core with everything off (invariant 6):** a browser test on synthetic data as reception with all eight switches off: create a learner, publish opening hours first, book and complete a placement test, « Inscrire et encaisser », print the receipt, assign a group, record attendance.
+- **SQL tests** for 146: privileges on the table and the three functions for every role and `anon`; director sets, admin and reception are refused; unknown key, unavailable module and stale version refused; one journal row per change; `is_on` truth table.
+- **Existing guards updated, not weakened:** the function-classification fixture gains the two public functions; `test-receptionist-online-pinned.mjs` must pass unchanged.
+- **Upgrade rehearsal 145 → 146:** apply, catalogue digest of pre-existing objects equal, second apply refused by the ledger guard, the previous application build still works against 146; the restore script drops the new objects and re-applies cleanly.
+- **Server routes:** each module route answers as designed when off; scheduler routes answer the quiet skip.
+- **Browser walk-through as director:** turn certificates off, the entry disappears, the address redirects, the journal shows the change; turn it on, everything returns.
+
+# Release sequence and owner gates
+
+| Step | Owner gate | Action |
+| --- | --- | --- |
+| M0 | Approval of this plan with D1–D11 answered | — |
+| M1 | (same approval) | Implementation on one pull request; CI with the 145 → 146 rehearsal; independent review launched by the owner. Not merged |
+| M2 | « Approve the read-only pre-checks » | On Production, read-only, counts only: ledger ceiling 145; no object named `center_modules` or `module_security`; catalogue digest equal to a clean build at 145; and, for your choices, per module: number of records and number created in the last 90 days, number of teacher, parent and learner accounts |
+| M3 | « Approve the backup » (if D10 = A) | Full dump proved through `restore_all.sh` ([recipe](../../ai/WORKFLOWS.md#production-backup-and-restore-proof)); rehearsal of the wrapper on the restored copy; the copy destroyed the same day |
+| M4 | « Approve release 146 » | [Guarded wrapper](../../ai/WORKFLOWS.md#guarded-release-wrapper): dry run ending in `DRYRUN_OK`, one real run, read-only post-checks (ledger 001–146, the table and three functions present with the reviewed privileges, the seed as decided, digest of pre-existing objects unchanged, `anon` privileges unchanged) |
+| M5 | Same gate as M4 | Merge within minutes, **after** M4, never before; deployment |
+| M6 | — (owner's own check) | As director: every menu as before; turn one module off and on (recommended: certificates); check the journal entry. As reception: home page and menu as before |
+| M7 | Each change is the owner's own action in Paramètres | Turning off what you decide, using the counts of M2. Not a release step; each change is logged |
+| M8 | — | Closeout record in the next pull request that goes to an independent review |
+
+No step runs during an online test window if one is scheduled by then.
+
+# Recovery, and what becomes irreversible when
+
+- **First remedy for any surprise:** turn the switch back on. Nothing was deleted.
+- **Application:** revert the pull request. The table stays, unused; the previous build ignores it.
+- **Database:** `scripts/rollback/146_module_switches_restore.sql` drops the table, the three functions and the `module_security` schema. Only on the owner's approval, and only **after** the application is reverted (the new build fails closed without the table).
+- **Irreversible:** nothing. Migration 146 deletes and rewrites nothing.
+
+# Stop conditions
+
+- The implementation finds that a core flow fails with a switch off (invariant 6) and the fix needs a change to an existing database function: stop; that is option B territory and a new owner decision.
+- Any need to edit an online file or object.
+- The all-on behaviour differs from the baseline anywhere.
+- A pre-check differs from this plan (ledger, an object of the same name, the digest).
+- The extra middleware read adds a visible delay in the measurement of the implementation.
+- Any guard failure or surprise in the wrapper.
+
+# Relation to the other Essentiel outcomes
+
+Not designed here; only what this item gives them or needs from them.
+
+- **(b) Branding and contacts from settings.** Same place on screen (Paramètres) and the same question « who may change a centre setting ». It will work on `app_config` / `center_info`, whose weaknesses are listed [above](#settings-storage-today); the pattern of this plan (a table without direct access, one command with a version check, a journal entry, the switches read once with the session) is available to it. Its own point: several pre-login pages need the centre's name without a session, which the switches never do.
+- **(c) One receipt template with the prefix as a setting.** Finance, its own Tier 3 plan. Independent of the switches. It must not reuse `center_modules`; the receipt series lives in the receipt counter.
+- **(d) Programmes, levels, age bands and terms as editable lists.** Builds on the catalogue of migration 140, which Finding 1 shows is core although created with the CRM. This plan keeps the catalogue visible when the CRM is off, which (d) relies on.
+- **Item 4 (« new center » script)** sets `available` and `enabled` per centre, publishes default opening hours and leaves the CRM intake job unscheduled.
+
+# Documentation to update
+
+At implementation: [SECURITY_RULES](../../ai/SECURITY_RULES.md) (the module check and its limit), [ARCHITECTURE](../../ai/ARCHITECTURE.md) (role model: access = role rules, then module switches), [PRODUCT_RULES](../../ai/PRODUCT_RULES.md) (core and modules), [FEATURE_INDEX](../FEATURE_INDEX.md), [ADR-020](../decisions/ADR-020-module-switches.md) (status), this plan's implementation record. At closeout: [CURRENT_STATE](../../ai/CURRENT_STATE.md), [OWNER_DECISIONS](../../ai/OWNER_DECISIONS.md), the [plans index](README.md), the [ledger](../../ai/SAAS_LEDGER.md).
+
+# Owner decisions required
+
+Each: the question, the options, what follows, the recommendation, what it blocks. « Blocks implementation » means the implementation session cannot start that part without your answer.
+
+**D1 — How deep does « off » go?**
+- **A (recommended): screens and doors.** Menu, pages (server-side), the module's server routes, invitations, automatic jobs and uploads. The database rules of the module stay as they are. One small additive migration.
+- **B: A plus refusals inside the database** for every function and table of each module. Stronger; it rebuilds existing security functions, some shared with the core, and is a much larger and riskier migration. Recommended later, one module at a time, before a module is sold as a paid add-on.
+- **C: screens only.** Not recommended: invitations and automatic jobs would keep running.
+- Blocks implementation.
+
+**D2 — Which switches, and how fine?**
+- **A (recommended): the eight switches of the [registry table](#the-module-registry-application),** each independent.
+- **B: fewer, bundled as the brief words the offer:** « family portal with announcements and messages » as one switch, and certificates with assessments. Simpler card; less freedom (reception could not keep « Messages & Annonces » for e-mailing families while family accounts are off).
+- Blocks implementation.
+
+**D3 — Portfolios.** The brief says « Keep » without classing them.
+- **A (recommended): a switch like the others,** on at English Hills. A client centre starts without it.
+- **B: part of the core, no switch.** Every client centre gets portfolios, including the file uploads.
+- Blocks implementation.
+
+**D4 — What « CRM off » means.**
+- **A (recommended): the prospect side is off** (Opportunités, Tâches, marketing analysis, Meta, the website form, prospect links). The shared machinery stays: opening hours, catalogue, placement tests and their calendar, people search, merges.
+- **B: no CRM switch in this step.** The CRM stays visible everywhere until the shared machinery is separated from it in its own project. Client copies cannot hide the CRM until then.
+- Blocks implementation. Under A, « Horaires du centre » stays visible when the CRM is off, and a new centre must publish its hours before the first placement test.
+
+**D5 — Teachers when teacher accounts are off.**
+- **A (recommended): no teacher sign-in at all.** Attendance is recorded by reception, as your brief says for Essentiel. Teacher records and the directory stay.
+- **B: teachers keep groups, attendance and timetable without their portal.** That makes « attendance by teachers » part of the core and needs a home page for them; a different design.
+- Blocks implementation.
+
+**D6 — Who may change a switch?**
+- **A (recommended): the director, and only for modules the supplier made available to that centre.** At English Hills every module is available and you are the director. In a client centre, you decide what is available; their director turns those on or off.
+- **B: admin and director.**
+- **C: nobody on screen;** the card is read-only and every change is made by the operator on your approval.
+- Blocks implementation.
+
+**D7 — The state at English Hills on release day.**
+- **A (recommended): every switch on.** The release changes nothing; you turn off what you want afterwards, with the counts of step M2 in hand.
+- **B: the brief's « switched off » list is off from the first minute** (dismissal, teacher accounts, family accounts, messages, assessments, certificates). Reception loses those menu entries at the release; any teacher, parent or learner account that exists is closed at once. Only safe after the counts of M2.
+- Blocks the release (the seed of migration 146), not the start of implementation.
+
+**D8 — Online classes.** Your constraint is that the online module is not touched.
+- **A (recommended): no switch for online in this step.** Its menu entry stays for everyone; it keeps its own existing switch. To be settled before the first client centre.
+- **B: a switch that only hides its menu entry and closes its pages,** written in the shared menu and route files, with no change to any online file.
+- Blocks implementation.
+
+**D9 — Reception's home page when the CRM is off.**
+- **A (recommended): the dashboard** (« Tableau de bord »).
+- **B: the learner list.**
+- Blocks implementation. No effect at English Hills while the CRM is on.
+
+**D10 — A backup before migration 146.**
+Migration 146 only creates objects, and the written rule asks for a full backup only when a release deletes data or drops objects. But the latest proved backup is the kit of 2026-11-30, before releases 144 and 145.
+- **A (recommended): take a full dump proved through `restore_all.sh` first,** and rehearse 146 on the restored copy.
+- **B: no backup for this release.**
+- Blocks step M3 only.
+
+**D11 — The help guide and the « Rôles & accès » text when a module is off.**
+- **A (recommended): unchanged in this step.** At English Hills nothing is misleading while modules are on; adapting the guide per centre belongs with the branding work (3(b)) or its own item.
+- **B: hide the guide chapters of an off module in this step.** More work in a large content file; it also touches the guide's tests.
+- Blocks implementation (scope).
+
+## IMPLEMENTATION CONTRACT
+
+Valid only after the owner's recorded approval of this plan with D1–D11 answered. Written for the recommended options; an answer other than the recommendation changes the scope and must be reflected in the approval record before implementation starts.
+
+### Scope
+
+One pull request (Tier 3): migration 146 as designed, its restore script, `src/lib/modules.mjs`, the middleware and `ProtectedRoute` module check, the session read, the menu, the settings card, the module pieces inside core pages, the module server routes, the invitation and role-change routes and forms, reception's home when the CRM is off, the « not activated » page, tests and documentation.
+
+### Prerequisites
+
+1. `origin/main` freshly fetched; latest migration is 145 and no migration is unreleased; 146 is free.
+2. The approval record names the answers D1–D11.
+3. Re-measure the inventory on a clean local database at 145 (policies, functions and grants per module) and compare with this plan; record differences in the implementation record.
+4. `export HILLS_LOCAL_STACK=<project_id>` before any database suite; synthetic data only; external e-mail disabled.
+
+### Module manifest
+
+| Kind | Paths |
+| --- | --- |
+| New | `supabase/migrations/146_module_switches.sql`, `scripts/rollback/146_module_switches_restore.sql`, `src/lib/modules.mjs`, the settings card component, the tests named in the test strategy |
+| Changed | `src/middleware.js`, `src/components/ProtectedRoute.jsx`, `src/lib/roleAccess.mjs` (home and login destination only), `src/context/AuthContext.jsx`, `src/components/layout/Sidebar.jsx`, `src/app/(admin)/settings/page.jsx`, `src/app/unauthorized/page.jsx`, `src/app/api/admin/invite/route.js`, `src/app/api/admin/update-role/route.js`, `src/app/api/storage/sign` and `finalize`, the nine CRM server routes, the core pages and components that hold a module piece (learner file, dashboard, receipt form, payment panel, finance review list, people search links, the three portal pages for their tabs, the opening-hours and catalogue cards), the existing navigation, middleware and classification tests, `.github/workflows/verify.yml` for the new suites |
+| Forbidden | Every online path named in the non-goals; any existing migration; any existing database function, policy or grant; `scripts/release-kit/**` |
+
+### Invariants
+
+The eight [invariants](#invariants) above, each with a test.
+
+### Acceptance
+
+1. All tests of the test strategy pass in CI on the exact head.
+2. With every switch on, the existing suites pass unchanged (no expectation edited to make them pass; any changed assertion is listed and justified).
+3. The browser walk-throughs (core with everything off; the director's switch) are recorded in the pull request with synthetic data.
+4. The 145 → 146 rehearsal and the restore script pass; the previous application build works against 146.
+5. The measured cost of the extra middleware read is recorded.
+
+### Stop conditions
+
+The [stop conditions](#stop-conditions) above, plus: any need for a path outside the manifest; any need for a Production read by the implementation task.
+
+### Docs and status reporting
+
+Update the documents listed under « Documentation to update » for the implementation state. Hand off with the fields of [AGENTS](../../../AGENTS.md#implementation-handoff): branch, exact head SHA, pull request, tier, checks with evidence tied to that SHA, self-check, documentation changes, remaining blockers.
