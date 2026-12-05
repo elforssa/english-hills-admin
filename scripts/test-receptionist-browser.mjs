@@ -211,6 +211,7 @@ try {
   assert(studentListRpcs.includes('/rest/v1/rpc/search_students_page'), 'Shared Students query was not observed');
   assert(studentListRpcs.every(path => [
     '/rest/v1/rpc/search_students_page', '/rest/v1/rpc/apply_pending_role',
+    '/rest/v1/rpc/get_module_switches',
   ].includes(path)), `Shared Students loaded an unauthorized RPC: ${studentListRpcs.join(', ')}`);
   await page.getByText('Plus de filtres',{exact:false}).click();
   for (const label of ['Filtrer par statut','Filtrer par paiement','Filtrer par catégorie',
