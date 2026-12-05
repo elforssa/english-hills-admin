@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 import { getServerClient } from '@/lib/supabase';
 
 import { loginDestination } from '@/lib/roleAccess.mjs';
+import { modulesForDestination } from '@/lib/modules.mjs';
 
 // Open-redirect guard. We only honour `next` when it is an internal,
 // absolute-path URL with no host component. Anything else (protocol-relative
@@ -58,6 +59,6 @@ export async function GET(request) {
     }
   }
 
-  const target = loginDestination(appliedRole, next);
+  const target = loginDestination(appliedRole, next, await modulesForDestination(supabase, appliedRole));
   return NextResponse.redirect(`${origin}${target}`);
 }

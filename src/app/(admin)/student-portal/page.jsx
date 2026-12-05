@@ -11,6 +11,7 @@ import { exportToCsv } from '@/utils/exportCsv';
 import { getOfficeRecipient } from '@/lib/centerInfo';
 import { markMyNotificationsRead } from '@/lib/notifications';
 import MessagesTab from '@/components/portals/MessagesTab';
+import { isModuleOn } from '@/lib/modules.mjs';
 import { getLearnerRecord, getMyLearners, getMyMessages } from '@/lib/portal';
 import { downloadReceiptPDF, showReceiptPdfError } from '@/lib/receiptPdf';
 import { money, receiptAmounts, receiptStatus } from '@/lib/receiptFinance';
@@ -41,7 +42,12 @@ const NOTIF_TYPE_LABELS = {
 const PROJECT_TYPES = ['Oral Presentation', 'Written Essay', 'Audio Recording', 'Video Project', 'PDF Document', 'Other'];
 
 export default function StudentPortal() {
-  const { user: sessionUser } = useAuth();
+  const { user: sessionUser, modules } = useAuth();
+  // Module switches (plan MSW-r2, layer 5): tabs of a module that is off are not drawn
+  // and their data is not requested.
+  const on = key => isModuleOn(modules, key);
+  const TAB_MODULE = { grades: 'assessments', notes: 'assessments', portfolio: 'portfolios', pickup: 'dismissal', notifications: 'messages', messages: 'messages' };
+  const tabOn = id => !TAB_MODULE[id] || on(TAB_MODULE[id]);
   const [user, setUser] = useState(null);
   const [student, setStudent] = useState(null);
   const [attendance, setAttendance] = useState([]);
@@ -75,18 +81,18 @@ export default function StudentPortal() {
       if (me) {
         const [record, ass] = await Promise.all([
           getLearnerRecord(me.id),
-          entities.Assessment.filter({ student_id: me.id }, '-created_date'),
+          on('assessments') ? entities.Assessment.filter({ student_id: me.id }, '-created_date') : [],
         ]);
         setAttendance(record?.attendance || []); setAssessments(ass);
         setReceipts(record?.receipts || []); setCharges(record?.charges || []);
-        loadPortfolios(me.id);
+        if (on('portfolios')) loadPortfolios(me.id);
       }
       // RLS scopes announcements to what this student may see.
-      const ann = await entities.Announcement.list('-created_date', 20);
+      const ann = on('messages') ? await entities.Announcement.list('-created_date', 20) : [];
       setAnnouncements(ann);
-      entities.Notification.filterAll({ recipient_profile_id: u?.id }, '-created_date')
+      if (on('messages')) entities.Notification.filterAll({ recipient_profile_id: u?.id }, '-created_date')
         .then(setNotifications).catch(() => {});
-      getMyMessages('inbox').then(rows => setUnreadMessages(rows.filter(m => !m.read).length)).catch(() => {});
+      if (on('messages')) getMyMessages('inbox').then(rows => setUnreadMessages(rows.filter(m => !m.read).length)).catch(() => {});
       getOfficeRecipient().then(setOffice).catch(() => {});
       setLoading(false);
     }).catch(() => setLoading(false));
@@ -168,7 +174,7 @@ export default function StudentPortal() {
     { id: 'portfolio', label: 'Portfolio' },
     { id: 'notifications', label: 'Notifications', badge: notifications.filter(n => !n.read_at).length },
     { id: 'messages', label: 'Messages', badge: unreadMessages },
-  ];
+  ].filter(t => tabOn(t.id));
 
   const exportBilan = () => {
     const rows = [
@@ -226,7 +232,7 @@ export default function StudentPortal() {
         ))}
       </div>
 
-      {tab === 'progress' && (
+      {tab === 'progress' && tabOn('progress') && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="bg-card border border-border rounded-lg p-4 text-center">
@@ -261,7 +267,7 @@ export default function StudentPortal() {
         </div>
       )}
 
-      {tab === 'attendance' && (
+      {tab === 'attendance' && tabOn('attendance') && (
         <div className="bg-card border border-border rounded-lg overflow-hidden">
           <div className="px-4 py-2 border-b border-border text-xs text-muted-foreground">
             {attendance.length} séance{attendance.length > 1 ? 's' : ''} enregistrée{attendance.length > 1 ? 's' : ''}
@@ -278,14 +284,14 @@ export default function StudentPortal() {
         </div>
       )}
 
-      {tab === 'finance' && (
+      {tab === 'finance' && tabOn('finance') && (
         <div className="space-y-4">
           <div className="rounded-xl border bg-card p-5"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Solde actuel</p><p className="mt-1 text-2xl font-black text-rose-700">{charges.some(charge => !charge.voided) ? `${money(charges.reduce((sum, charge) => sum + (charge.voided ? 0 : Number(charge.balance || 0)), 0))} MAD` : 'Aucun engagement enregistré'}</p></div>
           <div className="divide-y overflow-hidden rounded-xl border bg-card">{receipts.map((receipt) => { const amounts = receiptAmounts(receipt); return <div key={receipt.id} className="flex items-center justify-between gap-3 p-4"><div><button type="button" onClick={() => setPreviewReceipt(receipt)} className="inline-flex min-h-10 items-center text-left text-sm font-bold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{receipt.receipt_number || `Reçu du ${receipt.date}`}</button><p className="text-xs text-muted-foreground">{receipt.date} · {receiptServiceSummary(receipt)} · {receiptServiceDescription(receipt) || 'Reçu historique'} · {receiptStatus(receipt)}</p></div><div className="flex items-center gap-3"><p className="text-sm font-black">{money(amounts.payment)} MAD</p><button onClick={() => downloadReceiptPDF(receipt).catch(showReceiptPdfError)} className="rounded-lg border p-2 text-muted-foreground" title="Télécharger le reçu" aria-label={`Télécharger le reçu ${receipt.receipt_number || receipt.date}`}><FileDown size={14} /></button></div></div>; })}{receipts.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">Aucun paiement enregistré.</p>}</div>
         </div>
       )}
 
-      {tab === 'portfolio' && (
+      {tab === 'portfolio' && tabOn('portfolio') && (
         <div className="space-y-4">
           <div className="bg-card border border-border rounded-xl p-4">
             <p className="font-semibold text-sm mb-3">Ajouter un projet</p>
@@ -319,7 +325,7 @@ export default function StudentPortal() {
         </div>
       )}
 
-      {tab === 'notifications' && (
+      {tab === 'notifications' && tabOn('notifications') && (
         <div className="bg-card border border-border rounded-lg overflow-hidden divide-y divide-border">
           {notifications.map(n => (
             <div key={n.id} className="px-4 py-3">
@@ -340,7 +346,7 @@ export default function StudentPortal() {
         </div>
       )}
 
-      {tab === 'messages' && (
+      {tab === 'messages' && tabOn('messages') && (
         <MessagesTab learners={[student]} onUnreadChange={setUnreadMessages} />
       )}
       <Dialog open={Boolean(previewReceipt)} onOpenChange={(open) => { if (!open) setPreviewReceipt(null); }}>

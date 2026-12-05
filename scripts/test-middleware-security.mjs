@@ -4,6 +4,8 @@
 // production credentials, emails or storage are used.
 import assert from 'node:assert/strict';
 import { receptionistCanAccess, isDirectorAnalyticsPath, isDirectorLifecyclePath, ROLE_HOME, isOnlineRoomPath, familyCanAccess } from '../src/lib/roleAccess.mjs';
+import * as roleAccessLib from '../src/lib/roleAccess.mjs';
+import * as modulesLib from '../src/lib/modules.mjs';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -121,7 +123,13 @@ const authLinkPaths = ['/auth/confirm', '/auth', '/auth/confirmx', '/auth/confir
 for (const path of authLinkPaths) { assert.equal(matched(path), true, 'Behind middleware: ' + path); checks++; }
 
 // Execute the unmodified middleware body with only its Auth dependency replaced.
-const middlewareSource = readFileSync(new URL('src/middleware.js', root), 'utf8')
+const middlewareRaw = readFileSync(new URL('src/middleware.js', root), 'utf8');
+// The middleware's named imports from its two libraries, injected by name (plan MSW-r2 adds modules.mjs).
+const injected = [...middlewareRaw.matchAll(/^import \{([^}]+)\} from '\.\/lib\/(roleAccess|modules)\.mjs';$/gm)]
+  .flatMap(([, names, lib]) => names.split(',').map(n => n.trim()).filter(Boolean).map(n => [n, (lib === 'roleAccess' ? roleAccessLib : modulesLib)[n]]));
+const ALL_ON_ROWS = modulesLib.MODULE_KEYS.map(module_key => ({ module_key, available: true, enabled: true }));
+const REAL_ROLES = ['director', 'admin', 'receptionist', 'teacher', 'parent', 'student'];
+const middlewareSource = middlewareRaw
   .replace(/^import .*;\n/gm, '').replace('export async function middleware', 'async function middleware')
   .replace('export const config', 'const config');
 for (const role of roles) {
@@ -137,8 +145,10 @@ for (const role of roles) {
       return { data: { user: role === 'anonymous' ? null : { id: 'fixture-user' } } };
     } },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: role === 'missing' ? null : { role } }) }) }) }),
+    // As the database: real roles read the switches (all on here); others are refused.
+    rpc: async () => (REAL_ROLES.includes(role) ? { data: ALL_ON_ROWS, error: null } : { data: null, error: { code: '42501', message: 'Forbidden' } }),
   });
-  const middleware = new Function('createServerClient', 'NextResponse', 'receptionistCanAccess', 'isDirectorAnalyticsPath', 'isDirectorLifecyclePath', 'ROLE_HOME', 'isOnlineRoomPath', 'familyCanAccess', middlewareSource + '\nreturn middleware;')(fake, NextResponse, receptionistCanAccess, isDirectorAnalyticsPath, isDirectorLifecyclePath, ROLE_HOME, isOnlineRoomPath, familyCanAccess);
+  const middleware = new Function('createServerClient', 'NextResponse', ...injected.map(([n]) => n), middlewareSource + '\nreturn middleware;')(fake, NextResponse, ...injected.map(([, v]) => v));
   for (const path of ['/dashboard', '/teachers', '/login', '/login/callback', '/api/admin/invite', ...onlineDenials, ...authLinkPaths]) {
     const r = await middleware(new NextRequest(app + path));
     for (const cookie of cookies) {
@@ -163,6 +173,60 @@ for (const role of roles) {
   }
 }
 console.log('PASS refreshed chunk/deletion cookies on redirects and pass-through responses');
+
+// Module switches (plan MSW-r2, layer 3): for each module and each role, every admin route.
+// On: exactly expected() (today). Off: the module's paths go to the role's home (home of
+// D9 for reception with the CRM off); a closed role goes to « not activated »; public paths
+// pass; the module check never opens what the role rules close (invariant 2).
+{
+  const { ALL_ON, MODULE_KEYS, isPathClosed, isRoleClosed, effectiveModules } = modulesLib;
+  const run = (role, rows) => {
+    const fake = () => ({
+      auth: { getUser: async () => ({ data: { user: role === 'anonymous' ? null : { id: 'fixture-user' } } }) },
+      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: role === 'missing' ? null : { role } }) }) }) }),
+      rpc: async () => (REAL_ROLES.includes(role) ? { data: rows, error: null } : { data: null, error: { code: '42501', message: 'Forbidden' } }),
+    });
+    const mw = new Function('createServerClient', 'NextResponse', ...injected.map(([n]) => n), middlewareSource + '\nreturn middleware;')(fake, NextResponse, ...injected.map(([, v]) => v));
+    return path => mw(new NextRequest(app + path));
+  };
+  const states = [['all-on', ALL_ON_ROWS], ['all-off', MODULE_KEYS.map(k => ({ module_key: k, available: true, enabled: false }))],
+    ...MODULE_KEYS.map(k => ['off:' + k, ALL_ON_ROWS.map(r => (r.module_key === k ? { ...r, enabled: false } : r))]),
+    ...MODULE_KEYS.map(k => ['unavailable:' + k, ALL_ON_ROWS.map(r => (r.module_key === k ? { ...r, available: false } : r))]),
+    ['missing-rows', []]];
+  const paths = [...routes, ...retiredRoutes, '/crm/analytics', '/crm/integrations/lifecycle', ROOM, '/teacher-portal/online', '/parent-portal/online', '/student-portal/online'];
+  for (const [label, rows] of states) {
+    const modules = effectiveModules(rows);
+    for (const role of roles) {
+      const go = run(role, rows);
+      for (const path of paths) {
+        const r = await go(path);
+        const today = expected(role, path);
+        let target = today;
+        if (REAL_ROLES.includes(role)) {
+          const home = roleAccessLib.homeFor(role, modules);
+          if (isRoleClosed(role, modules)) target = '/unauthorized';
+          else if (today === '/crm/leads' && role === 'receptionist') target = home;
+          else if (today === '/dashboard' && role === 'admin') target = home;
+          else if (!today && isPathClosed(path, modules)) target = home;
+        }
+        if (label === 'all-on') assert.equal(target, today, 'all on equals today ' + role + ' ' + path);
+        assert.equal(r.status, target ? 307 : 200, label + ' ' + role + ' ' + path);
+        if (target) {
+          const loc = new URL(r.headers.get('location'), app);
+          assert.equal(loc.pathname, target, label + ' ' + role + ' ' + path);
+          if (REAL_ROLES.includes(role) && isRoleClosed(role, modules)) assert.equal(loc.search, '?espace=inactif');
+        }
+        // Invariant 2: never open what today closes.
+        if (today) assert.notEqual(r.status, 200, 'never widened ' + label + ' ' + role + ' ' + path);
+        checks++;
+      }
+      for (const path of ['/login', '/unauthorized', '/auth/confirm', '/api/admin/invite', '/api/cron/crm-intake']) {
+        assert.equal((await go(path)).status, 200, 'public/api ' + label + ' ' + role + ' ' + path); checks++;
+      }
+    }
+  }
+  console.log('PASS module switch matrix: ' + states.length + ' switch states × ' + roles.length + ' roles × ' + paths.length + ' paths');
+}
 
 const users = Object.fromEntries(roles.filter(r => r !== 'anonymous').map(role => [role, {
   id: randomUUID(), email: role + '@middleware.example.invalid', role: 'authenticated',
@@ -199,6 +263,9 @@ const stub = createServer(async (req, res) => {
     return send(200, req.headers.accept?.includes('application/vnd.pgrst.object') ? profile : profile ? [profile] : []);
   }
   if (url.pathname === '/rest/v1/rpc/apply_pending_role') return send(200, null);
+  // Migration 146: real roles read the switches (all on, D7 = A); pending or no profile is refused.
+  if (url.pathname === '/rest/v1/rpc/get_module_switches') return REAL_ROLES.includes(role)
+    ? send(200, ALL_ON_ROWS) : send(403, { code: '42501', message: 'Forbidden' });
   if (url.pathname === '/rest/v1/rpc/check_rate_limit') return send(200, true);
   // RPW-r2 item 7: reception passes the invite route's role gate (family invitations only).
   if (url.pathname === '/rest/v1/rpc/consume_rate_limit' && role === 'receptionist') return send(200, true);
@@ -364,6 +431,24 @@ try {
     await page.setContent('<div id="root"></div>');
     await page.addScriptTag({ content: browserBundle.outputFiles[0].text });
     const results = await page.evaluate(({ roles, routes }) => window.runProtectedRouteCases(roles, routes), { roles, routes: [...routes, ...retiredRoutes] });
+    // Module switches (plan MSW-r2): ProtectedRoute applies the same module rule in the browser.
+    const { ALL_ON, MODULE_KEYS, isPathClosed, isRoleClosed } = modulesLib;
+    const moduleStates = [Object.fromEntries(MODULE_KEYS.map(k => [k, false])), ...MODULE_KEYS.map(k => ({ ...ALL_ON, [k]: false }))];
+    const moduleRows = await page.evaluate(({ roles, routes, moduleStates }) => window.runProtectedRouteModuleCases(roles, routes, moduleStates),
+      { roles: roles.filter(r => REAL_ROLES.includes(r)), routes, moduleStates });
+    for (const row of moduleRows) {
+      const today = expected(row.role, row.path);
+      const home = roleAccessLib.homeFor(row.role, row.modules);
+      let target = today;
+      if (isRoleClosed(row.role, row.modules)) target = '/unauthorized?espace=inactif';
+      else if (today === '/crm/leads' && row.role === 'receptionist') target = home;
+      else if (today === '/dashboard' && row.role === 'admin') target = home;
+      else if (!today && isPathClosed(row.path, row.modules)) target = home;
+      assert.equal(row.mounts, target ? 0 : 1, JSON.stringify(row)); assert.equal(row.queries, target ? 0 : 1);
+      if (target) assert.deepEqual(row.redirects, [target], JSON.stringify(row)); else assert.deepEqual(row.redirects, []);
+      checks++;
+    }
+    console.log('PASS ProtectedRoute module switches: ' + moduleRows.length + ' browser cases');
     for (const row of results) {
       const target = row.loading ? null : row.explicit ? '/unauthorized' : expected(row.role, row.path);
       if (row.loading) {

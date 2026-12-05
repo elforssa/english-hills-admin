@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import MessagesTab from '@/components/portals/MessagesTab';
+import { isModuleOn } from '@/lib/modules.mjs';
 import { getOfficeRecipient } from '@/lib/centerInfo';
 import { markMyNotificationsRead } from '@/lib/notifications';
 import { getMyMessages, loadTeacherAcademicRows } from '@/lib/portal';
@@ -238,7 +239,12 @@ const STATUS_CONFIG = {
 const ICONS = { 'Présent': CheckCircle, 'Absent': XCircle, 'Retard': Clock, 'Justifié': AlertCircle };
 
 export default function TeacherPortal() {
-  const { user: sessionUser } = useAuth();
+  const { user: sessionUser, modules } = useAuth();
+  // Module switches (plan MSW-r2, layer 5): tabs of a module that is off are not drawn
+  // and their data is not requested.
+  const on = key => isModuleOn(modules, key);
+  const TAB_MODULE = { grades: 'assessments', notes: 'assessments', portfolio: 'portfolios', pickup: 'dismissal', notifications: 'messages', messages: 'messages' };
+  const tabOn = id => !TAB_MODULE[id] || on(TAB_MODULE[id]);
   const [user, setUser] = useState(null);
   const [teacher, setTeacher] = useState(null);
   const [groups, setGroups] = useState([]);
@@ -289,9 +295,9 @@ export default function TeacherPortal() {
         : (u?.role === 'director' ? await entities.Group.listAll('name') : []);
       setGroups(myGroups);
       // Personal notifications (keyed by account) + unread messages + office contact.
-      entities.Notification.filterAll({ recipient_profile_id: u?.id }, '-created_date')
+      if (on('messages')) entities.Notification.filterAll({ recipient_profile_id: u?.id }, '-created_date')
         .then(setNotifications).catch(() => {});
-      if (u?.role === 'teacher') {
+      if (u?.role === 'teacher' && on('messages')) {
         getMyMessages('inbox').then(rows => setUnreadMessages(rows.filter(m => !m.read).length)).catch(() => {});
       }
       getOfficeRecipient().then(setOffice).catch(() => {});
@@ -310,9 +316,9 @@ export default function TeacherPortal() {
       }
       // RLS scopes announcements to what this teacher may see (audience 'all',
       // 'teachers', and their groups). No client-side audience filter needed.
-      const ann = await entities.Announcement.list('-created_date', 10);
+      const ann = on('messages') ? await entities.Announcement.list('-created_date', 10) : [];
       setAnnouncements(ann);
-      if (myGroups.length > 0) setAssessments(await assessmentsOfGroups(myGroups));
+      if (myGroups.length > 0 && on('assessments')) setAssessments(await assessmentsOfGroups(myGroups));
       setLoading(false);
     }).catch(() => { setLoadError(true); setLoading(false); });
   // Identity comes from AuthContext, resolved by the admin layout before this page
@@ -383,7 +389,7 @@ export default function TeacherPortal() {
     { id: 'notes', label: 'Notes' },
     { id: 'notifications', label: 'Notifications', badge: notifications.filter(n => !n.read_at).length },
     { id: 'messages', label: 'Messages', badge: unreadMessages },
-  ];
+  ].filter(t => tabOn(t.id));
 
   return (
     <div className="p-4 lg:p-8 max-w-5xl mx-auto">
@@ -438,7 +444,7 @@ export default function TeacherPortal() {
         ))}
       </div>
 
-      {tab === 'groups' && (
+      {tab === 'groups' && tabOn('groups') && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {openGroups.map(g => {
             const count = groupMemberIds(students, enrollments, g.id).size;
@@ -462,7 +468,7 @@ export default function TeacherPortal() {
         </div>
       )}
 
-      {tab === 'attendance' && (
+      {tab === 'attendance' && tabOn('attendance') && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -516,12 +522,12 @@ export default function TeacherPortal() {
         </div>
       )}
 
-      {tab === 'notes' && (
+      {tab === 'notes' && tabOn('notes') && (
         <NotesTab groups={groups} students={students} assessments={assessments} setAssessments={setAssessments}
           canDelete={hasCapability(user?.role, 'canDeleteAcademicRecords')} />
       )}
 
-      {tab === 'notifications' && (
+      {tab === 'notifications' && tabOn('notifications') && (
         <div className="bg-card border border-border rounded-lg overflow-hidden divide-y divide-border">
           {notifications.map(n => (
             <div key={n.id} className="px-4 py-3">
@@ -542,7 +548,7 @@ export default function TeacherPortal() {
         </div>
       )}
 
-      {tab === 'messages' && (
+      {tab === 'messages' && tabOn('messages') && (
         user?.role === 'teacher'
           ? <MessagesTab onUnreadChange={setUnreadMessages} />
           : <div className="p-8 text-center text-muted-foreground text-sm bg-card border border-border rounded-lg">La messagerie du personnel se trouve dans Communications.</div>

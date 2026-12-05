@@ -1,5 +1,6 @@
 // Presentation and route policy. SQL and handlers independently authorize actions.
 // Roles always come from the stored profile, never request or user metadata.
+import { ALL_ON, isModuleOn, isPathClosed } from './modules.mjs';
 export const ROLE_HOME = {
   director: '/dashboard', admin: '/dashboard', receptionist: '/crm/leads',
   teacher: '/teacher-portal', parent: '/parent-portal', student: '/student-portal',
@@ -148,8 +149,15 @@ export function isDirectorLifecyclePath(path) {
   return path === '/crm/integrations/lifecycle' || path?.startsWith('/crm/integrations/lifecycle/');
 }
 
-export function loginDestination(role, requested) {
-  const home = ROLE_HOME[role] || '/unauthorized';
+// Module switches (plan MSW-r2 D9 = A): while the CRM is off, reception's home is the
+// dashboard. Every other home is unchanged; with every switch on this equals ROLE_HOME.
+export function homeFor(role, modules = ALL_ON) {
+  if (role === 'receptionist' && !isModuleOn(modules, 'crm')) return '/dashboard';
+  return ROLE_HOME[role] || '/unauthorized';
+}
+
+export function loginDestination(role, requested, modules = ALL_ON) {
+  const home = homeFor(role, modules);
   if (typeof requested !== 'string' || !requested.startsWith('/') ||
     requested.startsWith('//') || /[\\\u0000-\u001f]/.test(requested)) return home;
   let url;
@@ -160,5 +168,6 @@ export function loginDestination(role, requested) {
   if (role === 'receptionist' && (!receptionistCanAccess(path) ||
     (path === '/settings' && (url.search || url.hash)))) return home;
   if (!ROLE_HOME[role]) return home;
+  if (isPathClosed(path, modules)) return home;
   return requested;
 }

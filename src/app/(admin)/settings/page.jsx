@@ -5,6 +5,8 @@ import { ageCategoryLabel } from '@/lib/ui/presentation.mjs';
 import { ReceptionistAccount } from '@/components/students/ReceptionistOperations';
 import CentreHoursCard from '@/components/crm/CentreHoursCard';
 import CatalogueCard from '@/components/settings/CatalogueCard';
+import ModulesCard from '@/components/settings/ModulesCard';
+import { isRoleClosed } from '@/lib/modules.mjs';
 
 import { useEffect, useState } from 'react';
 import { entities, users } from '@/lib/entities';
@@ -94,9 +96,12 @@ function UserManagement({ currentUser }) {
     }
   };
 
-  const availableRoles = isDirector
+  // Module switches (plan MSW-r2, layer 7): a role whose module is off is not offered.
+  const { modules } = useAuth();
+  const availableRoles = (isDirector
     ? ROLE_CONFIG
-    : ROLE_CONFIG.filter(r => !['director', 'admin', 'receptionist'].includes(r.value));
+    : ROLE_CONFIG.filter(r => !['director', 'admin', 'receptionist'].includes(r.value)))
+    .filter(r => !isRoleClosed(r.value, modules));
 
   return (
     <div className="bg-card border border-border rounded-xl p-6">
@@ -172,7 +177,8 @@ function InviteUserForm({ currentUser }) {
   const isAdmin = currentUser?.role === 'admin' || isDirector;
   const familyRole = role === 'parent' || role === 'student';
 
-  const ROLES = isDirector
+  const { modules } = useAuth();
+  const ROLES = (isDirector
     ? [
         { value: 'student', label: 'Apprenant' },
         { value: 'parent',  label: 'Parent' },
@@ -185,7 +191,11 @@ function InviteUserForm({ currentUser }) {
         { value: 'student', label: 'Apprenant' },
         { value: 'parent',  label: 'Parent' },
         { value: 'teacher', label: 'Enseignant' },
-      ];
+      ]).filter(r => !isRoleClosed(r.value, modules));
+  const roleOffered = ROLES.some(r => r.value === role);
+  useEffect(() => {
+    if (!roleOffered && ROLES.length) setRole(ROLES[0].value);
+  }, [roleOffered, ROLES]);
 
   useEffect(() => {
     if (role !== 'teacher' || teachers.length) return;
@@ -551,7 +561,7 @@ function Settings() {
   const tabs = [
     { id: 'center', label: 'Informations' },
     { id: 'term', label: 'Terme actuel' },
-    ...(isDirectorRole ? [{ id: 'hours', label: 'Horaires du centre' }, { id: 'catalogue', label: 'Catalogue' }] : []),
+    ...(isDirectorRole ? [{ id: 'hours', label: 'Horaires du centre' }, { id: 'catalogue', label: 'Catalogue' }, { id: 'modules', label: 'Modules' }] : []),
     ...(isAdminOrDirector ? [
       { id: 'users', label: 'Utilisateurs' },
       { id: 'invite', label: 'Inviter' },
@@ -668,6 +678,7 @@ function Settings() {
       {tab === 'term' && <CurrentTermSettings />}
       {tab === 'hours' && isDirectorRole && <CentreHoursCard />}
       {tab === 'catalogue' && isDirectorRole && <CatalogueCard />}
+      {tab === 'modules' && isDirectorRole && <ModulesCard />}
 
       {tab === 'users' && <UserManagement currentUser={currentUser} />}
       {tab === 'invite' && <InviteUserForm currentUser={currentUser} />}

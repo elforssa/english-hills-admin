@@ -38,6 +38,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { invalidateAfterFinance, invalidateAfterLearnerSave } from '@/lib/cacheInvalidation.mjs';
 import StudentMergeEntry from '@/components/people/StudentMergeEntry';
 import { formatPhoneFr } from '@/lib/phone.mjs';
+import { isModuleOn } from '@/lib/modules.mjs';
 
 // Module scope keeps section DOM stable across renders (a focused row survives).
 const Section = ({ title, children }) => (
@@ -104,7 +105,13 @@ export default function StudentDetailPage() {
 }
 
 function StudentDetail() {
-  const { role, user } = useAuth();
+  const { role, user, modules } = useAuth();
+  // Module switches (plan MSW-r2, layer 5): a section of a module that is off is not
+  // rendered and its data is not requested.
+  const assessmentsOn = isModuleOn(modules, 'assessments');
+  const dismissalOn = isModuleOn(modules, 'dismissal');
+  const familyOn = isModuleOn(modules, 'family_portal');
+  const crmOn = isModuleOn(modules, 'crm');
   const canManage = hasCapability(role, 'canManageStudents');
   const params = useParams();
   const id = params?.id;
@@ -146,8 +153,8 @@ function StudentDetail() {
       entities.Student.filter({ id }),
       entities.Receipt.filter({ student_id: ids }),
       entities.Attendance.filter({ student_id: ids }),
-      entities.Assessment.filter({ student_id: ids }),
-      entities.AuthorizedAdult.filter({ student_id: id }),
+      assessmentsOn ? entities.Assessment.filter({ student_id: ids }) : [],
+      dismissalOn ? entities.AuthorizedAdult.filter({ student_id: id }) : [],
       getBrowserClient().from('charge_balances').select('*').in('student_id', ids),
       entities.Enrollment.filterAll({ student_id: ids }, '-created_at'),
       entities.Group.listAll('name'),
@@ -171,7 +178,7 @@ function StudentDetail() {
     }).catch(() => { if (active) setLoadError(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [id, reload, scope, router]);
+  }, [id, reload, scope, router, assessmentsOn, dismissalOn]);
 
   const handleDelete = async () => {
     if (!confirm('Archiver cet apprenant ? Ses inscriptions actives seront terminées (« Dossier archivé ») ; son historique et ses paiements sont conservés. La direction peut restaurer le dossier.')) return;
@@ -301,9 +308,9 @@ function StudentDetail() {
         </div>
       </Section>
 
-      <Section title="Comptes famille">
+      {familyOn && <Section title="Comptes famille">
         <FamilyLinksPanel studentId={id} student={student} canRevoke={hasCapability(role, 'canInviteFamily')} canInvite={hasCapability(role, 'canInviteFamily')} canResend={hasCapability(role, 'canManageUsers')} />
-      </Section>
+      </Section>}
 
       <Section title="Inscriptions et groupes">
         {role === 'receptionist' && <p className="mb-3 text-xs text-muted-foreground">La réception inscrit, encaisse et affecte les groupes ; un groupe complet ou une affectation sans paiement demande un motif.</p>}
@@ -314,7 +321,7 @@ function StudentDetail() {
         {enrollments.length === 0 ? <p className="text-sm text-muted-foreground">Aucune inscription enregistrée. Le statut du dossier ne confirme pas une inscription actuelle. Une affectation de groupe passe par une inscription.</p> : (
           <div className="space-y-3">{enrollments.map(enrollment => (
             <div key={enrollment.id} {...(enrollment.id === highlightedEnrollmentId ? { id: `enrollment-${enrollment.id}`, tabIndex: -1 } : {})} className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm ${enrollment.id === highlightedEnrollmentId ? 'border-primary bg-primary/5 ring-2 ring-primary' : 'border-border'}`}>
-              <div>{enrollment.id === highlightedEnrollmentId && <p className="mb-1 text-xs font-semibold text-primary">Inscription liée au prospect CRM</p>}<p className="font-semibold"><ProgrammePill sessionType={enrollment.session_type || student.session_type} /> · {enrollment.school_year || 'Année non renseignée'}</p>
+              <div>{crmOn && enrollment.id === highlightedEnrollmentId && <p className="mb-1 text-xs font-semibold text-primary">Inscription liée au prospect CRM</p>}<p className="font-semibold"><ProgrammePill sessionType={enrollment.session_type || student.session_type} /> · {enrollment.school_year || 'Année non renseignée'}</p>
                 <p className="text-xs text-muted-foreground">{enrollment.level || 'Niveau à définir'} · {enrollment.status === 'Ended'
                   ? `Ancien groupe : ${groups.find(g => g.id === enrollment.ended_group_id)?.name || '—'}`
                   : enrollment.group_id ? groups.find(g => g.id === enrollment.group_id)?.name || 'Groupe affecté' : 'Groupe à affecter'}</p>
@@ -350,7 +357,7 @@ function StudentDetail() {
         }} />}
 
       {/* RWR-r5 §6.4: hidden for an adults programme (an adult leaves alone); adults already recorded stay shown. */}
-      {(!isAdultsProgramme(student.session_type) || adults.length > 0) && <Section title="Adultes autorisés au retrait">
+      {dismissalOn && (!isAdultsProgramme(student.session_type) || adults.length > 0) && <Section title="Adultes autorisés au retrait">
         <AuthorizedAdultsEditor studentId={student.id} adults={adults} canEdit={hasCapability(role, 'canManageAuthorizedAdults')}
           onChanged={() => setReload(value => value + 1)} />
       </Section>}
@@ -392,7 +399,7 @@ function StudentDetail() {
         )}
       </Section>
 
-      <Section title={`Notes & évaluations (${assessments.length})`}>
+      {assessmentsOn && <Section title={`Notes & évaluations (${assessments.length})`}>
         {assessments.length === 0 ? (
           <p className="text-sm text-muted-foreground">Aucune évaluation.</p>
         ) : (
@@ -413,7 +420,7 @@ function StudentDetail() {
             </tbody>
           </table></div>
         )}
-      </Section>
+      </Section>}
       </ReadState>
     </PageFrame>
   );

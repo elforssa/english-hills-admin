@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { isModuleOn } from '@/lib/modules.mjs';
 import Link from 'next/link';
 import { ShieldAlert } from 'lucide-react';
 import ReadState from '@/components/operational/ReadState';
@@ -16,6 +18,8 @@ const PERIODS = [30, 90, 365];
 
 // Director-only review list (plan PCR-r2 P1.6, EAP D5), read from get_finance_review_queue.
 export default function FinanceReviewQueue() {
+  // The « CRM » status fragment is CRM only (plan MSW-r2, layer 5).
+  const crmOn = isModuleOn(useAuth().modules, 'crm');
   const [days, setDays] = useState(30);
   const [read, setRead] = useState({ state: 'loading' });
   const [reload, setReload] = useState(0);
@@ -49,7 +53,7 @@ export default function FinanceReviewQueue() {
           <ReviewList title="Inscriptions confirmées sans paiement actif" empty="Aucune inscription confirmée sans paiement actif." rows={data.unpaid_confirmed}
             render={(row) => <>
               <Link href={recordHref(`/students/${row.student_id}`, '/finance')} className="font-semibold text-primary hover:underline">{row.learner_name}</Link>
-              <span className="text-xs text-muted-foreground"> · {programmeName(row.session_type) || 'Programme non renseigné'} · {row.school_year || 'Année non renseignée'} · {displayLabel(ENROLLMENT_LABELS, row.enrollment_status)}{row.learner_archived ? ' · dossier archivé' : ''}{row.lead_status ? ` · CRM ${LEAD_STATUS[row.lead_status] || row.lead_status}${row.lead_review_required ? ' (à vérifier)' : ''}` : ''}</span>
+              <span className="text-xs text-muted-foreground"> · {programmeName(row.session_type) || 'Programme non renseigné'} · {row.school_year || 'Année non renseignée'} · {displayLabel(ENROLLMENT_LABELS, row.enrollment_status)}{row.learner_archived ? ' · dossier archivé' : ''}{crmOn && row.lead_status ? ` · CRM ${LEAD_STATUS[row.lead_status] || row.lead_status}${row.lead_review_required ? ' (à vérifier)' : ''}` : ''}</span>
             </>} />
           <ReviewList title="Remises accordées" empty="Aucune remise sur la période." rows={data.discounts}
             render={(row) => <>

@@ -420,6 +420,11 @@
     "gate": "finance_staff",
     "receptionist": "locked"
   },
+  "get_module_switches()": {
+    "gate": "manual",
+    "receptionist": "open",
+    "md5": "9868641404615080886f8cab0688806e"
+  },
   "get_monthly_finance_summary(p_month_start date)": {
     "gate": "finance_staff",
     "receptionist": "locked"
@@ -798,6 +803,10 @@
   "search_students_page(p_search text, p_status text, p_age_category text, p_session text, p_level text, p_incomplete boolean, p_source text, p_page integer, p_page_size integer, p_group text, p_payment text)": {
     "gate": "invoker",
     "receptionist": "rls"
+  },
+  "set_module_switch(p_key text, p_enabled boolean, p_expected_updated_at timestamp with time zone)": {
+    "gate": "roles:director",
+    "receptionist": "locked"
   },
   "soft_delete_student(p_student_id uuid)": {
     "gate": "manual",

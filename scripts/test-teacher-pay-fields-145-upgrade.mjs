@@ -27,7 +27,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { assertLocalStack, resetLocalDatabase } from './lib/local-stack.mjs';
 
@@ -288,10 +289,18 @@ const pictureBefore = json(PICTURE), rowsBefore = tableHashes();
 const asAdmin = input => execFileSync('psql', ['-X', '-qAt', '-h', '127.0.0.1', '-p', port, '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'],
   { input, encoding: 'utf8', env, stdio: ['pipe', 'pipe', 'pipe'] });
 asAdmin(`alter database postgres set tpf.acknowledged_values = '${declare()}';`);
+// Migrations up to 145 only (later migrations, 146 onwards, are not part of this step).
+const upTo145 = mkdtempSync(join(tmpdir(), 'tpf145-up-'));
+mkdirSync(join(upTo145, 'supabase/migrations'), { recursive: true });
+cpSync(join(ROOT, 'supabase/config.toml'), join(upTo145, 'supabase/config.toml'));
+cpSync(join(ROOT, 'supabase/templates'), join(upTo145, 'supabase/templates'), { recursive: true });
+for (const file of readdirSync(join(ROOT, 'supabase/migrations')).filter(name => /^\d+_.*\.sql$/.test(name) && Number(name.split('_')[0]) <= 145))
+  cpSync(join(ROOT, 'supabase/migrations', file), join(upTo145, 'supabase/migrations', file));
 try {
-  execFileSync('supabase', ['migration', 'up', '--local'], { cwd: ROOT, env, encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync('supabase', ['migration', 'up', '--local', '--workdir', upTo145], { cwd: upTo145, env, encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
 } finally {
   asAdmin('alter database postgres reset tpf.acknowledged_values;');
+  rmSync(upTo145, { recursive: true, force: true });
 }
 assert.equal(sql("select coalesce(current_setting('tpf.acknowledged_values', true), '')"), '', 'the database default is removed after the run');
 assert.equal(ledger(), '145', 'supabase migration up recorded 145');
@@ -379,7 +388,7 @@ console.log('PASS restore 145: three empty columns, ledger row kept, previous bu
 const upgraded = json(STRUCT);
 const dropped = () => sql(`select count(*)||':'||max(attnum) filter (where attname = 'deleted_at') from pg_attribute where attrelid = 'public.teachers'::regclass and attisdropped or attrelid = 'public.teachers'::regclass and attname = 'deleted_at'`);
 const droppedUpgraded = dropped();
-resetLocalDatabase(['--no-seed'], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+resetLocalDatabase(['--no-seed', '--version', '145'], { env, stdio: ['ignore', 'pipe', 'ignore'] });
 assert.equal(ledger(), '145');
 sameCatalog(upgraded, json(STRUCT), 'clean reset vs upgraded');
 // The two tables differ only where the comparison must not look: the upgraded one holds six

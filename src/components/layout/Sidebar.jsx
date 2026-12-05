@@ -13,6 +13,7 @@ import {
 import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
 import { receptionistCanAccess } from '@/lib/roleAccess.mjs';
+import { isPathClosed } from '@/lib/modules.mjs';
 
 const ADMIN = ['admin', 'director'];
 const OPERATIONS = [...ADMIN, 'receptionist'];
@@ -176,9 +177,12 @@ function NavItem({ item, onNavigate }) {
   );
 }
 
-function SidebarContent({ onNavigate, userRole, userEmail, onLogout, onSearch }) {
+function SidebarContent({ onNavigate, userRole, userEmail, onLogout, onSearch, modules }) {
+  // Module switches (plan MSW-r2, layer 2): an entry whose path belongs to a module that is
+  // off is not drawn; a group left empty is not drawn. Only ever hides.
   const canSee = (item) => (!item.roles || item.roles.includes(userRole)) &&
-    (userRole !== 'receptionist' || !item.href || receptionistCanAccess(item.href.split('?')[0]));
+    (userRole !== 'receptionist' || !item.href || receptionistCanAccess(item.href.split('?')[0])) &&
+    (!item.href || !isPathClosed(item.href.split('?')[0], modules));
   const filteredNav = NAV
     .filter(canSee)
     .map((item) => (item.children ? { ...item,
@@ -241,7 +245,7 @@ export default function Sidebar() {
   const triggerRef = useRef(null);
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
-  const { user, role, logout } = useAuth();
+  const { user, role, modules, logout } = useAuth();
 
   const closeMobile = useCallback(() => {
     setMobileOpen(false);
@@ -308,7 +312,7 @@ export default function Sidebar() {
             <button ref={closeRef} onClick={closeMobile} aria-label="Fermer le menu" className="absolute top-2 right-2 inline-flex h-11 w-11 items-center justify-center text-white/80 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
               <X size={18} />
             </button>
-            <SidebarContent
+            <SidebarContent modules={modules}
               onNavigate={closeMobile}
               userRole={userRole}
               userEmail={userEmail}
@@ -323,7 +327,7 @@ export default function Sidebar() {
         className="operational operational-sidebar hidden lg:flex flex-col w-60 min-h-screen flex-shrink-0"
         style={{ backgroundColor: 'var(--brand-sidebar)' }}
       >
-        <SidebarContent
+        <SidebarContent modules={modules}
           onNavigate={() => {}}
           userRole={userRole}
           userEmail={userEmail}
