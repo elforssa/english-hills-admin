@@ -37,3 +37,18 @@ export async function resolveProfile(sb, authUser, log = () => {}) {
 export function showsUnavailable(unavailable, pathname = '') {
   return Boolean(unavailable) && !(pathname === '/login' || pathname.startsWith('/login/') || pathname === '/auth/confirm');
 }
+
+// Module switches (plan MSW-r2, layer 1). The role is decided first: for a pending,
+// profile-less or unknown role the switch read is ignored without being examined (it is
+// refused by design). For a real role a failed or refused read is a connection problem.
+// One re-read covers a role that apply_pending_role made real after the parallel read.
+const REAL_ROLES = new Set(['director', 'admin', 'receptionist', 'teacher', 'parent', 'student']);
+export async function resolveModules(sb, role, firstRead, effective) {
+  if (!REAL_ROLES.has(role)) return { status: 'ignored', modules: null };
+  let read = firstRead;
+  if (!read || read.error || !Array.isArray(read.data)) {
+    try { read = await sb.rpc('get_module_switches'); } catch (error) { read = { data: null, error }; }
+  }
+  if (!read || read.error || !Array.isArray(read.data)) return { status: 'unavailable' };
+  return { status: 'ok', modules: effective(read.data) };
+}

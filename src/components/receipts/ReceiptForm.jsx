@@ -19,6 +19,7 @@ import { groupSeatsLabel, loadGroupChoices } from '@/lib/receiptGroupChoices.mjs
 import { courseEndedSuffix } from '@/lib/academic/courseClose.mjs';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
+import { isModuleOn } from '@/lib/modules.mjs';
 import { checkPhone, formatPhoneFr } from '@/lib/phone.mjs';
 import { usePeopleGate } from '@/components/people/usePeopleGate';
 import { AlertCircle, ChevronRight, CircleDollarSign, LoaderCircle, Mail, Search, UserPlus, Users, X } from 'lucide-react';
@@ -28,7 +29,9 @@ const emptyStudent = { student_id: '', student_name: '', phone: '', student_emai
 const studentColumns = 'id,full_name,telephone,email,parent_email,niveau_cefr,session_type,status';
 
 export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = {} }) {
-  const { role } = useAuth();
+  const { role, modules } = useAuth();
+  // « Ouvrir le prospect » is CRM only (plan MSW-r2, layer 5).
+  const crmOn = isModuleOn(modules, 'crm');
   const idempotencyKey = useRef(null);
   if (!idempotencyKey.current) idempotencyKey.current = createStableIdempotencyKey();
   const initialCharge = useRef(null);
@@ -401,7 +404,7 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
       {chargesLoading && <SearchMessage icon={LoaderCircle} spin>Chargement des soldes…</SearchMessage>}
       {chargesError && <SearchMessage icon={AlertCircle} tone="error">Impossible de charger les soldes : {chargesError}</SearchMessage>}
       {form.student_id && charges.length > 0 && <div className="space-y-3"><OpenBalanceChooser rows={charges} value={form.charge_id} onChange={selectCharge} newLabel="Nouvelle inscription"
-        crmHref={(lead) => `/crm/leads?lead=${lead}`} />{selectedCharge && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><p className="font-black text-amber-950">{serviceLine(selectedCharge.service_description)}</p><p className="mt-1 text-sm text-amber-900">{programmeName(selectedCharge.session_type)}{selectedCharge.school_year ? ` · année ${selectedCharge.school_year}` : ''}</p><div className="mt-3 grid grid-cols-3 gap-2"><MiniAmount label="Prix net" value={selectedCharge.net_amount} /><MiniAmount label="Déjà payé" value={selectedCharge.paid_amount} /><MiniAmount label="Solde" value={selectedCharge.balance} /></div>{selectedCharge.due_date && <p className="mt-2 text-xs text-amber-800">Échéance : {selectedCharge.due_date}</p>}</div>}</div>}
+        crmHref={crmOn ? (lead) => `/crm/leads?lead=${lead}` : undefined} />{selectedCharge && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><p className="font-black text-amber-950">{serviceLine(selectedCharge.service_description)}</p><p className="mt-1 text-sm text-amber-900">{programmeName(selectedCharge.session_type)}{selectedCharge.school_year ? ` · année ${selectedCharge.school_year}` : ''}</p><div className="mt-3 grid grid-cols-3 gap-2"><MiniAmount label="Prix net" value={selectedCharge.net_amount} /><MiniAmount label="Déjà payé" value={selectedCharge.paid_amount} /><MiniAmount label="Solde" value={selectedCharge.balance} /></div>{selectedCharge.due_date && <p className="mt-2 text-xs text-amber-800">Échéance : {selectedCharge.due_date}</p>}</div>}</div>}
       {form.student_id && form.session_type && form.session_type !== 'Other' && !selectedCharge?.enrollment_id && <div className="mt-4">
         {enrollmentsLoading && <SearchMessage icon={LoaderCircle} spin>Chargement des inscriptions…</SearchMessage>}
         {enrollmentsError && <SearchMessage icon={AlertCircle} tone="error">Inscriptions indisponibles : {enrollmentsError}</SearchMessage>}

@@ -2,6 +2,18 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServerClient } from '@/lib/supabase';
 import { rejectCrossOrigin } from '@/lib/http/requestOrigin.mjs';
+import { effectiveModules, isModuleOn, moduleForRole } from '@/lib/modules.mjs';
+
+// Module switches (plan MSW-r2, layer 7): a role that exists only for a module that is off
+// is neither invited nor given. Read with the caller's own session; a failed read refuses.
+async function roleModuleRefusal(supabase, role) {
+  const key = moduleForRole(role);
+  if (!key) return null;
+  const { data, error } = await supabase.rpc('get_module_switches');
+  if (error || !Array.isArray(data)) return NextResponse.json({ error: 'Service indisponible. Réessayez plus tard.' }, { status: 503 });
+  return isModuleOn(effectiveModules(data), key) ? null
+    : NextResponse.json({ error: "Ce type de compte n'est pas activé pour le centre.", reason: 'modules.role_off' }, { status: 403 });
+}
 
 const ASSIGNABLE_ROLES = ['student', 'parent', 'teacher', 'admin', 'director', 'receptionist'];
 
@@ -66,6 +78,8 @@ export async function POST(request) {
     );
   }
   const { userId, role: nextRole } = parsed.data;
+  const moduleRefusal = await roleModuleRefusal(supabase, nextRole);
+  if (moduleRefusal) return moduleRefusal;
 
   // The database derives the actor from this session and serializes the
   // authorization decision, role write, last-director check and audit.

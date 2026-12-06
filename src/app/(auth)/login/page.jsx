@@ -23,6 +23,7 @@ import { getBrowserClient } from '@/lib/supabase';
 import { ArrowRight, CheckCircle, KeyRound, Loader2, Lock, Mail } from 'lucide-react';
 
 import { loginDestination } from '@/lib/roleAccess.mjs';
+import { modulesForDestination } from '@/lib/modules.mjs';
 import {
   parseLoginError, parseLoginMode, REQUEST_COOLDOWN_SECONDS, requestMessage, requestOutcome,
 } from '@/lib/authLinks.mjs';
@@ -115,7 +116,7 @@ function LoginInner() {
       }
     }
 
-    const target = loginDestination(appliedRole, returnTo);
+    const target = loginDestination(appliedRole, returnTo, await modulesForDestination(sb, appliedRole));
     router.replace(target);
   }
 
