@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-07) with the [branding and contacts plan](../plans/branding-contacts.md), revision BRC-r3 (BRC-r1 was reviewed CHANGES REQUIRED; points 3, 5 and 6 below were made more precise in BRC-r2, and point 3 reworded in BRC-r3). Not approved by the owner, not implemented. This record stays proposed until the owner accepts it or the implementation is released.
+**Proposed** (2026-12-07) with the [branding and contacts plan](../plans/branding-contacts.md), revision BRC-r3 (BRC-r1 was reviewed CHANGES REQUIRED; points 3, 5 and 6 below were made more precise in BRC-r2, and point 3 reworded in BRC-r3). The plan was approved by the owner for architecture only on 2026-12-07 (D1–D10 = A); not implemented. This record stays proposed until the owner accepts it or the implementation is released.
 
 ## Date
 
