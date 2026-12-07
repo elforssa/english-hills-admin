@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-07) with the [branding and contacts plan](../plans/branding-contacts.md), revision BRC-r2 (BRC-r1 was reviewed CHANGES REQUIRED; points 3, 5 and 6 below were made more precise). Not approved by the owner, not implemented. This record stays proposed until the owner accepts it or the implementation is released.
+**Proposed** (2026-12-07) with the [branding and contacts plan](../plans/branding-contacts.md), revision BRC-r3 (BRC-r1 was reviewed CHANGES REQUIRED; points 3, 5 and 6 below were made more precise in BRC-r2, and point 3 reworded in BRC-r3). Not approved by the owner, not implemented. This record stays proposed until the owner accepts it or the implementation is released.
 
 ## Date
 
@@ -20,7 +20,7 @@ The owner's [SaaS decisions brief](../../saas-decisions-brief.md) sells the plat
 
 1. **One identity record per centre database**, in a dedicated one-row table with typed, validated columns, and the logo in a second table of the same database. Neither table is reachable directly by any role.
 2. **Changes go through commands** that only the director may call, with a version check ([ADR-009](ADR-009-conflicts-never-retryable.md)) and an activity-log entry. The field that decides which e-mail domain may not open a family account has no command.
-3. **Reads happen on the server.** The application reads the record with its privileged server client through a function that returns public fields only, and places the values in the page for signed-in and signed-out visitors alike. The read happens when a page is requested, never when the application is built: the build needs no database and no built file holds a centre's values. The anonymous role gets no grant, and no route returns the record as data to an anonymous caller.
+3. **Reads happen on the server.** The application reads the record with its privileged server client through a function that returns public fields only, and places the values in the page for signed-in and signed-out visitors alike. The read happens when a page is requested, never when the application is built: the build needs no database and no prerendered page holds a centre's values. The anonymous role gets no grant, and no route returns the record as data to an anonymous caller.
 4. **Database functions read the same record** through private helpers, instead of carrying the centre's name or domain in their bodies.
 5. **The logo is an uploaded picture, never a program:** PNG or JPEG only, checked by content, size-limited, served by the application from its own origin with a fixed type, and only under the address of the current logo.
 6. **Reading the identity never decides access.** A failed read gives neutral text; it does not block a page, does not show another centre's values, and is never kept in a cache.

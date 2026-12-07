@@ -1,4 +1,4 @@
-> **Status: PROPOSED, NOT APPROVED.** Revision **BRC-r2** (2026-12-07), which answers the independent review of BRC-r1 ([review corrections](#review-corrections-brc-r2)). Owner: Maroine. Risk tier: **3** (a settings record that pages shown before sign-in and outgoing e-mails read; a file upload; a migration on Production that re-creates four existing security functions; a new privileged server-side read). Baseline: `origin/main` `e8b9c6e6f664e754653f44d03ccf63232ee6efcf` (PR #254), latest migration 146 on `main` and, as the [ledger](../../ai/SAAS_LEDGER.md) records, on Production; next free number **147** (re-verify at implementation). Architecture only: no application code, no migration file and no Production access were made for this plan. Nothing here is approved: not the plan, not an implementation, not a Production read, backup or release. Planned, implemented, merged, deployed and Production-verified are distinct states.
+> **Status: PROPOSED, NOT APPROVED.** Revision **BRC-r3** (2026-12-07): BRC-r2 answered the independent review of BRC-r1, and BRC-r3 corrects wording only after the re-review ([review corrections](#review-corrections-brc-r2), [second round](#review-corrections-brc-r3)). Owner: Maroine. Risk tier: **3** (a settings record that pages shown before sign-in and outgoing e-mails read; a file upload; a migration on Production that re-creates four existing security functions; a new privileged server-side read). Baseline: `origin/main` `e8b9c6e6f664e754653f44d03ccf63232ee6efcf` (PR #254), latest migration 146 on `main` and, as the [ledger](../../ai/SAAS_LEDGER.md) records, on Production; next free number **147** (re-verify at implementation). Architecture only: no application code, no migration file and no Production access were made for this plan. Nothing here is approved: not the plan, not an implementation, not a Production read, backup or release. Planned, implemented, merged, deployed and Production-verified are distinct states.
 
 # Owner summary
 
@@ -200,7 +200,7 @@ File `supabase/migrations/147_centre_identity.sql` (number re-verified at implem
 ## Reading it in the application
 
 - **One server reader** (`src/lib/centre/server.js`, server-only): calls `get_centre_identity()` with the existing privileged server client and returns a plain object of public fields. Its result is kept in the framework's shared server cache under one tag, refreshed when the director saves and at most five minutes old otherwise.
-- **Rendered at request time, never at build time.** Today `src/app/layout.jsx` exports a fixed `metadata` object and calls nothing that depends on the request, and no page under `src/app` declares a rendering mode (only API routes do), so the framework prepares the root layout and pages such as `/privacy` once, during the build. With the identity in the root layout, that would mean a database read during the build, or the neutral fallback written into the built pages. The design therefore marks the read as request-time: the reader waits for the framework's request-time marker (`connection()` of `next/server` in the installed 15.5 line; confirmed in prerequisite 5) before it reads, and the root layout builds its title in a function, not in a fixed object. Consequences, stated plainly: every route under the root layout is rendered on the server at each request instead of being served as a prebuilt file; the build makes no database request and passes with the database unreachable, as it does today; no built file contains a centre's name or the fallback. Timed regeneration of prebuilt pages was considered and refused: a build without the database would publish the fallback until the first regeneration, and a build with the database breaks the rule above.
+- **Rendered at request time, never at build time.** Today `src/app/layout.jsx` exports a fixed `metadata` object and calls nothing that depends on the request, and no page under `src/app` declares a rendering mode (only API routes do), so the framework prepares the root layout and pages such as `/privacy` once, during the build. With the identity in the root layout, that would mean a database read during the build, or the neutral fallback written into the built pages. The design therefore marks the read as request-time: the reader waits for the framework's request-time marker (`connection()` of `next/server` in the installed 15.5 line; confirmed in prerequisite 5) before it reads, and the root layout builds its title in a function, not in a fixed object. Consequences, stated plainly: every route under the root layout is rendered on the server at each request instead of being served as a prebuilt file; the build makes no database request and passes with the database unreachable, as it does today; no file under the build's prerendered output (the prerendered pages: their HTML and page data) contains a centre's name, a contact or the fallback. Timed regeneration of prebuilt pages was considered and refused: a build without the database would publish the fallback until the first regeneration, and a build with the database breaks the rule above.
 - **A failed read is never kept.** The cached function throws when the read fails, so nothing is stored; the fallback is applied outside the cache, for that one render; the next request reads again.
 - **Server components and page titles** call the reader. The root layout builds the title from the short name and passes the object to one client provider.
 - **Client components** read it from that provider (`useCentre()`), signed in or not. No client code queries the database for identity; `src/lib/centerInfo.js` and the browser copy `eh_center_info` are removed.
@@ -265,7 +265,7 @@ Against [SECURITY_RULES](../../ai/SECURITY_RULES.md):
 
 # Invariants
 
-1. With the seed, every page, printed document, platform e-mail (headers included) and portal label is identical to the baseline, **except the differences that step B2 listed and the owner accepted, field by field and surface by surface, in the approval of step B5**. In the tests, where the stored card is under control: with a stored row equal to the code's values, nothing differs; with no stored row, the only difference is the Reply-To of staff e-mails (difference (c) of the seed), pinned by a test.
+1. With the seed, every page, printed document, platform e-mail (headers included) and portal label is identical to the baseline, **except the differences that step B2 listed and the owner accepted, field by field and surface by surface, in the approval of step B5**. In the tests, where the stored card is under control: with a stored row equal to the code's values, nothing differs; with no stored row, the only difference outside the settings card is the Reply-To of staff e-mails (difference (c) of the seed), pinned by a test. The settings card itself is excluded from this comparison: it changes by design (the record's values in place of its built-in defaults, so the pages' phone and empty social links instead of placeholders, the three new fields of D1 and the logo picker) and has its own tests.
 2. With another identity and logo set, no page, document or e-mail in scope shows « English Hills », its domain, its address, its tagline or its logo.
 3. `anon` holds no privilege on any new object, and no anonymous request returns the record as data.
 4. Only the director changes the identity or the logo; every change is journalled.
@@ -273,7 +273,7 @@ Against [SECURITY_RULES](../../ai/SECURITY_RULES.md):
 6. Outside the four named functions, migration 147 changes no existing object; for those four, only the stated literals differ.
 7. No online file and no online database object changes.
 8. No receipt rendering, receipt number or receipt e-mail changes.
-9. The build makes no database request and passes with the database unreachable; no built file contains a centre's name, contact or the neutral fallback; a failed identity read is never kept in the cache.
+9. The build makes no database request and passes with the database unreachable; no file under the build's prerendered output (the prerendered pages: their HTML and page data) contains a centre's name, a contact or the neutral fallback; a failed identity read is never kept in the cache. This is about prerendered pages, not about code: the receipt files keep the name in browser code until item 3(c) (D6), and the fallback text lives in server code.
 
 # Test strategy
 
@@ -316,12 +316,12 @@ No Supabase project setting, Auth template, edge function or deployment variable
 
 # Stop conditions
 
-- A page, e-mail or function output with the seed differs from the baseline in anything other than the differences listed at B2 and accepted by the owner; or, in the tests, in anything other than the pinned Reply-To difference.
+- A page, e-mail or function output with the seed differs from the baseline in anything other than the differences listed at B2 and accepted by the owner; or, in the tests, in anything other than the pinned Reply-To difference and the settings card, which invariant 1 excludes.
 - The identity comparison recomputed just before the release differs from the one the owner approved, or a line showing a change is neither removed nor accepted.
 - A stored value makes the seed fail in any rehearsal shape.
 - The current body of one of the four functions is not the expected one (locally or at B2).
 - Any need to edit an online file or object, a receipt file, the Content-Security-Policy or the middleware's public paths.
-- The build needs database access, or a built file contains a centre's name or the fallback.
+- The build needs database access, or a file under the build's prerendered output (the prerendered pages: their HTML and page data) contains a centre's name, a contact or the fallback.
 - A failed read is found kept in the cache.
 - The identity read, the change to rendering at each request, or the logo request adds a visible delay in the implementation's measurement.
 - The embedded logo is refused by the repository's checks: stop and report; the alternative (the operator loads the logo before the merge) is a change to the release steps and needs the owner.
@@ -430,6 +430,18 @@ Independent review of BRC-r1 at head `7f4ddeb52ef88cf4744ec72739baf631d58bf3df` 
 
 No finding was rejected. Scope, the design's security model, the split and the release 146 closeout are otherwise as in BRC-r1. The owner decisions are now D1–D10: D4 is reworded and D10 is new.
 
+# Review corrections (BRC-r3)
+
+Re-review of BRC-r2 at head `08532eee5f409e99a85387f41665e2c6d03f8251` (2026-12-07, launched by the owner): **CHANGES REQUIRED, wording only.** I1, I2, I3, T1 and notes a–c were found resolved. No design change was asked and none is made.
+
+| Point | Checked | Correction in BRC-r3 |
+| --- | --- | --- |
+| **I4** — invariant 9, acceptance 6, one stop condition and ADR-021 point 3 forbade the centre's name or the fallback in « any built file ». That cannot be met: receipts stay out of scope (D6), so `src/lib/receiptPdf.js` (browser code) and the receipt print page keep the name in built code, and the fallback text has to live in server code | Confirmed in both receipt files | The wording of the test strategy is used in those four places and in the design sentence that repeated it: « no file under the build's prerendered output », meaning the prerendered pages (HTML and page data). Browser code is already covered by the identity ratchet, with its receipt allow-list |
+| Note — invariant 1's test with no stored row said « the only difference is the Reply-To », while the settings card also changes | Agreed | The settings card is excluded from that comparison by name, in invariant 1 and in the first stop condition |
+| Note — two status lines still said « D1–D9 » and « a portal label » | Confirmed in CURRENT_STATE and the plans index | Both corrected: D1–D10, and a contact link in the portals |
+
+Decisions D1–D10 are unchanged.
+
 # Approval record
 
 None yet. This plan is proposed.
@@ -470,7 +482,7 @@ The nine [invariants](#invariants), each with a test.
 3. The browser walk-throughs are recorded in the pull request with synthetic data, including the second-identity run of invariant 2.
 4. The 146 → 147 rehearsal and the restore script pass; the pinned difference of the four functions is shown in the pull request.
 5. The measured costs are recorded: the identity read, cached and uncached; a page rendered at each request against the prebuilt page of the baseline; an uncached logo request with its middleware Auth call.
-6. `next build` with the database unreachable completes, and its output is recorded: every identity-showing route dynamic, no built file with a centre's name, a contact or the fallback.
+6. `next build` with the database unreachable completes, and its output is recorded: every identity-showing route dynamic, no file under the build's prerendered output (the prerendered pages: their HTML and page data) with a centre's name, a contact or the fallback.
 7. The four seed rehearsal shapes pass, and the pull request shows, for each, the resulting row against the seed table.
 
 ### Stop conditions
