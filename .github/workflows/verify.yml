@@ -92,6 +92,8 @@ jobs:
         run: |
           node scripts/test-module-parity.mjs
           node scripts/test-module-routes.mjs
+      - name: Centre identity rules, fallback, links and logo inspection (BRC-r3)
+        run: node scripts/test-centre-identity-unit.mjs
       - name: Resolve Playwright version
         id: playwright
         run: echo "version=$(node -p "require('playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -105,6 +107,8 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm run test:audit-policy
+      - name: Centre identity build with the database unreachable, nothing prerendered (BRC-r3)
+        run: node scripts/test-centre-identity-build.mjs
       - run: npm audit --omit=dev --audit-level=moderate
       - run: npm run audit:policy
   # The local-database suites run as parallel shards, each on its own runner with
@@ -503,6 +507,12 @@ jobs:
           node scripts/lib/local-stack.mjs db-reset --version 145 --no-seed
           node scripts/test-module-switches-146-upgrade.mjs
           node scripts/lib/local-stack.mjs db-reset --no-seed
+      - name: Centre identity 146 to 147 upgrade, seed shapes, four pinned bodies, second apply refused, restore and clean-reset equality (BRC-r3)
+        if: matrix.shard == 'upgrades-from-129-to-141'
+        run: |
+          node scripts/lib/local-stack.mjs db-reset --version 146 --no-seed
+          node scripts/test-centre-identity-147-upgrade.mjs
+          node scripts/lib/local-stack.mjs db-reset --no-seed
 
       # Shard sql-and-concurrency: rollback-only SQL suites and database races.
       - name: Receptionist capability list parity, function classification, policy manifest and online pin (RPW-r2)
@@ -562,6 +572,9 @@ jobs:
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-teacher-pay-fields-removal.sql
           # Module switches (146): privileges, reads by role, director-only set, refusals, journal, is_on truth table.
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-module-switches.sql
+          # Centre identity (147): privileges, refusals by role, validation, stale version, journal, logo checks, helpers; the four portal functions' equivalence.
+          psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-centre-identity.sql
+          node scripts/test-centre-identity-equivalence.mjs
           node scripts/test-crm-next-action-enforced-suites.mjs
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-crm-phase11.sql
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-crm-dgi-b.sql
@@ -717,6 +730,9 @@ jobs:
         run: |
           node scripts/test-portal-readiness.mjs
           node scripts/test-portal-readiness-browser.mjs
+      - name: Centre identity browser walk-through (BRC-r3)
+        if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
+        run: node scripts/test-centre-identity-browser.mjs
       - name: E-mail links with the custom Auth templates and the mail catcher (ELW-r3)
         if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
         run: npm run test:email-links-local
