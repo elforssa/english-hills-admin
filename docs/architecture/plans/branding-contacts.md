@@ -33,7 +33,7 @@
 
 ## Database impact
 
-- **One migration (147).** It adds two small tables (the identity record and the logo) and five functions, and it **re-creates four existing functions** of the family portal so that they read the centre's name and e-mail domain from the record instead of having « English Hills » written inside them. Their behaviour at English Hills stays identical.
+- **One migration (147).** It adds two small tables (the identity record and the logo), five functions and two internal helpers, and it **re-creates four existing functions** of the family portal so that they read the centre's name and e-mail domain from the record instead of having « English Hills » written inside them. Their behaviour at English Hills stays identical.
 - It deletes nothing and rewrites no existing row. The old settings row stays in place, unused, so the previous version of the application keeps working during the release.
 - The logo is stored in the database, not in file storage, so that it is inside every backup.
 
@@ -109,6 +109,7 @@ Counted at the baseline. « Shown » means a person can see it on a screen, a pr
 | L. CRM and schedulers | Meta constant « … CRM » in `crm/lifecycle/adapter.mjs` and in the guard functions of migrations 101–106 and 119; scheduler addresses in 100 and 114; a runbook link in `LeadIntakePanel` | Technical values | Nobody, or the director only | No (CRM is English Hills only; addresses are item 4) |
 | M. Internal names | Browser storage keys, a placeholder origin in `roleAccess.mjs` and `navigation.mjs`, the import namespace in `studentImport.mjs` (changing it changes derived identifiers), `eh-` prefixes, database setting names, the package name | Nothing shown | Nobody | No, on purpose |
 | N. Morocco rules | Phone formats, MAD, Casablanca time, the law cited in the privacy text | Country rules | — | No (the brief keeps them) |
+| O. Public form endpoints | `api/public/crm-inquiry`, `api/public/inscription` | Nothing: their answers are fixed generic texts and carry no name, logo or contact (the second answers 410 since migration 127) | Website visitors | Nothing to change |
 
 In total: 35 files under `src` contain the name (86 lines), and groups A, B, C, E, F and H, the ones this plan changes, are 23 application files, 4 database functions and one image.
 
@@ -179,7 +180,7 @@ File `supabase/migrations/147_centre_identity.sql` (number re-verified at implem
 - **Schema `centre_security`** with two helpers, `short_name()` and `staff_email_domain()` (stable, security definer, executable by no API role), for database functions.
 - **`staff_email_domain` has no command.** It is a security rule (which addresses may not open a family account), set by the seed and later by the « new center » script, changed otherwise only by the operator on the owner's approval. Empty means the rule does not apply.
 - **Four functions re-created from their latest definitions (all in migration 123, not re-created since):** `public.portal_message_recipients()`, `public.portal_send_message(…)`, `public.portal_my_messages(…)` and `portal_security.check_family_address(text, text)`. The only change in each body: the literal « Accueil English Hills » becomes `'Accueil ' || centre_security.short_name()`, the fallback sender name becomes `centre_security.short_name()`, and the domain literal becomes `centre_security.staff_email_domain()` with the test skipped when it is empty. Signature, owner, security mode, `search_path` and grants are kept exactly. Before replacing, the migration compares each current body's digest with the expected one and stops on any difference.
-- **Seed.** One identity row. For each field the card already stores, the value is Production's stored `center_info` value when one exists, is not blank and is not a placeholder; otherwise the value the code shows today. Fields the card does not store (`short_name`, `whatsapp`, `city`, `hours_text`, `staff_email_domain`) take the values the code shows today. The logo row is seeded from a copy of `public/eh-logo.png` embedded in the migration as a hexadecimal literal, whose digest a test compares with the file. Step B2 shows the owner what this rule produces on Production before the release.
+- **Seed.** One identity row. For each field the card already stores, the value is Production's stored `center_info` value when one exists, is not blank and is not a placeholder; otherwise the value the code shows today. Fields the card does not store (`short_name`, `whatsapp`, `city`, `hours_text`, `staff_email_domain`) take the values the code shows today. The logo row is seeded from a copy of `public/eh-logo.png` embedded in the migration as a hexadecimal literal, whose digest a test compares with the file. A stored value that cannot be read as JSON counts as absent; it never stops the migration. Step B2 shows the owner what this rule produces on Production before the release.
 - **`app_config` is not changed:** no row, policy or grant.
 
 ## Reading it in the application
