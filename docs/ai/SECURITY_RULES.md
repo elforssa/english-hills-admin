@@ -151,9 +151,9 @@ Plan [RWR-r5](../architecture/plans/receptionist-workflow.md), [follow-ups recor
 - **Functions.** The only functions in `public` that `anon` can execute are the clocks `business_date`, `centre_utc_offset` and `centre_school_year` (and trigger functions, which cannot be called directly). A new function revokes `EXECUTE` from `public` and `anon` in its own migration; the suite lists any that does not.
 - **`get_referral_breakdown`.** Executable by `authenticated` and `service_role` only.
 
-### Module switches (MSW-r2, migration 146; implemented on a pull request, not applied, not merged as of 2026-12-05)
+### Module switches (MSW-r2, migration 146; released 2026-12-06)
 
-[Plan and implementation record](../architecture/plans/module-switches.md#implementation-record); [ADR-020](../architecture/decisions/ADR-020-module-switches.md). Rules once released:
+[Plan and implementation record](../architecture/plans/module-switches.md#implementation-record); [ADR-020](../architecture/decisions/ADR-020-module-switches.md). In force since the release of 2026-12-06 (migration 146 applied, PR #254 merged as `e8b9c6e` and deployed; [release record](../architecture/plans/module-switches.md#release-record-m2m6--2026-12-06)). *(Heading until the closeout: « implemented on a pull request, not applied, not merged as of 2026-12-05 ».)* Rules:
 
 - **Storage.** `public.center_modules` (8 rows) has row-level security on, no policy and no privilege for `anon`, `authenticated`, `service_role` or `PUBLIC`. It is read only through `get_module_switches()` (signed-in real role or `service_role`; pending, no profile and `anon` refused with 42501) and written only through `set_module_switch(key, enabled, expected_updated_at)` (director only, version check PT409 `modules.stale`, one `activity_log` row per change). No command changes `available`. `module_security.is_on(key)` is executable by no API role and called by no existing function.
 - **Order.** The module check runs after the role rules and can only remove access. A pending or profile-less account goes to `/unauthorized` whatever the switches say, even when the switch read fails. A real role whose switch read fails gets the 503 page; nothing fails open.
