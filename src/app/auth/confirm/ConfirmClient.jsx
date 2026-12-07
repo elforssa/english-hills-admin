@@ -14,13 +14,15 @@ import {
   classifyVerifyError, destinationFor, isActivated, isSamePassword, MESSAGES, parseLinkParams,
   passwordErrorMessage, routeAfterVerify,
 } from '@/lib/authLinks.mjs';
+import { CentreDarkFooter, CentreDarkHeader } from '@/lib/centre/CentreDarkHeader';
+import { useCentre } from '@/lib/centre/CentreProvider';
 
 const BUTTON = { invite: 'Activer mon compte', email: 'Se connecter', magiclink: 'Se connecter', recovery: 'Continuer' };
 const TITLE = {
-  invite: 'Activez votre compte English Hills',
-  email: 'Connexion à votre espace English Hills',
-  magiclink: 'Connexion à votre espace English Hills',
-  recovery: 'Choisir un nouveau mot de passe',
+  invite: (name) => `Activez votre compte ${name}`,
+  email: (name) => `Connexion à votre espace ${name}`,
+  magiclink: (name) => `Connexion à votre espace ${name}`,
+  recovery: () => 'Choisir un nouveau mot de passe',
 };
 const INTRO = {
   invite: 'Appuyez sur le bouton pour activer votre compte.',
@@ -40,16 +42,9 @@ function Shell({ children }) {
   return (
     <div className="min-h-screen flex items-center justify-center p-4" style={{ backgroundColor: 'var(--brand-deep)' }}>
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/eh-logo.png" alt="English Hills" className="h-14 w-auto mx-auto mb-4 brightness-0 invert opacity-95" />
-          <p className="text-white/70 text-xs tracking-[0.25em] uppercase font-medium">English Hills Language Center</p>
-          <p className="text-white/40 text-xs italic mt-1.5">Learn Today, Lead Tomorrow</p>
-        </div>
+        <CentreDarkHeader />
         <div className="bg-white rounded-2xl shadow-2xl p-7" data-testid="auth-confirm">{children}</div>
-        <p className="text-center text-xs text-white/40 mt-6">
-          Almaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca
-        </p>
+        <CentreDarkFooter />
       </div>
     </div>
   );
@@ -75,6 +70,7 @@ export default function ConfirmClient() {
   const router = useRouter();
   // phase: loading | ready | activated | verifying | used | connection | route-retry
   //        | new-password | saving | redirecting
+  const centre = useCentre();
   const [phase, setPhase] = useState('loading');
   const [type, setType] = useState(null);
   const [account, setAccount] = useState(null); // signed-in, activated visitor: { email, role }
@@ -320,7 +316,7 @@ export default function ConfirmClient() {
   return (
     <Shell>
       <div data-state={phase}>
-        <h1 className="text-xl font-bold text-foreground mb-1">{TITLE[type]}</h1>
+        <h1 className="text-xl font-bold text-foreground mb-1">{TITLE[type]?.(centre.short_name)}</h1>
         <p className="text-sm text-muted-foreground mb-6">{INTRO[type]}</p>
         {phase === 'connection' ? (
           <div role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5 mb-4">

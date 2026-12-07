@@ -24,6 +24,7 @@ import { ArrowRight, CheckCircle, KeyRound, Loader2, Lock, Mail } from 'lucide-r
 
 import { loginDestination } from '@/lib/roleAccess.mjs';
 import { modulesForDestination } from '@/lib/modules.mjs';
+import { CentreDarkFooter, CentreDarkHeader } from '@/lib/centre/CentreDarkHeader';
 import {
   parseLoginError, parseLoginMode, REQUEST_COOLDOWN_SECONDS, requestMessage, requestOutcome,
 } from '@/lib/authLinks.mjs';
@@ -173,20 +174,7 @@ function LoginInner() {
   return (
     <div className="min-h-screen flex items-center justify-center p-4" style={{ backgroundColor: 'var(--brand-deep)' }}>
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/eh-logo.png"
-            alt="English Hills"
-            className="h-14 w-auto mx-auto mb-4 brightness-0 invert opacity-95"
-          />
-          <p className="text-white/70 text-xs tracking-[0.25em] uppercase font-medium">
-            English Hills Language Center
-          </p>
-          <p className="text-white/40 text-xs italic mt-1.5">
-            Learn Today, Lead Tomorrow
-          </p>
-        </div>
+        <CentreDarkHeader />
 
         <div className="bg-white rounded-2xl shadow-2xl p-7">
           {mode === 'password' ? (
@@ -384,9 +372,7 @@ function LoginInner() {
           )}
         </div>
 
-        <p className="text-center text-xs text-white/40 mt-6">
-          Almaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca
-        </p>
+        <CentreDarkFooter />
       </div>
     </div>
   );

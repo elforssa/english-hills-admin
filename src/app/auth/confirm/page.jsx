@@ -9,12 +9,16 @@
 // =============================================================================
 
 import ConfirmClient from './ConfirmClient';
+import { getCentreIdentity } from '@/lib/centre/server';
 
-export const metadata = {
-  title: 'English Hills',
-  referrer: 'no-referrer',
-  robots: { index: false, follow: false, nocache: true },
-};
+export async function generateMetadata() {
+  const identity = await getCentreIdentity();
+  return {
+    title: identity.short_name,
+    referrer: 'no-referrer',
+    robots: { index: false, follow: false, nocache: true },
+  };
+}
 
 export default function AuthConfirmPage() {
   return <ConfirmClient />;

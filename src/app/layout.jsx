@@ -1,14 +1,21 @@
 import './globals.css';
 import Providers from './providers';
 import SpeedInsightsReporter from '@/components/SpeedInsightsReporter';
+import { getCentreIdentity } from '@/lib/centre/server';
 
-export const metadata = {
-  title: 'English Hills — Admin',
-  description: 'English Hills Language Center administration platform.',
-  robots: { index: false, follow: false, nocache: true },
-};
+// The centre's identity is read when a page is requested, never at build time (plan BRC-r3,
+// invariant 9): every route under this layout is rendered on the server per request.
+export async function generateMetadata() {
+  const identity = await getCentreIdentity();
+  return {
+    title: `${identity.short_name} — Admin`,
+    description: identity.available ? `${identity.name} administration platform.` : undefined,
+    robots: { index: false, follow: false, nocache: true },
+  };
+}
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  const identity = await getCentreIdentity();
   return (
     <html lang="fr" suppressHydrationWarning>
       <body className="font-inter antialiased">
@@ -18,7 +25,7 @@ export default function RootLayout({ children }) {
         >
           Passer au contenu principal
         </a>
-        <Providers>{children}</Providers>
+        <Providers identity={identity}>{children}</Providers>
         <SpeedInsightsReporter />
       </body>
     </html>
