@@ -154,7 +154,7 @@ Premium is a cancelled product (owner decisions of 2026-10-08). Every Yearly stu
 - **Role surface (OD-9 = A, NF-16).** Reception never creates an online group or moves a group to an online programme; « Nouveau groupe en ligne » shows only to management. The rest of RPW-r2 is unchanged.
 - **Data step D7** (class days from the old « jours » text) ships as functions and is run only by the operator with its own approval; until then a group without class days is not restricted by day.
 
-## Core and modules (MSW-r2, migration 146; implemented on a pull request, not merged as of 2026-12-05)
+## Core and modules (MSW-r2, migration 146; released 2026-12-06)
 
 The core (learners, groups, attendance, placement tests, receipts and payments, opening hours, catalogue, settings, activity log, online) has no switch. Eight modules can be turned off by the director in Paramètres › Modules: CRM (prospect side), dismissal, teacher accounts, family accounts, messages, assessments, certificates, portfolios. A module that is off disappears from the menu, its pages redirect home, its pieces inside core pages are hidden, and its data is kept and comes back when it is turned on. With the CRM off, reception's home is the dashboard; a walk-in is still created, tested, enrolled and paid through the core screens. At English Hills every switch stays on (D7).
 
