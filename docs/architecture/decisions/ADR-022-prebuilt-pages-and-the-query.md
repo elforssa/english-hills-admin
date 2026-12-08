@@ -10,7 +10,7 @@
 
 ## Context
 
-- The Auth e-mail links carry a one-time code in the query of `/auth/confirm`, and Supabase appends a sign-in code or an error text to `/login` and `/inscription-compte`. [ADR-017](ADR-017-auth-links-verify-on-click.md) and the e-mail links plan keep that code out of everything the application writes.
+- The Auth e-mail links carry a one-time code in the query of `/auth/confirm`, and `/inscription-compte` and `/login` receive a code or an error text in theirs. [ADR-017](ADR-017-auth-links-verify-on-click.md) and the e-mail links plan keep that code out of everything the application writes.
 - In the installed Next.js 15.5, a page rendered at each request carries the request's address, query included, in the page data sent with it. A prebuilt page does not: it is built without a request. This is not in the framework's documentation; it was found in the installed source and measured on 2026-12-08 ([plan, the defect](../plans/branding-contacts.md#the-defect)).
 - So the e-mail links rule held only because `/auth/confirm` was prebuilt, and no document said so. Plan BRC-r3 made every page per request for another reason and broke it; an existing test stopped the implementation before any merge.
 - On `main`, thirteen pages are rendered per request, all behind a session: twelve because their address holds a record's id, and one redirect that reads named filters. They return their query to the signed-in person who asked.

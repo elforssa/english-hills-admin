@@ -480,7 +480,7 @@ The build's route table confirms the cause: 0 prebuilt routes and 83 rendered pe
 
 **Where the value sits.** In three places of the page data that the framework adds to a page rendered per request: the page's address (`c`), the key of the page in the route tree (`__PAGE__?{…}`), and, for a page that is a client component, its `searchParams` property. The first two are written by the framework for every such page, whatever the page's own code does; they are in the installed Next.js 15.5.29 (`next/dist/server/app-render/app-render.js`, `next/dist/shared/lib/segment.js`). A prebuilt page is built without a request, so it has no query to write.
 
-**Why it matters.** The e-mail links plan (rule L1, security point 8, [ADR-017](../decisions/ADR-017-auth-links-verify-on-click.md)) keeps the one-time code out of everything the application writes: pages, logs, monitoring. `scripts/test-middleware-security.mjs` pins it (« the token is not rendered by the server »). The same would have happened to the sign-in code that Supabase appends to `/login` and `/inscription-compte`, and to anything a later feature puts in a query.
+**Why it matters.** The e-mail links plan (rule L1, security point 8, [ADR-017](../decisions/ADR-017-auth-links-verify-on-click.md)) keeps the one-time code out of everything the application writes: pages, logs, monitoring. `scripts/test-middleware-security.mjs` pins it (« the token is not rendered by the server »). The same would have happened to the codes that `/inscription-compte` receives in its query (`code`, `token_hash`), to the error text that `/login` receives, and to anything a later feature puts in a query.
 
 **Two further facts found while measuring.** Neither is a new defect; both shape the rule.
 
@@ -532,7 +532,7 @@ Three ways were examined in full (the three the correction task names), and thre
 **Refused without a full examination:**
 
 - **O1 — BRC-r3 as approved** (every page per request). It is the defect.
-- **O2 — keep per-request rendering and move the secrets out of the query.** The e-mail links plan already refused the address fragment (some mail gateways drop it, breaking links silently). Supabase itself appends `code` and `error_description` to `/login` and `/inscription-compte`. The middleware, which could strip a query, is a forbidden path, and the page's own code needs the value. It would also have to be proved again for every parameter a later feature adds.
+- **O2 — keep per-request rendering and move the secrets out of the query.** The e-mail links plan already refused the address fragment (some mail gateways drop it, breaking links silently). `/inscription-compte` and `/login` also receive values in their query (`code`, `token_hash`, an error text) that Supabase's own redirects produce. The middleware, which could strip a query, is a forbidden path, and the page's own code needs the value. It would also have to be proved again for every parameter a later feature adds.
 - **O6 — a database function that the anonymous role may execute** (BRC-r3's refused option 2). Still refused: it opens the first anonymous read since migration 143.
 
 **Not available:** the framework's own answer to « a prebuilt frame with a per-request part » (partial prerendering) is marked experimental in the 15 line's documentation and is not used.
