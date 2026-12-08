@@ -1,6 +1,8 @@
-> **Status: APPROVED AT BRC-r3, ARCHITECTURE ONLY — CORRECTION BRC-r4 PROPOSED, NOT APPROVED** (2026-12-08). The implementation of BRC-r3 stopped on a stop condition: pages rendered at each request return their address, query included, so the one-time code of an e-mail link would be written into the page. The [correction](#correction-brc-r4-proposed) withdraws rendering at each request and proposes how pages get the centre's identity instead; it adds one owner decision, D11. **Nothing in BRC-r4 is approved**, and the withdrawn parts of BRC-r3 must not be built. Approval of BRC-r3: (Maroine, 2026-12-07, at head `a5d42e55c69c1d743244ed000a5661e617538e91`, in the owner's words « Approve as recommended », D1–D10 = A; see the [approval record](#approval-record)). **Not implemented;** no merge, Production read, backup, data step or release is approved. Revision **BRC-r3** (2026-12-07), re-reviewed READY FOR FINAL REVIEW: BRC-r2 answered the independent review of BRC-r1, and BRC-r3 corrects wording only after the re-review ([review corrections](#review-corrections-brc-r2), [second round](#review-corrections-brc-r3)). Owner: Maroine. Risk tier: **3** (a settings record that pages shown before sign-in and outgoing e-mails read; a file upload; a migration on Production that re-creates four existing security functions; a new privileged server-side read). Baseline: `origin/main` `e8b9c6e6f664e754653f44d03ccf63232ee6efcf` (PR #254), latest migration 146 on `main` and, as the [ledger](../../ai/SAAS_LEDGER.md) records, on Production; next free number **147** (re-verify at implementation). Architecture only: no application code, no migration file and no Production access were made for this plan. Beyond the architecture, nothing here is approved: not an implementation's merge, not a Production read, backup or release. Planned, implemented, merged, deployed and Production-verified are distinct states.
+> **Status: APPROVED AT BRC-r3, ARCHITECTURE ONLY — CORRECTION BRC-r4 PROPOSED, NOT APPROVED** (2026-12-08). The implementation of BRC-r3 stopped on a stop condition: pages rendered at each request return their address, query included, so the one-time code of an e-mail link would be written into the page. The [correction](#correction-brc-r4-proposed) withdraws rendering at each request and proposes how pages get the centre's identity instead; it adds one owner decision, D11. **Nothing in BRC-r4 is approved**, and the withdrawn parts of BRC-r3 must not be built. BRC-r3 was approved for architecture only (Maroine, 2026-12-07, at head `a5d42e55c69c1d743244ed000a5661e617538e91`, in the owner's words « Approve as recommended », D1–D10 = A; see the [approval record](#approval-record)). **Not implemented;** no merge, Production read, backup, data step or release is approved. Revision **BRC-r3** (2026-12-07), re-reviewed READY FOR FINAL REVIEW: BRC-r2 answered the independent review of BRC-r1, and BRC-r3 corrects wording only after the re-review ([review corrections](#review-corrections-brc-r2), [second round](#review-corrections-brc-r3)). Owner: Maroine. Risk tier: **3** (a settings record that pages shown before sign-in and outgoing e-mails read; a file upload; a migration on Production that re-creates four existing security functions; a new privileged server-side read). Baseline: `origin/main` `e8b9c6e6f664e754653f44d03ccf63232ee6efcf` (PR #254), latest migration 146 on `main` and, as the [ledger](../../ai/SAAS_LEDGER.md) records, on Production; next free number **147** (re-verify at implementation). Architecture only: no application code, no migration file and no Production access were made for this plan. Beyond the architecture, nothing here is approved: not an implementation's merge, not a Production read, backup or release. Planned, implemented, merged, deployed and Production-verified are distinct states.
 
 # Owner summary
+
+> **Correction proposed on 2026-12-08 (BRC-r4, not approved).** Risk 6 below is withdrawn: pages cannot be prepared at each visit, because a page prepared that way repeats its own address, and an e-mail link's one-time code is in that address. Pages stay prepared in advance and ask for the name and logo when they open. One new decision for you, D11. Read the [summary of the correction](#owner-summary-of-the-correction) first; the text below is the plan as you approved it.
 
 **Branding and contacts from settings.** This is item 3(b) of the SaaS queue, the second « Essentiel » outcome of your [brief](../../saas-decisions-brief.md). Today the centre's name, tagline, logo, address, phones, e-mail and website are typed into the code in about fifty places across some thirty files. After this work they come from one record that the director edits in Paramètres, so a second centre never shows « English Hills ».
 
@@ -51,7 +53,7 @@
 3. **This migration is not purely additive,** unlike 146: it re-creates four existing functions. The rebuilt texts differ from the current ones only by the two fixed values, and a test proves it. This is why the plan recommends a fresh proved backup before 147 (decision D9). The latest proved backup is still the kit of 2026-11-30, three releases ago.
 4. **The help guide stays English Hills'.** Its two name mentions follow the settings, but its 33 screenshots show English Hills' screens and its text describes English Hills' way of working (decision D8). A guide for client centres is its own item before the pilot.
 5. **A few « English Hills » remain on purpose, none visible to a client centre's users:** the receipt (item 3(c)); the CRM's technical label sent to Meta (the CRM is off in client copies); the online classroom's observer label, inside the online database functions (not touched; to settle before online is offered to a client); internal technical names that no screen shows.
-6. **Pages are prepared at each visit instead of once when the application is built.** Today the sign-in page and the frames of the other pages are built once per deployment. To show a name that the director can change, they are prepared on the server at each visit, with the record kept in memory so that the database is not asked each time. The implementation measures the difference and stops if a delay is visible.
+6. **Pages are prepared at each visit instead of once when the application is built.** Today the sign-in page and the frames of the other pages are built once per deployment. To show a name that the director can change, they are prepared on the server at each visit, with the record kept in memory so that the database is not asked each time. The implementation measures the difference and stops if a delay is visible. *(Withdrawn by the proposed [correction BRC-r4](#statements-of-brc-r3-that-are-withdrawn).)*
 7. **A new centre's database starts with English Hills' values** until the « new center » script (item 4) replaces them, exactly as for the module switches. That script must set the identity, the logo and the e-mail templates before anyone signs in.
 
 ---
@@ -200,7 +202,7 @@ File `supabase/migrations/147_centre_identity.sql` (number re-verified at implem
 ## Reading it in the application
 
 - **One server reader** (`src/lib/centre/server.js`, server-only): calls `get_centre_identity()` with the existing privileged server client and returns a plain object of public fields. Its result is kept in the framework's shared server cache under one tag, refreshed when the director saves and at most five minutes old otherwise.
-- **Rendered at request time, never at build time.** Today `src/app/layout.jsx` exports a fixed `metadata` object and calls nothing that depends on the request, and no page under `src/app` declares a rendering mode (only API routes do), so the framework prepares the root layout and pages such as `/privacy` once, during the build. With the identity in the root layout, that would mean a database read during the build, or the neutral fallback written into the built pages. The design therefore marks the read as request-time: the reader waits for the framework's request-time marker (`connection()` of `next/server` in the installed 15.5 line; confirmed in prerequisite 5) before it reads, and the root layout builds its title in a function, not in a fixed object. Consequences, stated plainly: every route under the root layout is rendered on the server at each request instead of being served as a prebuilt file; the build makes no database request and passes with the database unreachable, as it does today; no file under the build's prerendered output (the prerendered pages: their HTML and page data) contains a centre's name, a contact or the fallback. Timed regeneration of prebuilt pages was considered and refused: a build without the database would publish the fallback until the first regeneration, and a build with the database breaks the rule above.
+- **Rendered at request time, never at build time.** *(Withdrawn by the proposed [correction BRC-r4](#statements-of-brc-r3-that-are-withdrawn).)* Today `src/app/layout.jsx` exports a fixed `metadata` object and calls nothing that depends on the request, and no page under `src/app` declares a rendering mode (only API routes do), so the framework prepares the root layout and pages such as `/privacy` once, during the build. With the identity in the root layout, that would mean a database read during the build, or the neutral fallback written into the built pages. The design therefore marks the read as request-time: the reader waits for the framework's request-time marker (`connection()` of `next/server` in the installed 15.5 line; confirmed in prerequisite 5) before it reads, and the root layout builds its title in a function, not in a fixed object. Consequences, stated plainly: every route under the root layout is rendered on the server at each request instead of being served as a prebuilt file; the build makes no database request and passes with the database unreachable, as it does today; no file under the build's prerendered output (the prerendered pages: their HTML and page data) contains a centre's name, a contact or the fallback. Timed regeneration of prebuilt pages was considered and refused: a build without the database would publish the fallback until the first regeneration, and a build with the database breaks the rule above.
 - **A failed read is never kept.** The cached function throws when the read fails, so nothing is stored; the fallback is applied outside the cache, for that one render; the next request reads again.
 - **Server components and page titles** call the reader. The root layout builds the title from the short name and passes the object to one client provider.
 - **Client components** read it from that provider (`useCentre()`), signed in or not. No client code queries the database for identity; `src/lib/centerInfo.js` and the browser copy `eh_center_info` are removed.
@@ -212,7 +214,7 @@ File `supabase/migrations/147_centre_identity.sql` (number re-verified at implem
 
 ## What an anonymous visitor may see
 
-Exactly the fields the public pages render: name, short name, tagline, logo, address, city, phones, WhatsApp, opening hours text, e-mail, website and the two social links. These are a centre's public contact details. They are delivered inside the page; no route or function returns the record as data to an anonymous caller. `staff_email_domain`, `updated_by` and the activity log are never sent to a browser.
+Exactly the fields the public pages render: name, short name, tagline, logo, address, city, phones, WhatsApp, opening hours text, e-mail, website and the two social links. These are a centre's public contact details. They are delivered inside the page; no route or function returns the record as data to an anonymous caller *(this sentence is withdrawn by the proposed [correction BRC-r4](#what-an-anonymous-visitor-can-reach); the fields are unchanged)*. `staff_email_domain`, `updated_by` and the activity log are never sent to a browser.
 
 ## The logo
 
@@ -264,6 +266,8 @@ Against [SECURITY_RULES](../../ai/SECURITY_RULES.md):
 - **Online.** `test-receptionist-online-pinned.mjs` and the online header test must pass unchanged.
 
 # Invariants
+
+*The proposed [correction BRC-r4](#invariants-after-the-correction) rewords invariants 1, 3 and 9 and adds 10 and 11.*
 
 1. With the seed, every page, printed document, platform e-mail (headers included) and portal label is identical to the baseline, **except the differences that step B2 listed and the owner accepted, field by field and surface by surface, in the approval of step B5**. In the tests, where the stored card is under control: with a stored row equal to the code's values, nothing differs; with no stored row, the only difference outside the settings card is the Reply-To of staff e-mails (difference (c) of the seed), pinned by a test. The settings card itself is excluded from this comparison: it changes by design (the record's values in place of its built-in defaults, so the pages' phone and empty social links instead of placeholders, the three new fields of D1 and the logo picker) and has its own tests.
 2. With another identity and logo set, no page, document or e-mail in scope shows « English Hills », its domain, its address, its tagline or its logo.
@@ -352,6 +356,8 @@ Between the two merges English Hills sees no difference, since both sources hold
 At implementation: [SECURITY_RULES](../../ai/SECURITY_RULES.md) (the identity record, who writes, the anonymous rule, the upload rules), [ARCHITECTURE](../../ai/ARCHITECTURE.md) (centre identity and its server read), [PRODUCT_RULES](../../ai/PRODUCT_RULES.md) (what a director may brand), [FEATURE_INDEX](../FEATURE_INDEX.md), [ADR-021](../decisions/ADR-021-centre-identity.md) (status), this plan's implementation record. At closeout: [CURRENT_STATE](../../ai/CURRENT_STATE.md), [OWNER_DECISIONS](../../ai/OWNER_DECISIONS.md), the [plans index](README.md), the [ledger](../../ai/SAAS_LEDGER.md).
 
 # Owner decisions required
+
+*D1–D10 below were answered A on 2026-12-07 and stand. The proposed correction adds [D11](#owner-decisions-for-the-correction), which is open.*
 
 Each: the question, the options, what follows, the recommendation, what it blocks.
 
@@ -442,6 +448,222 @@ Re-review of BRC-r2 at head `08532eee5f409e99a85387f41665e2c6d03f8251` (2026-12-
 
 Decisions D1–D10 are unchanged.
 
+# Correction BRC-r4 (PROPOSED)
+
+**Not approved.** Written on 2026-12-08 at the owner's request (« Yes, correct the plan », as the coordinator relayed it), from `origin/main` `3f802522237d1bde8010fae6fd1229077d8ebc79`. Tier 3, documents only: no application code, no migration, no Production access, and the implementation branch was read, not edited. Where this section and the BRC-r3 text above disagree, the BRC-r3 text is the approved one and this section is the proposal; the parts of BRC-r3 [withdrawn below](#statements-of-brc-r3-that-are-withdrawn) must not be built in the meantime.
+
+## Owner summary of the correction
+
+- **What happened.** The build of the approved plan stopped by itself before anything was merged or released. An existing test of the e-mail links work failed, and the plan's own rule (« an existing test may not be edited to pass ») made the build session stop and report. Nothing reached Production.
+- **The cause, in plain words.** BRC-r3 decided that pages would be prepared on the server at each visit (risk 6 of the summary). When the framework prepares a page at a visit, it writes the page's full address inside the page it sends back, including everything after the « ? ». The links in the invitation and password e-mails carry their one-time code after the « ? ». So that code would have been written into the page. The [e-mail links plan](email-links-that-work.md) forbids exactly that, and its test caught it.
+- **What the correction does.** Pages stay prepared once per deployment, exactly as today. The centre's name, logo and contacts reach the page by one small separate request that the page makes when it opens.
+- **What you would see (decision D11).** On every page, the name and the logo appear a fraction of a second after the rest, in a space kept free for them so that nothing moves. The browser tab shows a neutral title for that moment. A change saved by the director is on his own screen at once and reaches other people's browsers within five minutes.
+- **What does not change.** Migration 147 as it was built and tested; who may change the settings; the rule that an anonymous visitor can do nothing in the database; the logo rules; your answers D1–D10.
+- **A new standing rule, with a test for every page:** a page that can be opened without signing in is always prepared in advance, and no answer of the application ever repeats what follows the « ? » of its address ([the rule](#the-rendering-rule-and-its-test)).
+
+## The defect
+
+**Measured again for this correction** (2026-12-08, by the author, not taken from the build session's report): production builds of the implementation head `c7019e1023e4f9220e3f0b2a3aab2932c83fbc54` and of `main` `3f80252`, both with the database unreachable, each started locally and asked for the same addresses with a made-up value in the query. The table counts how many times that value comes back in the answer's body.
+
+| Request, signed out | Implementation head | `main` |
+| --- | --- | --- |
+| `/auth/confirm?token_hash=<value>&type=recovery` | 2 | 0 |
+| `/auth/confirm#access_token=<value>` (a fragment never reaches the server) | 0 | 0 |
+| `/login?code=<value>`, `/login?error_description=<value>` | 3 | 0 |
+| `/inscription-compte?code=<value>`, `/inscription-compte?token_hash=<value>` | 3 | 0 |
+| `/inscription?token=<value>`, `/privacy?x=<value>` | 2 | 0 |
+| `/unauthorized?x=<value>` | 3 | 0 |
+| `/login/callback?code=<value>` (route handler, answers 307) | 0, body and headers | 0, body and headers |
+| A gated page such as `/dashboard?x=<value>` (redirect to the sign-in page) | 0, body and headers | 0, body and headers |
+
+The build's route table confirms the cause: 0 prebuilt routes and 83 rendered per request on the implementation head, against 43 prebuilt and 37 per request on `main`. The build session's report is confirmed on every line.
+
+**Where the value sits.** In three places of the page data that the framework adds to a page rendered per request: the page's address (`c`), the key of the page in the route tree (`__PAGE__?{…}`), and, for a page that is a client component, its `searchParams` property. The first two are written by the framework for every such page, whatever the page's own code does; they are in the installed Next.js 15.5.29 (`next/dist/server/app-render/app-render.js`, `next/dist/shared/lib/segment.js`). A prebuilt page is built without a request, so it has no query to write.
+
+**Why it matters.** The e-mail links plan (rule L1, security point 8, [ADR-017](../decisions/ADR-017-auth-links-verify-on-click.md)) keeps the one-time code out of everything the application writes: pages, logs, monitoring. `scripts/test-middleware-security.mjs` pins it (« the token is not rendered by the server »). The same would have happened to the sign-in code that Supabase appends to `/login` and `/inscription-compte`, and to anything a later feature puts in a query.
+
+**Two further facts found while measuring.** Neither is a new defect; both shape the rule.
+
+1. **Thirteen pages of `main` already return their query, to signed-in people only.** Twelve have a record's id in their address (the student, teacher, group, receipt, charge and online lesson pages) and are rendered per request because of that id. The thirteenth, `/students-directory`, is an old address that reads five named filters from its query on the server and redirects to the learners' list with them. Measured on `main` with the test harness's director and teacher sessions: the value comes back 3 times on `/students/<id>`, `/groups/<id>`, `/receipts/<id>/print` and `/teacher-portal/online/<id>`, and 0 times on the prebuilt `/dashboard`, `/settings`, `/students` and `/teacher-portal`. None of the thirteen can be opened without a session, and no secret is put in their query today. This has been true since those pages exist and was never written down.
+2. **A prebuilt page is the same answer for everyone** (served with a shared cache lifetime), while the implementation head answered every page with « private, no store ». BRC-r3's cost measurement saw the time, not this.
+
+## Why three reviews and prerequisite 5 did not catch it
+
+1. **Rendering at each request entered the plan as a repair,** in BRC-r2, to answer finding I3 (the build would have read the database). It was examined for three things only: the build, the cache and the cost. Neither the author nor the two later review rounds asked what else the framework puts into an answer it renders per request. Rounds 2 and 3 checked that I3 was resolved, and it was.
+2. **The framework's documentation does not say it.** The Next.js 15 pages on rendering, `connection()` and `searchParams` describe when a page is rendered per request, not what its page data carries. The fact is in the installed source and in a measurement, nowhere else.
+3. **Prerequisite 5 asked the wrong question.** It asked to confirm that three mechanisms exist (the request-time marker, the shared cache, « a function that throws stores nothing »). It did not ask what changing the rendering mode does to the rules of other plans.
+4. **The plan never carried the e-mail links rule into its own text.** It listed the middleware and e-mail links suites under « must pass unchanged », but no invariant, security point or stop condition said « the server never writes the query ». The e-mail links plan, for its part, never wrote that its rule held only because its page was prebuilt. The dependency existed in the code and in one test, in no document.
+5. **What did work:** acceptance 2 (« existing suites pass with no expectation edited ») and the existing test. The build stopped on its own stop condition.
+
+The correction answers points 3 and 4 with a written rule, a test over every route, and a prerequisite that asks the general question.
+
+## Statements of BRC-r3 that are withdrawn
+
+| Where in BRC-r3 | Statement | State |
+| --- | --- | --- |
+| Owner summary, risk 6 | « Pages are prepared at each visit instead of once when the application is built » | Withdrawn. Pages stay prebuilt |
+| « How pages before sign-in get the name », option 1 | « Read on the server and placed in the page » | Withdrawn as written. Replaced by [option O4](#options) |
+| « Reading it in the application » | « Rendered at request time, never at build time » (the whole item, `connection()` included); « Server components and page titles call the reader »; « The root layout builds the title … and passes the object to one client provider » | Withdrawn. [Replacement](#how-pages-get-the-identity) |
+| « What an anonymous visitor may see » | « no route or function returns the record as data to an anonymous caller » | Withdrawn. The fields are unchanged; [replacement](#what-an-anonymous-visitor-can-reach) |
+| « Caching » | The measurement of « prebuilt pages to pages rendered at each request » | Withdrawn; nothing changes mode |
+| Invariants 1, 3 and 9 | 1: identical to the baseline; 3: « no anonymous request returns the record as data »; 9: « every identity-showing route dynamic » | [Reworded](#invariants-after-the-correction) |
+| Test strategy, « Build and rendering » | « every route that shows identity is marked dynamic » | Replaced by the [rule's test](#the-rendering-rule-and-its-test) |
+| Acceptance 5 and 6; prerequisite 5 | The page-rendering measurement; « every identity-showing route dynamic »; the three mechanisms | [Replaced](#contract-changes) |
+| Stop conditions | « The identity read, the change to rendering at each request, or the logo request adds a visible delay » | Reworded, and four added ([stop conditions](#contract-changes)) |
+| [ADR-021](../decisions/ADR-021-centre-identity.md), point 3 and the fourth consequence | « places the values in the page »; « rendered on the server at each request » | Correction proposed in the ADR |
+
+Everything else in BRC-r3 stands as approved: the record and migration 147, the seed rule and D10, the commands, the logo and its rules, the settings card, the e-mails, the four re-created functions, the release steps and their gates, the recovery, the split into two pull requests.
+
+## Options
+
+Three ways were examined in full (the three the correction task names), and three more are listed with the reason they are refused.
+
+| | **O3 — prebuilt before sign-in, per request after** | **O4 — no rendering change; one read route (recommended)** | **O5 — prebuilt pages that the server refreshes** |
+| --- | --- | --- | --- |
+| How | The root layout reads nothing. The six pages before sign-in stay prebuilt and get the identity as in O4. The layout of the signed-in area reads the record on the server, so the signed-in pages are rendered per request | No layout and no page reads the record. A route of the application answers the public fields; a client provider asks it once per page load. Every page keeps today's mode | Pages stay prebuilt, and the framework rebuilds them in the background after a save or on a timer |
+| What an anonymous visitor can reach | The public fields through the read route; nothing in the database (143 unchanged); D5 holds | The same | The public fields inside the pages; no read route; 143 unchanged; D5 holds |
+| What a second centre sees on those pages | Its own name and logo, a moment after the page frame; never English Hills' | The same | The neutral text on every page after each deployment, until each page has been visited once and rebuilt; then its own values |
+| Build-time rule (no database read at build, nothing of a centre in prerendered output) | Kept | Kept | Broken one way or the other: a build without the database publishes the neutral text as the page; a build with the database reads it at build |
+| Caching | Two paths: the read route's, and the server cache for the signed-in layout | One: the server cache behind the read route, and the browser's five minutes | The framework's page cache on the host; not verifiable without the deployment |
+| Does a page return its query | Before sign-in: no. After sign-in: 49 pages instead of 13 | No change: the 13 of today, none added | No (a rebuilt page has no request); not measured |
+| What survives of #256 | Migration, commands, card, logo route, validation: all. The server reader moves to the signed-in layout; the provider gains the fetch; the pages before sign-in are redone | Migration, commands, card, logo route, validation, the reader's cache: all. The root layout and the five titles return to fixed values; the provider gains the fetch; pages show three states | Migration, commands, card, logo: all. The reader and every page are redone around regeneration |
+| Residual risk | 36 more pages return their query to their signed-in user, for ever; « never a secret in a signed-in page's query » must then hold on 49 pages; two delivery paths to keep right; signed-in pages lose the shared answer and cost a few milliseconds each | The name and logo arrive a moment after the frame; without JavaScript a page shows no name or contact; one public read route to keep to public fields | The neutral text is seen at English Hills after every deployment; depends on host behaviour that cannot be tested locally |
+
+**Refused without a full examination:**
+
+- **O1 — BRC-r3 as approved** (every page per request). It is the defect.
+- **O2 — keep per-request rendering and move the secrets out of the query.** The e-mail links plan already refused the address fragment (some mail gateways drop it, breaking links silently). Supabase itself appends `code` and `error_description` to `/login` and `/inscription-compte`. The middleware, which could strip a query, is a forbidden path, and the page's own code needs the value. It would also have to be proved again for every parameter a later feature adds.
+- **O6 — a database function that the anonymous role may execute** (BRC-r3's refused option 2). Still refused: it opens the first anonymous read since migration 143.
+
+**Not available:** the framework's own answer to « a prebuilt frame with a per-request part » (partial prerendering) is marked experimental in the 15 line's documentation and is not used.
+
+## Recommendation
+
+**O4.** It is the only option under which no page changes its rendering mode, so the question « what does this page's answer contain? » has today's answer for all 56 pages. It keeps the build rule without an exception, it has one delivery path instead of two, and it needs no change to migration 147. Its cost is visible and small (decision D11). O3 is offered to the owner as the alternative in D11; O5 is not offered.
+
+### How pages get the identity
+
+This replaces « Reading it in the application » and « Caching » of BRC-r3.
+
+- **No rendering change.** `src/app/layout.jsx` keeps a fixed `metadata` object and calls nothing that depends on the request. No layout and no page calls the server reader, `connection()`, `cookies()`, `headers()` or reads `searchParams` on the server; none builds its title in a function that reads the record; none declares a rendering mode. The build's page table equals the baseline's: the same 43 prebuilt routes and the same 13 per-request pages.
+- **One read route:** `GET /api/branding/identity`, a route handler marked `force-dynamic`. It calls the server reader of BRC-r3, unchanged in its rules: the privileged server client, `get_centre_identity()`, the shared server cache under one tag, five minutes at most, refreshed when the director saves, and a failed read never kept. It answers, as JSON, the object that BRC-r3 placed in every page: the public text fields and the logo's digest, type, size and `has_alpha`. It reads neither the query nor a body, answers `GET` only, and sends `X-Content-Type-Options: nosniff` and `Cache-Control: private, max-age=300`. When the read fails it answers 503, not stored, with no identity.
+- **One client provider,** under the root layout as in BRC-r3, with three states: **not loaded** (from the prebuilt page until the answer arrives), **loaded**, **unavailable** (the route answered an error). It asks the route once per full page load; moving between pages inside the application does not ask again. After the director saves, the settings card hands the new values to the provider, so his own screen changes at once.
+- **What a page shows in each state.** Not loaded: the space of the logo and of each identity line is kept free and empty; no neutral text is shown, so a visitor does not see « Espace en ligne » flash before the name. Loaded: the values, as BRC-r3. Unavailable: BRC-r3's neutral fallback (« Espace en ligne », no logo, contact lines omitted), logged. It never blocks a page and never shows a value typed in the code.
+- **Page titles.** The five fixed titles of the baseline (root layout, `/auth/confirm`, `/privacy`, `/inscription`, the help guide) keep their words without the centre's name, the same for every centre. Once the identity is loaded, the provider sets the tab's title with the short name, in today's forms.
+- **Pages that are server components** (`/inscription`, `/privacy`) stay server components without client code of their own. Their identity lines are small client components of `src/lib/centre/`.
+- **No printed document and no e-mail is made from an identity that is not loaded** (new; under BRC-r3 a failed read would have printed or sent the neutral text). In the browser (groups C and E), the print and send controls wait for the loaded state, and with the unavailable state they refuse with a French message. On the server (group F and the Reply-To), an e-mail that needs the record is refused with the existing retry message when the read fails; nothing is sent under the neutral name.
+- **Unchanged from BRC-r3:** the database functions use the `centre_security` helpers; the middleware does not read identity; the edge function `sendReceiptEmail` is not touched; the logo is served by `/api/branding/logo/<digest>` as built.
+- **Caching.** Server: one cached read, refreshed on save, five minutes at most otherwise. Browser: the route's answer for five minutes, the logo by its digest. So a director's change is on his screen at once and on other people's within five minutes at their next page load. BRC-r3 said « at their next page load »; this is the one promise that becomes weaker. The measurement of acceptance 5 becomes: the identity read, cached and uncached; the read route, with the middleware's Auth call for a signed-in caller; the time from the page's first paint to the name and logo on the sign-in page; an uncached logo request.
+
+### What an anonymous visitor can reach
+
+- **The same fields as BRC-r3,** no more: name, short name, tagline, logo, address, city, phones, WhatsApp, opening hours text, e-mail, website and the two social links. `staff_email_domain`, `updated_by` and the activity log are never sent to a browser.
+- **How they are reached changes.** Under BRC-r3 they sat inside every page: the implementation head passes the whole object to the provider of every page, the sign-in page included. Under the correction one route answers them as data to anyone, like the logo route. The sentence « no route or function returns the record as data to an anonymous caller » is therefore withdrawn. It is replaced by: exactly two routes answer an anonymous request with something of the centre, the read route (public fields) and the logo route (the current picture), and nothing else does.
+- **The database is as closed as before.** `anon` and `authenticated` get no grant; `get_centre_identity()` stays executable by `service_role` only; the read is the same privileged server-side read of public fields as in BRC-r3, made from a route instead of a layout. `scripts/test-anon-privileges.sql` passes unchanged.
+- **D5 holds:** the sign-in page shows what it shows today.
+- **Load.** Whatever the number of requests, the server cache limits the database to one read per five minutes per server instance, plus one after each save. As for the logo route (BRC-r2, note c), a signed-in caller's request passes the middleware's Auth call.
+- **The e-mail links rule on load.** `/auth/confirm` now makes two requests when it opens, to the read route and to the logo route, where it loaded the logo file before. Both go to the application's own origin and neither carries the link's code: the page answers with `Referrer-Policy: no-referrer`. A visitor without a session must still cause no Auth request. A test checks both points.
+
+### The rendering rule and its test
+
+Proposed as a standing rule of the repository, in [ADR-022](../decisions/ADR-022-prebuilt-pages-and-the-query.md) and, at implementation, in [SECURITY_RULES](../../ai/SECURITY_RULES.md). It is not limited to this item.
+
+- **R1 — a page that can be opened without a session is prebuilt.** Today: `/login`, `/auth/confirm`, `/inscription-compte`, `/inscription`, `/privacy`, `/unauthorized`. It is never rendered per request and never rebuilt by the server after the build. Its answer is the same bytes whatever the query.
+- **R2 — no answer to an anonymous request contains a value taken from its query,** in its body or in a header. This covers pages, redirects (the middleware builds `returnTo` from the path alone) and route handlers (`/login/callback` and every `/api` route).
+- **R3 — the pages rendered per request are a fixed list:** the thirteen of the baseline, each behind a session: twelve with a record's id in their address, and the redirect `/students-directory`. They return their query to the signed-in person who asked. The list does not grow without an architecture decision, and no secret (a token, a code, a key) is ever put in the query of one of them.
+- **R4 — no layout reads the request or the database.** No `layout` file calls `cookies()`, `headers()`, `connection()` or a database client. The server reader of the identity is imported only by route handlers under `src/app/api/`.
+
+**The test** (`scripts/test-rendering-rule.mjs` with the fixture `scripts/fixtures/rendering-rule.json`, in Verify, on the production build), for every route and not for a list of known pages:
+
+1. **Census.** From the build's own manifests, each page is prebuilt or per request. The per-request pages must equal the fixture's thirteen exactly; every other page must be prebuilt; every page whose path the middleware treats as public must be prebuilt. The public paths are read from `src/middleware.js`, so a page made public later is covered without touching the test.
+2. **Probe.** For every page of the build (ids filled with a made-up id) and every `GET` route handler, the test asks with one made-up value under several parameter names: `token_hash`, `code`, `token`, `access_token`, `error_description`, `returnTo` and a name nobody uses. It asks signed out and with each role of the middleware harness. The value must be absent from the body and from every response header. The only accepted exception: a page of the fixture's list, asked with a session.
+3. **Source.** No `layout` file and no page under a public path imports the server reader, `next/headers` or `connection`.
+
+A change that makes a page per request, makes a public page dynamic, or makes any answer repeat its query fails Verify, whichever feature causes it.
+
+## Invariants after the correction
+
+Invariants 2, 4, 5, 6, 7 and 8 are unchanged.
+
+1. *(reworded)* With the seed, every page **once its identity is loaded**, every printed document, every platform e-mail (headers included) and every portal label is identical to the baseline, with BRC-r3's exceptions (the differences accepted at B2; the settings card) and two more that are by design: the prebuilt answer of a page holds its title without the centre's name and empty identity places, and the name and logo appear after the read route answered.
+3. *(reworded)* `anon` holds no privilege on any new object. Exactly two routes answer an anonymous request with something of the centre: the read route, with the public fields only, and the logo route.
+9. *(reworded)* The build makes no database request and passes with the database unreachable. No file under the build's prerendered output contains a centre's name, a contact or a logo address; it contains only what is the same for every centre. A failed identity read is never kept in the server cache, and the read route's error answer is never stored by a browser.
+10. *(new)* The rendering rule R1–R4 holds for every route.
+11. *(new)* No printed document and no e-mail is produced from an identity that is not loaded.
+
+## Contract changes
+
+**Migration 147: no change.** Not a table, a function, a grant, the seed or the restore script. The implementation's SQL suite, equivalence test, 146 → 147 rehearsal and seed shapes stay valid as built; they are re-run, not rewritten.
+
+**Split:** still two pull requests, with the same content, plus in pull request 1 the read route and the rendering rule's test. Pull request 2 adds invariant 11 for the documents and e-mails it converts.
+
+**Prerequisite 5** *(replaces the BRC-r3 text)*. Before using it, check in the installed version's documentation and by a build: that the page table equals the baseline's census with the provider in place; that a `force-dynamic` route handler is not run by the build; that the shared server cache and its refresh work when called from a route handler; that a function that throws stores nothing in that cache. **And for any rendering or caching mode that a change introduces or alters, state what the framework adds to the answer beyond the application's own markup, and measure it with a marked request.** If one cannot be done, stop and report.
+
+**Manifest, added to BRC-r3's:**
+
+| Kind | Paths | Reason |
+| --- | --- | --- |
+| New | `src/app/api/branding/identity/**`; `scripts/test-rendering-rule.mjs`; `scripts/fixtures/rendering-rule.json` | The read route; the rule's test and its pinned list |
+| Changed | `scripts/test-middleware-security.mjs`: one assertion | It expects the centre's name in the served title of `/auth/confirm`. The served title becomes the same for every centre. The assertion « the token is not rendered by the server » next to it is **not** touched |
+| Changed | `scripts/test-portal-readiness-unit.mjs`: the pinned list of guarded routes | The test lists every route that changes data and requires its cross-origin refusal. The two save routes of the card (`admin/centre-identity`, `admin/centre-identity/logo`) are such routes and carry the refusal; they join the list |
+| Changed | `scripts/test-public-programs.mjs`: the assertions on fixed contact values in `src/app/inscription/page.jsx` | The page's phone, WhatsApp, website and address come from the record, so the fixed values leave the file. They are replaced by assertions that none of them is typed in the page and that the page uses the identity components. The assertions « no form, no client code, no programme list, never posts » are **not** touched and must still pass |
+| Changed | `scripts/test-rum-scrub.mjs`: the list of allowed dynamic segments | The test allows `[id]` only, so that an address sent to the speed monitoring never holds an identifier it cannot recognise. The logo route adds `[digest]`. The edit allows it under `src/app/api/` only: it is the digest of a public picture, in a route that is never a page address |
+
+These four test edits are named here with their reason, so they are part of the contract if BRC-r4 is approved. Three were asked by the build session and held; none needs a separate owner decision. Any other changed assertion remains a stop (acceptance 2).
+
+**Forbidden paths:** unchanged. In particular `src/middleware.js` and `next.config.mjs`.
+
+**Acceptance:**
+
+- 5 *(replaces)*: the measured costs named under [caching](#how-pages-get-the-identity) are recorded.
+- 6 *(replaces)*: `next build` with the database unreachable completes; its page table equals the fixture's census (43 prebuilt, 13 per request, at the baseline's route list); no prerendered file holds a centre's name, a contact or a logo address.
+- 8 *(new)*: the rendering rule's test passes on the exact head, and the pull request shows its probe table next to the table of [the defect](#the-defect).
+- 9 *(new)*: opened signed out, `/auth/confirm?token_hash=<value>` makes no request that carries the value and causes no Auth request.
+
+**Stop conditions:** BRC-r3's stay, except the two on the build and on the delay, replaced by:
+
+- The build needs database access, or a prerendered file contains a centre's name, a contact or a logo address.
+- A page's rendering mode differs from the fixture's census, or a public page is not prebuilt.
+- A made-up query value is found in any answer, other than the pinned signed-in exception.
+- Any need for a layout or a page to read the request or the database.
+- The name and logo arrive with a delay that is plainly visible in the implementation's measurement on the sign-in page.
+
+**Release steps:** B0–B9 keep their order and gates. Three additions:
+
+- **B1** includes the rendering rule's test.
+- **B6**, after the deployment, read-only and without a session: the operator asks Production for `/auth/confirm`, `/login` and `/inscription-compte` with a made-up value in the query and confirms that it does not come back. No real link or code is used, nothing is written, and it stays under the gate of B5.
+- **B7**, the owner's own check: the name and logo appear on the sign-in page as before, a moment after the frame; after changing the tagline as director, his own screen shows it at once and another browser within five minutes.
+
+**What the implementation session redoes on #256** (same branch, after approval of BRC-r4):
+
+- **Returned to the baseline's form:** `src/app/layout.jsx` (fixed metadata, no read) and the `generateMetadata` functions of `/auth/confirm`, `/inscription` and `/privacy`; any server component that calls the reader.
+- **Reworked:** the server reader loses `connection()` and is called by route handlers only; the provider gains the request and its three states; the pages of group A, the menu and the three portal pages show the three states; the settings card hands its saved values to the provider.
+- **Added:** the read route; the rendering rule's test and fixture; the test of invariant 9's wording in `scripts/test-centre-identity-build.mjs`, which today asserts the opposite (« no page is prerendered »); the browser checks of the not-loaded and unavailable states; acceptance 9.
+- **Re-measured:** acceptance 5.
+- **Rewritten:** the status paragraphs it added to SECURITY_RULES, ARCHITECTURE, PRODUCT_RULES and FEATURE_INDEX, and its implementation record.
+- **Kept as built:** migration 147 and its restore script, the three commands and their routes, the logo route, the validation and formatting helpers, the card's form and logo picker, the SQL, equivalence, upgrade and unit suites, the two md5 re-pins and three new fixture entries.
+
+## Verified against the framework, and what was not
+
+Next.js 15 documentation (the versioned pages, read 2026-12-08) and the installed 15.5.29:
+
+- **Documented:** a page with no request-time API is generated ahead of time and « cached and shared across users and requests »; the `searchParams` property opts a page into rendering at request time; `useSearchParams()` in a prebuilt page is rendered in the browser up to the nearest `Suspense`; `connection()` excludes what follows it from prerendering; `GET` route handlers are dynamic by default since 15 and accept `force-dynamic`; `revalidateTag` may be called in route handlers; several root layouts are possible and moving between them reloads the page (relevant to O3 only); partial prerendering is experimental.
+- **Not documented, found in the installed source and by measurement:** that the page data of a page rendered per request carries the request's address and query.
+- **Not documented, to verify by the implementation's tests:** the shared server cache (`unstable_cache`) called from a route handler; that the build never runs a `force-dynamic` handler. The implementation head's build completed here with the database unreachable while holding one such handler (the card's save route), which supports the second point without proving it.
+- **Not verified without building:** the page table with the corrected provider (expected equal to the baseline's, since no layout or page reads the request any more); the time before the name and logo appear.
+- **Not verifiable locally:** how the host caches prebuilt pages and a browser-cached route answer. The design does not depend on it: the read route is marked private.
+
+## Owner decisions for the correction
+
+**D1–D10 stand as answered (all A).** None is changed by the correction. D5 (what the sign-in page shows) is met in the same way. D9 (the backup) and D10 (the first values) concern the database, which does not change.
+
+**D11 — How pages get the centre's name and logo.**
+A page can no longer be prepared at each visit, so the name and logo cannot be inside the page when it arrives.
+- **A (recommended): every page stays prepared in advance, as today, and asks for the name, logo and contacts when it opens.** The name and logo appear a fraction of a second after the rest, in a space kept for them. The tab shows the page's title without the centre's name for that moment, and a link preview of the public information page shows that shorter title. A visitor whose browser has JavaScript turned off sees the pages without name or contact details (signing in already needs JavaScript). A director's change reaches other people's screens within five minutes. One address of the application gives the centre's public details (the ones the pages show) to anyone who asks, as the logo's address does.
+- **B: the same for the pages before sign-in, but the pages after sign-in are prepared at each visit.** In the signed-in area the name and logo are there at once. In exchange, 36 more pages are prepared at each visit: each is a few milliseconds slower and repeats its own address to the signed-in person who opened it, as 13 pages already do. The rule « never a secret after the « ? » » must then be kept on 49 pages instead of 13, and there are two mechanisms to maintain instead of one.
+- **Not offered:** preparing every page at each visit (the defect); pages that the server rebuilds from time to time (after each deployment every page would show a neutral text until its first visitor).
+- Blocks the implementation.
+
 # Approval record
 
 **APPROVED, ARCHITECTURE ONLY.** Written by the plan's author on the coordinator's instruction; the owner's words and the review verdict are as the coordinator recorded and relayed them ([ledger](../../ai/SAAS_LEDGER.md), entries of 2026-12-07). This commit adds the record and the status lines only; the design, the invariants, the manifest and the release steps are the reviewed text.
@@ -455,6 +677,8 @@ Decisions D1–D10 are unchanged.
 - **Scope of the approval:** architecture only, at the reviewed head. Implementation may start from this plan once this pull request is merged. **Not approved:** the merge of this pull request, the merge of any implementation pull request, the read-only pre-checks (B2), the owner's choices on B2's lines (B3), the backup (B4), the release of migration 147 (B5), any other Production read or data step; each still needs the owner's own explicit approval.
 
 ## IMPLEMENTATION CONTRACT
+
+*The proposed [correction BRC-r4](#contract-changes) changes prerequisite 5, the manifest, acceptance 5 and 6 and two stop conditions, and adds acceptance 8 and 9. Until it is approved, implementation is held.*
 
 Written for D1–D10 = A. If the owner answers otherwise, the contract is revised before implementation starts. Implementation starts only after the owner's approval is recorded above and this pull request is merged.
 
