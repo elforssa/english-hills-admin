@@ -585,11 +585,11 @@ A change that makes a page per request, makes a public page dynamic, or makes an
 
 Invariants 2, 4, 5, 6, 7 and 8 are unchanged.
 
-1. *(reworded)* With the seed, every page **once its identity is loaded**, every printed document, every platform e-mail (headers included) and every portal label is identical to the baseline, with BRC-r3's exceptions (the differences accepted at B2; the settings card) and two more that are by design: the prebuilt answer of a page holds its title without the centre's name and empty identity places, and the name and logo appear after the read route answered.
-3. *(reworded)* `anon` holds no privilege on any new object. Exactly two routes answer an anonymous request with something of the centre: the read route, with the public fields only, and the logo route.
-9. *(reworded)* The build makes no database request and passes with the database unreachable. No file under the build's prerendered output contains a centre's name, a contact or a logo address; it contains only what is the same for every centre. A failed identity read is never kept in the server cache, and the read route's error answer is never stored by a browser.
-10. *(new)* The rendering rule R1–R4 holds for every route.
-11. *(new)* No printed document and no e-mail is produced from an identity that is not loaded.
+- **Invariant 1 (reworded).** With the seed, every page **once its identity is loaded**, every printed document, every platform e-mail (headers included) and every portal label is identical to the baseline, with BRC-r3's exceptions (the differences accepted at B2; the settings card) and two more that are by design: the prebuilt answer of a page holds its title without the centre's name and empty identity places, and the name and logo appear after the read route answered.
+- **Invariant 3 (reworded).** `anon` holds no privilege on any new object. Exactly two routes answer an anonymous request with something of the centre: the read route, with the public fields only, and the logo route.
+- **Invariant 9 (reworded).** The build makes no database request and passes with the database unreachable. No file under the build's prerendered output contains a centre's name, a contact or a logo address; it contains only what is the same for every centre. A failed identity read is never kept in the server cache, and the read route's error answer is never stored by a browser.
+- **Invariant 10 (new).** The rendering rule R1–R4 holds for every route.
+- **Invariant 11 (new).** No printed document and no e-mail is produced from an identity that is not loaded.
 
 ## Contract changes
 
