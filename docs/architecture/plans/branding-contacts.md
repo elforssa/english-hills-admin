@@ -1,8 +1,8 @@
-> **Status: APPROVED AT BRC-r3, ARCHITECTURE ONLY — CORRECTION BRC-r4 PROPOSED, NOT APPROVED** (2026-12-08). The implementation of BRC-r3 stopped on a stop condition: pages rendered at each request return their address, query included, so the one-time code of an e-mail link would be written into the page. The [correction](#correction-brc-r4-proposed) withdraws rendering at each request and proposes how pages get the centre's identity instead; it adds two owner decisions, D11 and D12. BRC-r4 was reviewed CHANGES REQUIRED, wording only, at `a73b16a6f1a1ddcb4b75c06a3e285b9b1f82e6ec` and corrected ([round 1](#review-corrections-brc-r4-round-1)). **Nothing in BRC-r4 is approved**, and the withdrawn parts of BRC-r3 must not be built. BRC-r3 was approved for architecture only (Maroine, 2026-12-07, at head `a5d42e55c69c1d743244ed000a5661e617538e91`, in the owner's words « Approve as recommended », D1–D10 = A; see the [approval record](#approval-record)). **Not implemented;** no merge, Production read, backup, data step or release is approved. Revision **BRC-r3** (2026-12-07), re-reviewed READY FOR FINAL REVIEW: BRC-r2 answered the independent review of BRC-r1, and BRC-r3 corrects wording only after the re-review ([review corrections](#review-corrections-brc-r2), [second round](#review-corrections-brc-r3)). Owner: Maroine. Risk tier: **3** (a settings record that pages shown before sign-in and outgoing e-mails read; a file upload; a migration on Production that re-creates four existing security functions; a new privileged server-side read). Baseline: `origin/main` `e8b9c6e6f664e754653f44d03ccf63232ee6efcf` (PR #254), latest migration 146 on `main` and, as the [ledger](../../ai/SAAS_LEDGER.md) records, on Production; next free number **147** (re-verify at implementation). Architecture only: no application code, no migration file and no Production access were made for this plan. Beyond the architecture, nothing here is approved: not an implementation's merge, not a Production read, backup or release. Planned, implemented, merged, deployed and Production-verified are distinct states.
+> **Status: APPROVED AT BRC-r4, ARCHITECTURE ONLY** (Maroine, 2026-12-08, at head `53d597828691c436cec5d761e0e26c9d98f8d75e`, in the owner's words « Approve as recommended », D11 = A and D12 = A, D1–D10 standing as answered; see the [approval record of the correction](#approval-record-of-correction-brc-r4)). The [correction BRC-r4](#correction-brc-r4) replaces the parts of BRC-r3 it [withdraws](#statements-of-brc-r3-that-are-withdrawn): pages are not rendered at each request; they stay prebuilt and ask for the centre's identity when they open. It was reviewed CHANGES REQUIRED, wording only, at `a73b16a6f1a1ddcb4b75c06a3e285b9b1f82e6ec` ([round 1](#review-corrections-brc-r4-round-1)) and READY FOR FINAL REVIEW at the approved head. **Not implemented;** no merge, Production read, backup, data step or release is approved. BRC-r3 was approved for architecture only (Maroine, 2026-12-07, at head `a5d42e55c69c1d743244ed000a5661e617538e91`, in the owner's words « Approve as recommended », D1–D10 = A; see the [approval record](#approval-record)). **Not implemented;** no merge, Production read, backup, data step or release is approved. Revision **BRC-r3** (2026-12-07), re-reviewed READY FOR FINAL REVIEW: BRC-r2 answered the independent review of BRC-r1, and BRC-r3 corrects wording only after the re-review ([review corrections](#review-corrections-brc-r2), [second round](#review-corrections-brc-r3)). Owner: Maroine. Risk tier: **3** (a settings record that pages shown before sign-in and outgoing e-mails read; a file upload; a migration on Production that re-creates four existing security functions; a new privileged server-side read). Baseline: `origin/main` `e8b9c6e6f664e754653f44d03ccf63232ee6efcf` (PR #254), latest migration 146 on `main` and, as the [ledger](../../ai/SAAS_LEDGER.md) records, on Production; next free number **147** (re-verify at implementation). Architecture only: no application code, no migration file and no Production access were made for this plan. Beyond the architecture, nothing here is approved: not an implementation's merge, not a Production read, backup or release. Planned, implemented, merged, deployed and Production-verified are distinct states.
 
 # Owner summary
 
-> **Correction proposed on 2026-12-08 (BRC-r4, not approved).** Risk 6 below is withdrawn: pages cannot be prepared at each visit, because a page prepared that way repeats its own address, and an e-mail link's one-time code is in that address. Pages stay prepared in advance and ask for the name and logo when they open. Two new decisions for you, D11 and D12. Read the [summary of the correction](#owner-summary-of-the-correction) first; the text below is the plan as you approved it.
+> **Correction BRC-r4, approved by the owner for architecture only on 2026-12-08.** Risk 6 below is withdrawn: pages cannot be prepared at each visit, because a page prepared that way repeats its own address, and an e-mail link's one-time code is in that address. Pages stay prepared in advance and ask for the name and logo when they open. Its two decisions, D11 and D12, were answered A. Read the [summary of the correction](#owner-summary-of-the-correction) first; the text below is the plan as approved on 2026-12-07, and the correction prevails where they differ.
 
 **Branding and contacts from settings.** This is item 3(b) of the SaaS queue, the second « Essentiel » outcome of your [brief](../../saas-decisions-brief.md). Today the centre's name, tagline, logo, address, phones, e-mail and website are typed into the code in about fifty places across some thirty files. After this work they come from one record that the director edits in Paramètres, so a second centre never shows « English Hills ».
 
@@ -53,7 +53,7 @@
 3. **This migration is not purely additive,** unlike 146: it re-creates four existing functions. The rebuilt texts differ from the current ones only by the two fixed values, and a test proves it. This is why the plan recommends a fresh proved backup before 147 (decision D9). The latest proved backup is still the kit of 2026-11-30, three releases ago.
 4. **The help guide stays English Hills'.** Its two name mentions follow the settings, but its 33 screenshots show English Hills' screens and its text describes English Hills' way of working (decision D8). A guide for client centres is its own item before the pilot.
 5. **A few « English Hills » remain on purpose, none visible to a client centre's users:** the receipt (item 3(c)); the CRM's technical label sent to Meta (the CRM is off in client copies); the online classroom's observer label, inside the online database functions (not touched; to settle before online is offered to a client); internal technical names that no screen shows.
-6. **Pages are prepared at each visit instead of once when the application is built.** Today the sign-in page and the frames of the other pages are built once per deployment. To show a name that the director can change, they are prepared on the server at each visit, with the record kept in memory so that the database is not asked each time. The implementation measures the difference and stops if a delay is visible. *(Withdrawn by the proposed [correction BRC-r4](#statements-of-brc-r3-that-are-withdrawn).)*
+6. **Pages are prepared at each visit instead of once when the application is built.** Today the sign-in page and the frames of the other pages are built once per deployment. To show a name that the director can change, they are prepared on the server at each visit, with the record kept in memory so that the database is not asked each time. The implementation measures the difference and stops if a delay is visible. *(Withdrawn by [correction BRC-r4](#statements-of-brc-r3-that-are-withdrawn).)*
 7. **A new centre's database starts with English Hills' values** until the « new center » script (item 4) replaces them, exactly as for the module switches. That script must set the identity, the logo and the e-mail templates before anyone signs in.
 
 ---
@@ -202,7 +202,7 @@ File `supabase/migrations/147_centre_identity.sql` (number re-verified at implem
 ## Reading it in the application
 
 - **One server reader** (`src/lib/centre/server.js`, server-only): calls `get_centre_identity()` with the existing privileged server client and returns a plain object of public fields. Its result is kept in the framework's shared server cache under one tag, refreshed when the director saves and at most five minutes old otherwise.
-- **Rendered at request time, never at build time.** *(Withdrawn by the proposed [correction BRC-r4](#statements-of-brc-r3-that-are-withdrawn).)* Today `src/app/layout.jsx` exports a fixed `metadata` object and calls nothing that depends on the request, and no page under `src/app` declares a rendering mode (only API routes do), so the framework prepares the root layout and pages such as `/privacy` once, during the build. With the identity in the root layout, that would mean a database read during the build, or the neutral fallback written into the built pages. The design therefore marks the read as request-time: the reader waits for the framework's request-time marker (`connection()` of `next/server` in the installed 15.5 line; confirmed in prerequisite 5) before it reads, and the root layout builds its title in a function, not in a fixed object. Consequences, stated plainly: every route under the root layout is rendered on the server at each request instead of being served as a prebuilt file; the build makes no database request and passes with the database unreachable, as it does today; no file under the build's prerendered output (the prerendered pages: their HTML and page data) contains a centre's name, a contact or the fallback. Timed regeneration of prebuilt pages was considered and refused: a build without the database would publish the fallback until the first regeneration, and a build with the database breaks the rule above.
+- **Rendered at request time, never at build time.** *(Withdrawn by [correction BRC-r4](#statements-of-brc-r3-that-are-withdrawn).)* Today `src/app/layout.jsx` exports a fixed `metadata` object and calls nothing that depends on the request, and no page under `src/app` declares a rendering mode (only API routes do), so the framework prepares the root layout and pages such as `/privacy` once, during the build. With the identity in the root layout, that would mean a database read during the build, or the neutral fallback written into the built pages. The design therefore marks the read as request-time: the reader waits for the framework's request-time marker (`connection()` of `next/server` in the installed 15.5 line; confirmed in prerequisite 5) before it reads, and the root layout builds its title in a function, not in a fixed object. Consequences, stated plainly: every route under the root layout is rendered on the server at each request instead of being served as a prebuilt file; the build makes no database request and passes with the database unreachable, as it does today; no file under the build's prerendered output (the prerendered pages: their HTML and page data) contains a centre's name, a contact or the fallback. Timed regeneration of prebuilt pages was considered and refused: a build without the database would publish the fallback until the first regeneration, and a build with the database breaks the rule above.
 - **A failed read is never kept.** The cached function throws when the read fails, so nothing is stored; the fallback is applied outside the cache, for that one render; the next request reads again.
 - **Server components and page titles** call the reader. The root layout builds the title from the short name and passes the object to one client provider.
 - **Client components** read it from that provider (`useCentre()`), signed in or not. No client code queries the database for identity; `src/lib/centerInfo.js` and the browser copy `eh_center_info` are removed.
@@ -214,7 +214,7 @@ File `supabase/migrations/147_centre_identity.sql` (number re-verified at implem
 
 ## What an anonymous visitor may see
 
-Exactly the fields the public pages render: name, short name, tagline, logo, address, city, phones, WhatsApp, opening hours text, e-mail, website and the two social links. These are a centre's public contact details. They are delivered inside the page; no route or function returns the record as data to an anonymous caller *(this sentence is withdrawn by the proposed [correction BRC-r4](#what-an-anonymous-visitor-can-reach); the fields are unchanged)*. `staff_email_domain`, `updated_by` and the activity log are never sent to a browser.
+Exactly the fields the public pages render: name, short name, tagline, logo, address, city, phones, WhatsApp, opening hours text, e-mail, website and the two social links. These are a centre's public contact details. They are delivered inside the page; no route or function returns the record as data to an anonymous caller *(this sentence is withdrawn by [correction BRC-r4](#what-an-anonymous-visitor-can-reach); the fields are unchanged)*. `staff_email_domain`, `updated_by` and the activity log are never sent to a browser.
 
 ## The logo
 
@@ -267,7 +267,7 @@ Against [SECURITY_RULES](../../ai/SECURITY_RULES.md):
 
 # Invariants
 
-*The proposed [correction BRC-r4](#invariants-after-the-correction) rewords invariants 1, 3 and 9 and adds 10 and 11.*
+*[Correction BRC-r4](#invariants-after-the-correction) rewords invariants 1, 3 and 9 and adds 10 and 11.*
 
 1. With the seed, every page, printed document, platform e-mail (headers included) and portal label is identical to the baseline, **except the differences that step B2 listed and the owner accepted, field by field and surface by surface, in the approval of step B5**. In the tests, where the stored card is under control: with a stored row equal to the code's values, nothing differs; with no stored row, the only difference outside the settings card is the Reply-To of staff e-mails (difference (c) of the seed), pinned by a test. The settings card itself is excluded from this comparison: it changes by design (the record's values in place of its built-in defaults, so the pages' phone and empty social links instead of placeholders, the three new fields of D1 and the logo picker) and has its own tests.
 2. With another identity and logo set, no page, document or e-mail in scope shows « English Hills », its domain, its address, its tagline or its logo.
@@ -357,7 +357,7 @@ At implementation: [SECURITY_RULES](../../ai/SECURITY_RULES.md) (the identity re
 
 # Owner decisions required
 
-*D1–D10 below were answered A on 2026-12-07 and stand. The proposed correction adds [D11 and D12](#owner-decisions-for-the-correction), which are open.*
+*D1–D10 below were answered A on 2026-12-07 and stand. Correction BRC-r4 added [D11 and D12](#owner-decisions-for-the-correction), answered A on 2026-12-08.*
 
 Each: the question, the options, what follows, the recommendation, what it blocks.
 
@@ -448,9 +448,9 @@ Re-review of BRC-r2 at head `08532eee5f409e99a85387f41665e2c6d03f8251` (2026-12-
 
 Decisions D1–D10 are unchanged.
 
-# Correction BRC-r4 (PROPOSED)
+# Correction BRC-r4
 
-**Not approved.** Written on 2026-12-08 at the owner's request (« Yes, correct the plan », as the coordinator relayed it), from `origin/main` `3f802522237d1bde8010fae6fd1229077d8ebc79`. Tier 3, documents only: no application code, no migration, no Production access, and the implementation branch was read, not edited. Where this section and the BRC-r3 text above disagree, the BRC-r3 text is the approved one and this section is the proposal; the parts of BRC-r3 [withdrawn below](#statements-of-brc-r3-that-are-withdrawn) must not be built in the meantime.
+**APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-12-08; [approval record](#approval-record-of-correction-brc-r4)). Not implemented. Written on 2026-12-08 at the owner's request (« Yes, correct the plan », as the coordinator relayed it), from `origin/main` `3f802522237d1bde8010fae6fd1229077d8ebc79`. Tier 3, documents only: no application code, no migration, no Production access, and the implementation branch was read, not edited. Where this section and the BRC-r3 text above disagree, this section prevails since its approval; the parts of BRC-r3 [withdrawn below](#statements-of-brc-r3-that-are-withdrawn) are not built.
 
 ## Owner summary of the correction
 
@@ -510,7 +510,7 @@ The correction answers points 3 and 4 with a written rule, a test over every rou
 | Test strategy, « Build and rendering » | « every route that shows identity is marked dynamic » | Replaced by the [rule's test](#the-rendering-rule-and-its-test) |
 | Acceptance 5 and 6; prerequisite 5 | The page-rendering measurement; « every identity-showing route dynamic »; the three mechanisms | [Replaced](#contract-changes) |
 | Stop conditions | « The identity read, the change to rendering at each request, or the logo request adds a visible delay » | Reworded, and four added ([stop conditions](#contract-changes)) |
-| [ADR-021](../decisions/ADR-021-centre-identity.md), point 3 and the fourth consequence | « places the values in the page »; « rendered on the server at each request » | Correction proposed in the ADR |
+| [ADR-021](../decisions/ADR-021-centre-identity.md), point 3 and the fourth consequence | « places the values in the page »; « rendered on the server at each request » | Corrected in the ADR |
 
 Everything else in BRC-r3 stands as approved: the record and migration 147, the seed rule and D10, the commands, the logo and its rules, the settings card, the e-mails, the four re-created functions, the release steps and their gates, the recovery, the split into two pull requests.
 
@@ -566,7 +566,7 @@ This replaces « Reading it in the application » and « Caching » of BRC-r3.
 
 ### The rendering rule and its test
 
-Proposed as a standing rule of the repository, in [ADR-022](../decisions/ADR-022-prebuilt-pages-and-the-query.md) and, at implementation, in [SECURITY_RULES](../../ai/SECURITY_RULES.md). It is not limited to this item.
+A standing rule of the repository, in [ADR-022](../decisions/ADR-022-prebuilt-pages-and-the-query.md) and, at implementation, in [SECURITY_RULES](../../ai/SECURITY_RULES.md). It is not limited to this item.
 
 - **R1 — a page that can be opened without a session is prebuilt.** Today: `/login`, `/auth/confirm`, `/inscription-compte`, `/inscription`, `/privacy`, `/unauthorized`. It is never rendered per request and never rebuilt by the server after the build. Its answer is the same bytes whatever the query.
 - **R2 — no answer to an anonymous request contains a value taken from its query,** in its body or in a header, **with two pinned exceptions.** The rule covers pages, redirects (the middleware builds `returnTo` from the path alone) and route handlers. The two exceptions exist on `main` today, neither is a leak, and each needs something an anonymous caller cannot make up:
@@ -663,6 +663,19 @@ Independent review of BRC-r4 at head `a73b16a6f1a1ddcb4b75c06a3e285b9b1f82e6ec` 
 | Note — « 56 pages » | Agreed: 55 page files and the framework's not-found page | Corrected |
 | Note — two stale lines of the ledger copy | Confirmed | Corrected in this pull request's copy |
 
+## Approval record of correction BRC-r4
+
+**APPROVED, ARCHITECTURE ONLY.** Written by the plan's author on the coordinator's instruction; the owner's words and the review verdict are as the coordinator recorded and relayed them ([ledger](../../ai/SAAS_LEDGER.md), entries of 2026-12-08). This commit adds the record and the status lines only; the design, the rendering rule, the invariants, the manifest, the acceptance, the stop conditions and the release steps are the reviewed text.
+
+- **Approver and date:** Maroine (owner), 2026-12-08.
+- **Revision and exact head:** BRC-r4 at `53d597828691c436cec5d761e0e26c9d98f8d75e` (Verify run 48048460740 green).
+- **Independent review:** READY FOR FINAL REVIEW on that head (2026-12-08, second round), launched by the owner, no blocking or important finding, no test gap, notes corrected; after CHANGES REQUIRED, wording only, at `a73b16a6f1a1ddcb4b75c06a3e285b9b1f82e6ec` ([round 1](#review-corrections-brc-r4-round-1)).
+- **Owner's words:** « Approve as recommended ».
+- **Answers: D11 = A and D12 = A.** **D11:** every page stays prepared in advance and asks for the centre's name, logo and contacts when it opens. **D12:** the two browser-tab titles that are the centre's name today become « Administration » and « Confirmation ». **D1–D10 stand as answered on 2026-12-07 (all A).**
+- **What the owner was told before answering,** in plain words: what D11 = A gives up (a director's change reaches other people's screens within ten minutes at most; one address of the application answers the centre's public details to anyone; no name or contacts in a browser without JavaScript), and that the correction puts the four named test edits in the contract, including the `[digest]` segment in `scripts/test-rum-scrub.mjs`, allowed under `src/app/api/` only.
+- **D9 can still change:** the backup is step B4, with its own gate; the owner may answer differently at release time, and the release record then says so.
+- **Scope of the approval:** the architecture correction only, at the reviewed head. Implementation may resume from the corrected contract once this pull request is merged. **Not approved:** the merge of this pull request (#257), the merge of #256 or of any implementation pull request, the read-only pre-checks (B2), the owner's choices on B2's lines (B3), the backup (B4), the release of migration 147 (B5), any other Production read or data step; each still needs the owner's own explicit approval.
+
 ## Verified against the framework, and what was not
 
 Next.js 15 documentation (the versioned pages, read 2026-12-08) and the installed 15.5.29:
@@ -675,7 +688,7 @@ Next.js 15 documentation (the versioned pages, read 2026-12-08) and the installe
 
 ## Owner decisions for the correction
 
-**D1–D10 stand as answered (all A).** None is changed by the correction. Two decisions are open: D11 and D12. D5 (what the sign-in page shows) is met in the same way. D9 (the backup) and D10 (the first values) concern the database, which does not change.
+**D1–D10 stand as answered (all A).** None is changed by the correction. D11 and D12 were answered A on 2026-12-08 ([approval record](#approval-record-of-correction-brc-r4)). D5 (what the sign-in page shows) is met in the same way. D9 (the backup) and D10 (the first values) concern the database, which does not change.
 
 **D11 — How pages get the centre's name and logo.**
 A page can no longer be prepared at each visit, so the name and logo cannot be inside the page when it arrives.
@@ -704,7 +717,7 @@ Two titles are the centre's name itself today: « English Hills — Admin » on 
 
 ## IMPLEMENTATION CONTRACT
 
-*The proposed [correction BRC-r4](#contract-changes) changes prerequisite 5, the manifest, acceptance 5 and 6 and two stop conditions, and adds acceptance 8 and 9. Until it is approved, implementation is held.*
+*[Correction BRC-r4](#contract-changes), approved on 2026-12-08, changes prerequisite 5, the manifest, acceptance 5 and 6 and two stop conditions, and adds acceptance 8 and 9. The contract is this text as changed there; implementation resumes from it once the correction's pull request is merged.*
 
 Written for D1–D10 = A. If the owner answers otherwise, the contract is revised before implementation starts. Implementation starts only after the owner's approval is recorded above and this pull request is merged.
 
