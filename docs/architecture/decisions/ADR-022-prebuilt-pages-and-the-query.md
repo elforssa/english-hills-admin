@@ -18,10 +18,10 @@
 ## Decision (proposed)
 
 1. **A page that can be opened without a session is prebuilt.** It is never rendered per request and never rebuilt by the server after the build.
-2. **No answer to an anonymous request contains a value taken from its query,** in its body or in a header: pages, redirects and route handlers alike.
+2. **No answer to an anonymous request contains a value taken from its query,** in its body or in a header: pages, redirects and route handlers alike. **Two exceptions are pinned,** each needing something an anonymous caller cannot make up: the Meta webhook answers `hub.challenge` when the verify token equals the deployment's secret, as Meta's subscription check requires; and the sign-in callback, after a successful code exchange, redirects to the `next` path when it is a path of the application that the role may open. A further exception needs an architecture decision.
 3. **The pages rendered per request are a fixed, pinned list,** each behind a session. The list grows only by an architecture decision, and no secret is ever put in the query of one of them.
 4. **No layout reads the request or the database.** Data that every page needs is delivered by a route, not by rendering.
-5. **A test enforces 1 to 4 for every route of the build,** by a census of rendering modes against a pinned list and by a marked request to every page and `GET` route, signed out and with each role.
+5. **A test enforces 1 to 4 for every route of the build,** by a census of rendering modes against a pinned list and by a marked request to every page and `GET` route, signed out and with each role; each exception of point 2 is pinned with its exact expected answer.
 6. **A change of rendering or caching mode is a security-relevant change.** Its plan states what the framework adds to the answer beyond the application's own markup, and measures it.
 
 ## Consequences
