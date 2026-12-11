@@ -76,6 +76,9 @@ export default function CentreIdentityCard({ isDirector }) {
     else setLoadError(result.data?.error || 'Informations indisponibles. Réessayez plus tard.');
   }, [setCentre]);
   useEffect(() => { load(); }, [load]);
+  // After a save, an upload or a removal, this browser's saved copy of the read route (kept five
+  // minutes) is replaced, so a full reload shows the new values too (review I2 of PR #256).
+  const refreshSavedCopy = () => fetch('/api/branding/identity', { cache: 'reload', credentials: 'same-origin' }).catch(() => {});
   useEffect(() => () => { if (pending?.previewUrl) URL.revokeObjectURL(pending.previewUrl); }, [pending]);
 
   const afterConflict = (result) => {
@@ -104,7 +107,7 @@ export default function CentreIdentityCard({ isDirector }) {
     }
     toast.success('Informations du centre mises à jour');
     setDraft(null);
-    await load();
+    await Promise.all([load(), refreshSavedCopy()]);
   };
 
   const pickLogo = async (event) => {
@@ -126,7 +129,7 @@ export default function CentreIdentityCard({ isDirector }) {
     if (!result.ok) return afterConflict(result);
     toast.success('Logo enregistré');
     setPending(null);
-    await load();
+    await Promise.all([load(), refreshSavedCopy()]);
   };
 
   const removeLogo = async () => {
@@ -136,7 +139,7 @@ export default function CentreIdentityCard({ isDirector }) {
     setBusy(false);
     if (!result.ok) return afterConflict(result);
     toast.success('Logo retiré');
-    await load();
+    await Promise.all([load(), refreshSavedCopy()]);
   };
 
   if (loadError) return <div className="bg-card border border-border rounded-xl p-6 text-sm text-muted-foreground" role="alert">{loadError}</div>;

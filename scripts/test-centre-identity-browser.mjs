@@ -65,16 +65,18 @@ async function createUser(key, role) {
   sql(`update public.profiles set role=${q(role)}, full_name=${q(`Synthetic ${key}`)} where id=${q(id)}`);
   users[key] = { id, email };
 }
-async function newPage() {
+// cache: true leaves the context unrouted, because routing in Playwright turns the HTTP cache
+// off (review T1 of PR #256); such a context sees the read route's five-minute copy as people do.
+async function newPage({ cache = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 },
     // The app's CSP names the default local API port only; a private stack on other ports needs the bypass.
     bypassCSP: stack.apiPort !== '54321' });
-  await context.route('**/*', route => ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
+  if (!cache) await context.route('**/*', route => ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   const page = await context.newPage(); page.setDefaultTimeout(30000);
   return { context, page };
 }
-async function signIn(key) {
-  const { context, page } = await newPage();
+async function signIn(key, options) {
+  const { context, page } = await newPage(options);
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.goto(app + '/login'); await page.waitForLoadState('networkidle');
     await page.getByLabel('Adresse email', { exact: true }).fill(users[key].email);
@@ -204,7 +206,17 @@ try {
   await createUser('admin', 'admin');
 
   // ── 3. The director changes the record ──
-  const dir = await signIn('director');
+  // A cached anonymous browser holds the read route's answer from before the change (I1, T1).
+  // Its first load keeps the read route's answer but not the picture (blocked through CDP, which
+  // leaves the cache on), as for a browser that has not shown the logo itself yet.
+  const stale = await newPage({ cache: true });
+  const cdp = await stale.context.newCDPSession(stale.page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setBlockedURLs', { urls: ['*/api/branding/logo/*'] });
+  await stale.page.goto(app + '/login');
+  await stale.page.locator('[data-centre-state="loaded"]').first().waitFor({ state: 'attached', timeout: 20000 });
+  await cdp.send('Network.setBlockedURLs', { urls: [] });
+  const dir = await signIn('director', { cache: true });
   director = dir;
   await dir.page.goto(app + '/settings');
   const card = dir.page.getByTestId('centre-identity-card');
@@ -245,6 +257,23 @@ try {
     headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' } });
   assert.equal(r.status(), 403, 'cross-origin save refused');
   assert.equal(logoSha(), newSha, 'refused uploads changed nothing');
+  // I2: a full reload of the director's own cached browser shows the new values and logo.
+  await dir.page.goto(app + '/login');
+  await dir.page.reload();
+  await dir.page.waitForFunction(t => document.title === t, `Short ${run.slice(-8)} — Admin`);
+  assert.ok((await dir.page.locator('body').innerText()).includes(`Tagline ${run}`), 'reload: new tagline');
+  await dir.page.locator(`img[src="/api/branding/logo/${newSha}"]`).first().waitFor({ timeout: 20000 });
+  // I1: the other cached browser reloads within five minutes: its saved answer names the old
+  // logo, which now answers 404; the short name shows as text, no broken image.
+  const staleLogoAnswers = [];
+  stale.page.on('response', x => { if (x.url().includes('/api/branding/logo/')) staleLogoAnswers.push(x.status()); });
+  await stale.page.reload();
+  await stale.page.locator('[data-centre-logo="text"]').first().waitFor({ timeout: 20000 });
+  assert.equal(await stale.page.locator(`img[src="/api/branding/logo/${seedLogo}"]`).count(), 0, 'no broken image');
+  assert.deepEqual(staleLogoAnswers, [404], 'the saved answer named the old logo, which answers 404');
+  await stale.context.close();
+  await dir.page.goto(app + '/settings');
+  console.log('PASS cached browsers: the director\'s reload shows the new values; another browser shows the short name instead of a broken logo');
   console.log('PASS director saves name, short name, tagline and logo; SVG, renamed text and oversized refused by the card and the route; cross-origin refused');
 
   // The director's own screen changes at once (the card hands the values to the provider).

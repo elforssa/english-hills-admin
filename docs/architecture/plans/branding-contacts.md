@@ -842,3 +842,13 @@ Production round trips were not measured.
 - That the refresh on save reaches every server instance on the host.
 - The browser cache of the read route on real devices.
 - Any Production behaviour.
+
+**Review round 1 (2026-12-11, reviewing head `736537d9`: CHANGES REQUIRED, no blocking finding).** The branch was rebased onto `747e975`.
+
+- **I1 — an old logo address showed a broken image.** A browser that holds the read route's previous answer asks for the old logo, and the logo route answers 404. `CentreLogo` now shows the short name as text when the image fails to load, as when there is no logo.
+- **I2 — a full reload brought the old values back on the director's screen.** After a save, an upload or a removal, the settings card now asks `/api/branding/identity` again with `cache: 'reload'`. This replaces the browser's saved copy. Other browsers keep the accepted wait of up to ten minutes.
+- **T1 — the browser test could not see the browser's cache.** Routing in Playwright turns the HTTP cache off, so the walk-through now has cached contexts that are not routed:
+  - The director saves, then reloads, and must see the new title, tagline and logo.
+  - Another browser kept the earlier answer without the picture: the picture was blocked through CDP on its first load, which leaves the cache on. When it reloads, the old logo answers 404, and it must show the short name as text, with no broken image.
+  - Without the two fixes, this check fails on the director's reload (the old title).
+- **Minor.** The comment at the migration's logo seed now names `scripts/test-centre-identity.sql`.
