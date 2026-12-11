@@ -763,3 +763,82 @@ The [stop conditions](#stop-conditions), plus: any need for a path outside the m
 ### Docs and status reporting
 
 Update the documents listed under « Documentation to update » for the implementation state. Hand off with the fields of [AGENTS](../../../AGENTS.md#implementation-handoff).
+
+## Implementation record — pull request 1 (#256)
+
+Branch `claude/feat-centre-identity-147-09d611`, rebased onto `abf7c17` (the merge of BRC-r4); the earlier BRC-r3 head and its stop are described in [the defect](#the-defect). Local only: no Production read, migration 147 applied only to a private local stack. Not merged, not released.
+
+**Prerequisites.**
+- **1.** 147 is free on `origin/main`.
+- **3.** The four functions' latest bodies are migration 123's, with the digests of the classification fixture.
+- **5 (BRC-r4).** All checked by a build and by the tests below:
+  - the page table equals the census;
+  - a `force-dynamic` route handler is not run by the build (zero database connections);
+  - `unstable_cache` and `revalidateTag` work from route handlers (a save is visible at the next uncached read);
+  - a read that throws is not kept.
+- **The mode change.** Nothing changes mode. The marked-request probe below measures what the framework adds to each answer.
+
+**Built.**
+- Migration 147 and its restore script, unchanged from the BRC-r3 head.
+- The server reader, with no `connection()`, imported only under `src/app/api/`.
+- `GET /api/branding/identity`.
+- A three-state provider (`loading`, `loaded`, `unavailable`).
+- The group A pages: `/inscription` and `/privacy` stay server components, with identity lines from `src/lib/centre/PublicIdentity.jsx`.
+- The menu, the three portal pages, the settings card and its hand-off to the provider.
+- Fixed, centre-neutral titles (D12 = A): « Administration », « Confirmation », « Politique de confidentialité », « Inscriptions au centre », « Guide Accueil ». Once loaded, the provider restores today's forms with the short name.
+- The rendering rule's test and fixture.
+- The four contract test edits.
+
+**Deviation from the split table.** One help-guide heading moved from PR 2 to PR 1 so that acceptance 6 holds; coordinator decision 2026-12-11. The heading is « <short name> · Espace Accueil » (`GuideEyebrow`), and has the same three states. The other help-guide mentions stay in PR 2.
+
+**Results (local, synthetic data).**
+- **Unchanged and passing:** the SQL suite, the equivalence test, the 146 → 147 rehearsal with its 13 seed shapes, and the unit tests.
+- **Build with the database unreachable:** 0 connections. The page table equals the census: 43 built in advance, 13 per request. 129 prerendered files hold no centre value and carry the neutral titles.
+- **Rendering rule:** passes.
+  - Census.
+  - 738 marked probes: 56 pages and 26 route handlers × 9 roles.
+  - The Meta webhook's three cases and the sign-in callback's three cases.
+  - The source check.
+- **Middleware suite:** passes, with the title assertion now « Confirmation » (16 294 checks).
+- **`npm test`:** passes.
+- **Browser walk-through:** passes twice in a row, leaving the data as found. It covers:
+  - the three states;
+  - the read route's answer;
+  - acceptance 9: 21 requests, none with the value, no Auth request;
+  - the director's own screen at once, and another browser at its next load;
+  - refusals;
+  - a failed read: 503 `no-store`, never kept.
+
+**Probe (acceptance 8)**, next to [the defect](#the-defect). The table counts how often a made-up value comes back on this head:
+
+| Request, signed out | This head (body / headers) |
+| --- | --- |
+| `/auth/confirm?token_hash=<value>&type=recovery` | 0 / 0 |
+| `/auth/confirm#access_token=<value>` | 0 / 0 |
+| `/login?code=<value>`, `/login?error_description=<value>` | 0 / 0 |
+| `/inscription-compte?code=<value>`, `?token_hash=<value>` | 0 / 0 |
+| `/inscription?token=<value>`, `/privacy?x=<value>` | 0 / 0 |
+| `/unauthorized?x=<value>` | 0 / 0 |
+| `/login/callback?code=<value>` (307) | 0 / 0 |
+| `/dashboard?x=<value>` (307) | 0 / 0 |
+| `/api/branding/identity?token_hash=<value>` | 0 / 0 |
+
+**Measured costs (acceptance 5; local stack, median of 40 requests unless stated).**
+
+| What | Median | p90 |
+| --- | --- | --- |
+| Identity read, uncached (`get_centre_identity` through PostgREST) | 1.8 ms | 2.4 ms |
+| Read route, signed out (cached read) | 2.4 ms | 3.0 ms |
+| Read route, signed in (cached read and the middleware's Auth call) | 6.8 ms | 8.1 ms |
+| Logo route, signed out / signed in | 7.3 / 11.4 ms | 8.1 / 12.4 ms |
+| `/login`, prebuilt | 2.3 ms | 2.9 ms |
+| Sign-in page: first paint to name and logo shown (15 loads; upper bound) | 83 ms | 89 ms |
+
+Production round trips were not measured.
+
+**Facts found.** `loginDestination` accepts `/finance` as `next` for a parent, and the middleware then sends the parent to their home page. This is existing behaviour, not changed here. The probe's « may not open » case therefore uses a director-only path.
+
+**Not verified.**
+- That the refresh on save reaches every server instance on the host.
+- The browser cache of the read route on real devices.
+- Any Production behaviour.

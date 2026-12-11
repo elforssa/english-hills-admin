@@ -186,3 +186,14 @@ RCC-A2 ([record](../architecture/plans/completed/rcc-a2-enrollment-ux-hardening.
 - **Read projection.** `crm_get_enrollment_context` adds `linked_student`, using fields `crm_find_student_candidates` already exposes. The result gains `enrollment_followup` with the server civil time.
 - **Unchanged.** Locks, replay ordering, follow-up semantics, conversion, finance, grants/RLS and the guarded task/command functions. The hint convention is enrollment-specific; making it CRM-wide would need an ADR.
 - **Enrollment at payment** (migration 127, released 2026-11-05): `crm_start_enrollment` keeps this vocabulary but accepts only `initial_status` Confirmed, refuses `group_id` and loses its `authenticated` grant; the browser reaches it through `crm_enroll_and_collect`, which adds the hints `eap.payment_required` and `eap.program_not_enrollable`.
+
+## Centre identity in the browser (BRC-r4, PR #256, not merged)
+
+Every page stays built in advance. On each full page load, the client provider (`src/lib/centre/CentreProvider.jsx`) asks `GET /api/branding/identity` once and holds one of three states:
+- **loading:** the identity's places stay empty;
+- **loaded:** the record;
+- **unavailable:** the neutral fallback.
+
+The route reads the record through `src/lib/centre/server.js`, which is imported by route handlers only. That read is cached by `unstable_cache` under the tag `centre-identity` for at most five minutes, and dropped when the director saves. The browser keeps the route's answer for five minutes, so another browser sees a change within ten minutes at most.
+
+Prebuilt titles carry no centre name; the provider adds the short name once the identity is loaded. The census, the marked-query probe and the measured costs are in the [plan's implementation record](../architecture/plans/branding-contacts.md#implementation-record--pull-request-1-256).
