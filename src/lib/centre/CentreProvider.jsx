@@ -4,7 +4,7 @@
 // one of three states — 'loading' (empty places, no neutral text), 'loaded' (the record),
 // 'unavailable' (the neutral fallback, logged). Moving between pages inside the application
 // does not ask again. The settings card hands a director's saved values to setCentre().
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { FALLBACK_IDENTITY, LOADING_IDENTITY, identityFromRow, titleWithName } from './identity.mjs';
 
 const CentreContext = createContext({ identity: LOADING_IDENTITY, setCentre: () => {} });
@@ -35,11 +35,17 @@ export function CentreProvider({ children }) {
 
   // The prebuilt title is the same for every centre; once loaded, today's form with the
   // short name. The framework rewrites the title on each navigation, so it is watched.
+  // The neutral title the page was served with is kept, so a later change of the short name
+  // (the director's save) is applied to it rather than to the already named title.
+  const titles = useRef({ base: null, applied: null });
   useEffect(() => {
     if (identity.status !== 'loaded') return undefined;
     const apply = () => {
-      const next = titleWithName(document.title, identity.short_name);
-      if (next !== document.title) document.title = next;
+      const current = document.title;
+      if (current !== titles.current.applied) titles.current.base = current; // a new page's own title
+      const next = titleWithName(titles.current.base, identity.short_name);
+      titles.current.applied = next;
+      if (next !== current) document.title = next;
     };
     apply();
     const observer = new MutationObserver(apply);

@@ -46,7 +46,9 @@ const files = [];
 (function walk(dir) { for (const e of readdirSync(dir)) { const p = join(dir, e); if (statSync(p).isDirectory()) walk(p); else files.push(p); } })(app);
 const rendered = files.filter(f => /\.(html|rsc|body|meta)$/.test(f));
 assert.ok(rendered.length > 40, 'prerendered output present');
-const MARKERS = ['English Hills', 'english-hills', 'Espace en ligne', '+212', '212664239091', 'Almaz', 'Casablanca', 'Learn Today', '/api/branding/logo/', 'eh-logo.png'];
+// The seeded record's own values (not generic words such as the country code or the city's
+// time zone, which the help guide uses for every centre), the fallback and the logo address.
+const MARKERS = ['English Hills', 'english-hills', 'Espace en ligne', '64 23 90 91', '664239091', 'Almaz', 'Hills Business Center', 'Learn Today', '/api/branding/logo/', 'eh-logo.png'];
 for (const f of rendered) {
   const text = readFileSync(f, 'utf8');
   for (const m of MARKERS) assert.ok(!text.includes(m), `${f.slice(app.length)} holds « ${m} » at build time`);
