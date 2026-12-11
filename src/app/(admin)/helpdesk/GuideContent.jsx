@@ -1269,6 +1269,7 @@ export default function GuideContent() {
 <li><span className="ui">Enregistrer</span>.</li>
 </ol>
 </figure>
+<p><b>Changement de niveau</b> (par exemple de Child&nbsp;3 à Child&nbsp;5)&nbsp;: dans la même fenêtre, changez d’abord <span className="ui">Niveau de cette inscription</span>, puis choisissez le groupe du nouveau niveau et cliquez sur <span className="ui">Enregistrer</span>. Ne passez pas par <span className="ui">Retirer</span>&nbsp;: changer le niveau sur la fiche de l’apprenant ne change pas celui de son inscription.</p>
 <p>Le groupe voulu n’apparaît pas, ou l’enregistrement répond «&nbsp;L’année scolaire de l’inscription (…) ne correspond pas à celle du groupe (…).&nbsp;»&nbsp;: le groupe est d’une autre année. Choisissez un groupe de l’année de l’inscription, ou créez-le (<a href="#q8">Q8</a>)&nbsp;; si c’est l’année de l’inscription qui est fausse, demandez à la direction. Détail en <a href="#q9">Q9</a>.</p>
 <h4>Le retirer d’un groupe</h4>
 <p>Ouvrez la page du groupe (<span className="menu">Groupes &amp; niveaux</span>, clic sur le nom) et cliquez sur <span className="ui">Retirer</span> à droite de l’apprenant. Une inscription validée redevient «&nbsp;Inscrit — groupe à affecter&nbsp;» (<a href="#q9">Q9</a>).</p>
@@ -1280,7 +1281,7 @@ export default function GuideContent() {
 </ol>
 </figure>
 <div className="callout warn">
-<strong>Depuis la page du groupe, on n’ajoute pas quelqu’un qui a déjà un groupe</strong><p>Si vous essayez, la plateforme répond «&nbsp;Select an enrollment explicitly&nbsp;». Passez par la fiche de l’apprenant, <span className="ui">Modifier l’inscription</span>. Si vous hésitez, <span className="ui">Retirer</span> d’abord, puis affectez le nouveau groupe.</p>
+<strong>Depuis la page du groupe, on n’ajoute pas quelqu’un qui a déjà un groupe</strong><p>Si vous essayez, la plateforme répond «&nbsp;Select an enrollment explicitly&nbsp;». Passez par la fiche de l’apprenant, <span className="ui">Modifier l’inscription</span>, et changez-y le groupe (et le niveau s’il change). Évitez <span className="ui">Retirer</span> puis réaffecter&nbsp;: l’inscription garde son ancien niveau et le nouveau groupe la refuse.</p>
 </div>
 </article>
 <article className="scn" id="q11">
@@ -1907,6 +1908,10 @@ export default function GuideContent() {
 <tr>
 <td>Un message en anglais&nbsp;: «&nbsp;Student unavailable or stale&nbsp;», «&nbsp;Enrollment unavailable or stale&nbsp;», «&nbsp;Teacher unavailable or stale&nbsp;»</td>
 <td>Quelqu’un a modifié la même fiche en même temps. Rechargez la page et refaites la modification.</td>
+</tr>
+<tr>
+<td>«&nbsp;Ce groupe n’est pas du programme ou du niveau de l’inscription…&nbsp;»</td>
+<td>L’inscription est restée à l’ancien niveau. Ouvrez la fiche › <span className="ui">Modifier l’inscription</span>, changez <span className="ui">Niveau de cette inscription</span>, choisissez le groupe, <span className="ui">Enregistrer</span> (<a href="#q10">Q10</a>).</td>
 </tr>
 <tr>
 <td>«&nbsp;Select an enrollment explicitly&nbsp;»</td>
