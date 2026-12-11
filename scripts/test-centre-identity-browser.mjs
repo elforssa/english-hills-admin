@@ -266,7 +266,7 @@ try {
   // The help guide's heading line (moved into PR 1 so that acceptance 6 holds).
   await dir.page.goto(app + '/helpdesk');
   await dir.page.locator('p.eyebrow[data-centre-state="loaded"]').waitFor({ timeout: 20000 });
-  assert.equal(await dir.page.locator('p.eyebrow').innerText(), `Short ${run.slice(-8)} · Espace Accueil`);
+  assert.equal(await dir.page.locator('p.eyebrow').textContent(), `Short ${run.slice(-8)} · Espace Accueil`);
   await dir.page.waitForFunction(t => document.title === t, `Guide Accueil — Short ${run.slice(-8)}`);
   console.log('PASS the help guide heading and title carry the short name once loaded');
 
