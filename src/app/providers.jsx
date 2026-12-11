@@ -4,9 +4,11 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { AuthProvider } from '@/context/AuthContext';
 import { queryClientInstance } from '@/lib/query-client';
+import { CentreProvider } from '@/lib/centre/CentreProvider';
 
 export default function Providers({ children }) {
   return (
+    <CentreProvider>
     <QueryClientProvider client={queryClientInstance}>
       <AuthProvider>
         {children}
@@ -21,5 +23,6 @@ export default function Providers({ children }) {
         />
       </AuthProvider>
     </QueryClientProvider>
+    </CentreProvider>
   );
 }

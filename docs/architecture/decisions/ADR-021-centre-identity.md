@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-07) with the [branding and contacts plan](../plans/branding-contacts.md), revision BRC-r3 (BRC-r1 was reviewed CHANGES REQUIRED; points 3, 5 and 6 below were made more precise in BRC-r2, and point 3 reworded in BRC-r3). The plan was approved by the owner for architecture only on 2026-12-07 (D1–D10 = A); not implemented. This record stays proposed until the owner accepts it or the implementation is released. **Corrected on 2026-12-08 with BRC-r4,** approved by the owner for architecture only that day (D11 = A, D12 = A): point 3 and the fourth consequence are withdrawn and replaced as written under [Correction with BRC-r4](#correction-with-brc-r4-2026-12-08). Not implemented; the record stays proposed under the same rule.
+**Proposed** (2026-12-07) with the [branding and contacts plan](../plans/branding-contacts.md), revision BRC-r3 (BRC-r1 was reviewed CHANGES REQUIRED; points 3, 5 and 6 below were made more precise in BRC-r2, and point 3 reworded in BRC-r3). The plan was approved by the owner for architecture only on 2026-12-07 (D1–D10 = A); pull request 1 (#256) is implemented to BRC-r4 and not merged or released (see the plan's implementation record). This record stays proposed until the owner accepts it or the implementation is released. **Corrected on 2026-12-08 with BRC-r4,** approved by the owner for architecture only that day (D11 = A, D12 = A): point 3 and the fourth consequence are withdrawn and replaced as written under [Correction with BRC-r4](#correction-with-brc-r4-2026-12-08). Not implemented; the record stays proposed under the same rule.
 
 ## Date
 

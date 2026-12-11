@@ -342,7 +342,7 @@ try {
       assert.equal(r.headers.get('referrer-policy'), 'no-referrer', role + ' /auth/confirm referrer');
       const html = await r.text();
       assert.ok(!html.includes(token), 'the token is not rendered by the server');
-      assert.match(html, /<meta name="robots" content="noindex, nofollow/); assert.match(html, /<title>English Hills<\/title>/);
+      assert.match(html, /<meta name="robots" content="noindex, nofollow/); assert.match(html, /<title>Confirmation<\/title>/);
       for (const path of ['/auth', '/auth/confirmx', '/auth/confirm/x']) {
         const gated = await fetch(app + path, { headers: { Cookie }, redirect: 'manual' });
         const target = expected(role, path);

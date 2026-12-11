@@ -1,0 +1,24 @@
+{
+  "_comment": "Rendering rule R1-R4 (plan BRC-r4, ADR-022). perRequest: the only pages rendered per request, each behind a session (rule R3); the list grows only by an architecture decision. exceptions: the two pinned R2 exceptions. parameterNames: the names the probe sends its made-up value under.",
+  "perRequest": [
+    "/finance/charges/[id]/edit",
+    "/groups/[id]",
+    "/online/[id]",
+    "/online/room/[id]",
+    "/receipts/[id]/delete",
+    "/receipts/[id]/edit",
+    "/receipts/[id]/print",
+    "/students-directory",
+    "/students/[id]",
+    "/students/[id]/edit",
+    "/teacher-portal/online/[id]",
+    "/teachers/[id]",
+    "/teachers/[id]/edit"
+  ],
+  "prebuiltCount": 43,
+  "exceptions": {
+    "metaWebhook": "/api/webhooks/meta/leads",
+    "loginCallback": "/login/callback"
+  },
+  "parameterNames": ["token_hash", "code", "token", "access_token", "error_description", "returnTo", "next", "hub.challenge", "zq_unused_name"]
+}

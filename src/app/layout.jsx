@@ -3,8 +3,10 @@ import Providers from './providers';
 import SpeedInsightsReporter from '@/components/SpeedInsightsReporter';
 
 export const metadata = {
-  title: 'English Hills — Admin',
-  description: 'English Hills Language Center administration platform.',
+  // Prebuilt, the same for every centre (plan BRC-r4, D12 = A): the provider adds the
+  // centre's short name once its identity is loaded.
+  title: 'Administration',
+  description: 'Plateforme d’administration du centre.',
   robots: { index: false, follow: false, nocache: true },
 };
 

@@ -1,10 +1,12 @@
 import Link from 'next/link';
-import Image from 'next/image';
 import { ArrowLeft } from 'lucide-react';
+import { PrivacyController, PrivacyFooter, PrivacyRightsAddress, PublicLogo } from '@/lib/centre/PublicIdentity';
 
+// The centre named as data controller comes from its identity record (plan BRC-r3); the page
+// is prebuilt and its identity lines are client components of src/lib/centre (plan BRC-r4).
 export const metadata = {
-  title: 'Politique de confidentialité — English Hills',
-  description: 'Politique de confidentialité et traitement des données personnelles d\'English Hills Language Center.',
+  title: 'Politique de confidentialité',
+  description: 'Politique de confidentialité et traitement des données personnelles du centre.',
 };
 
 export default function PrivacyPolicy() {
@@ -21,7 +23,7 @@ export default function PrivacyPolicy() {
         </div>
 
         <div className="text-center mb-8">
-          <Image src="/eh-logo.png" alt="English Hills" width={140} height={56} priority className="h-14 w-auto mx-auto mb-4" />
+          <PublicLogo />
           <h1 className="text-2xl font-bold" style={{ color: 'var(--brand)' }}>Politique de confidentialité</h1>
           <p className="text-gray-500 text-sm mt-1">Informations sur le traitement des données</p>
         </div>
@@ -29,7 +31,7 @@ export default function PrivacyPolicy() {
         <div className="bg-white rounded-2xl shadow-lg p-8 prose prose-sm max-w-none text-gray-700">
           <h2 className="text-lg font-semibold text-gray-900 mt-0">1. Responsable du traitement</h2>
           <p>
-            English Hills Language Center, sis à Almaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca, Maroc,
+            <PrivacyController />
             est responsable du traitement de vos données personnelles collectées lors de votre inscription
             au centre et via les services associés.
           </p>
@@ -84,13 +86,7 @@ export default function PrivacyPolicy() {
             d&apos;opposition et de suppression de vos données personnelles. Pour exercer ces droits,
             adressez votre demande à&nbsp;:
           </p>
-          <p className="font-medium">
-            English Hills Language Center<br />
-            Almaz 2, Hills Business Center<br />
-            Bâtiment B, Bureau 6<br />
-            Casablanca, Maroc<br />
-            Email&nbsp;: <a href="mailto:contact@english-hills.com" className="text-primary underline">contact@english-hills.com</a>
-          </p>
+          <PrivacyRightsAddress />
           <p>
             Vous pouvez également introduire une réclamation auprès de la Commission Nationale
             de Contrôle de la Protection des Données à Caractère Personnel (CNDP) — <a
@@ -108,7 +104,7 @@ export default function PrivacyPolicy() {
           </p>
 
           <p className="text-xs text-gray-400 mt-8 pt-4 border-t border-gray-200">
-            English Hills Language Center · Almaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca
+            <PrivacyFooter />
           </p>
         </div>
       </div>

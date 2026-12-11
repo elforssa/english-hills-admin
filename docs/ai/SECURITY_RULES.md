@@ -196,3 +196,17 @@ The owner-approved [UIF-r1a](../architecture/plans/english-hills-ui-foundation.m
 ## RCC-r1 boundary
 
 The approved [RCC-r1](../architecture/plans/completed/rcc-r1-receptionist-crm-completion.md) receptionist work adds no permission, role capability, finance authority, enrollment-confirmation authority or Meta/lifecycle authority. Any change to `crm_security.command` must preserve its latest cumulative definition (migration 103), including lifecycle barriers and pending-stop handling.
+
+## Centre identity and the rendering rule (BRC-r4, PR #256, not merged)
+
+- **The record.** `centre_identity` and `centre_logo` grant nothing to anon or authenticated. They are read on the server through `get_centre_identity()` / `get_centre_logo()`, which only service_role can execute. Only a director can write, through `set_centre_identity`, `set_centre_logo` and `clear_centre_logo` (PT409 for a stale version, one journal row each).
+- **What an anonymous request can reach.** Exactly two routes answer it with something of the centre:
+  - `GET /api/branding/identity`: public fields only, `nosniff`, `private, max-age=300`; 503 `no-store` when the read fails;
+  - `/api/branding/logo/<digest>`: the current picture only.
+- **Logo uploads.** PNG or JPEG, recognised by their first bytes; 500 KB at most; 64–2 000 pixels per side. The database checks them again.
+- **Rendering rule R1–R4** ([ADR-022](../architecture/decisions/ADR-022-prebuilt-pages-and-the-query.md)):
+  - every page that can be opened without a session is built in advance;
+  - no answer to an anonymous request repeats its query, apart from two pinned exceptions (the Meta webhook's challenge and the sign-in callback's `next`);
+  - only the fixture's 13 signed-in pages render per request;
+  - no layout reads the request or the database.
+  - `scripts/test-rendering-rule.mjs` checks this in Verify.
