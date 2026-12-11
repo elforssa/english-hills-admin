@@ -5,10 +5,10 @@
 // own session; a conflict shows the refresh message (ADR-009). The logo (D4 = A): PNG or
 // JPEG, 500 KB at most, previewed on a light and on the dark background of the sign-in page.
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Building2, Edit2, ImageUp, Save, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import CentreLogo from '@/lib/centre/CentreLogo';
+import { useSetCentre } from '@/lib/centre/CentreProvider';
 import { EDITABLE_FIELDS, fieldError, normaliseField } from '@/lib/centre/identity.mjs';
 import { inspectLogo, LOGO_MAX_BYTES } from '@/lib/centre/logoImage.mjs';
 
@@ -60,7 +60,6 @@ function toBase64(bytes) {
 }
 
 export default function CentreIdentityCard({ isDirector }) {
-  const router = useRouter();
   const [identity, setIdentity] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -68,11 +67,14 @@ export default function CentreIdentityCard({ isDirector }) {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(null); // { bytes, previewUrl, hasAlpha }
 
+  const setCentre = useSetCentre();
+  // The card reads the record uncached; each read is handed to the provider, so after a save
+  // the director's own screen (menu, title) shows the change at once (plan BRC-r4).
   const load = useCallback(async () => {
     const result = await call('/api/admin/centre-identity', 'GET');
-    if (result.ok && result.data?.identity) { setIdentity(result.data.identity); setLoadError(null); }
+    if (result.ok && result.data?.identity) { setIdentity(result.data.identity); setCentre(result.data.identity); setLoadError(null); }
     else setLoadError(result.data?.error || 'Informations indisponibles. Réessayez plus tard.');
-  }, []);
+  }, [setCentre]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => () => { if (pending?.previewUrl) URL.revokeObjectURL(pending.previewUrl); }, [pending]);
 
@@ -103,7 +105,6 @@ export default function CentreIdentityCard({ isDirector }) {
     toast.success('Informations du centre mises à jour');
     setDraft(null);
     await load();
-    router.refresh();
   };
 
   const pickLogo = async (event) => {
@@ -126,7 +127,6 @@ export default function CentreIdentityCard({ isDirector }) {
     toast.success('Logo enregistré');
     setPending(null);
     await load();
-    router.refresh();
   };
 
   const removeLogo = async () => {
@@ -137,7 +137,6 @@ export default function CentreIdentityCard({ isDirector }) {
     if (!result.ok) return afterConflict(result);
     toast.success('Logo retiré');
     await load();
-    router.refresh();
   };
 
   if (loadError) return <div className="bg-card border border-border rounded-xl p-6 text-sm text-muted-foreground" role="alert">{loadError}</div>;

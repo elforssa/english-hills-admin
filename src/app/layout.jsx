@@ -1,21 +1,16 @@
 import './globals.css';
 import Providers from './providers';
 import SpeedInsightsReporter from '@/components/SpeedInsightsReporter';
-import { getCentreIdentity } from '@/lib/centre/server';
 
-// The centre's identity is read when a page is requested, never at build time (plan BRC-r3,
-// invariant 9): every route under this layout is rendered on the server per request.
-export async function generateMetadata() {
-  const identity = await getCentreIdentity();
-  return {
-    title: `${identity.short_name} — Admin`,
-    description: identity.available ? `${identity.name} administration platform.` : undefined,
-    robots: { index: false, follow: false, nocache: true },
-  };
-}
+export const metadata = {
+  // Prebuilt, the same for every centre (plan BRC-r4, D12 = A): the provider adds the
+  // centre's short name once its identity is loaded.
+  title: 'Administration',
+  description: 'Plateforme d’administration du centre.',
+  robots: { index: false, follow: false, nocache: true },
+};
 
-export default async function RootLayout({ children }) {
-  const identity = await getCentreIdentity();
+export default function RootLayout({ children }) {
   return (
     <html lang="fr" suppressHydrationWarning>
       <body className="font-inter antialiased">
@@ -25,7 +20,7 @@ export default async function RootLayout({ children }) {
         >
           Passer au contenu principal
         </a>
-        <Providers identity={identity}>{children}</Providers>
+        <Providers>{children}</Providers>
         <SpeedInsightsReporter />
       </body>
     </html>

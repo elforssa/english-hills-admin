@@ -21,13 +21,17 @@ assert.doesNotMatch(page, /SESSION_TYPES|getLevelsForSession|academicPrograms|pr
 assert.doesNotMatch(page, /<form|<input|<select|<textarea|onSubmit|onChange|fetch\(/, 'no form');
 assert.doesNotMatch(page, /['"]use client['"]|useState|useEffect|next\/script|turnstile/i, 'no client script, no Turnstile');
 assert.doesNotMatch(page, /\/api\/public\/inscription/, 'the page never posts');
-assert.match(page, /tel:\+212664239091/, 'phone');
-assert.match(page, /const WEBSITE = 'https:\/\/english-hills\.com';/);
-assert.match(page, /const WHATSAPP_HREF = 'https:\/\/wa\.me\/212664239091';/, 'a neutral WhatsApp link');
-assert.doesNotMatch(page, /contact-camp/, 'never the camp redirect');
-assert.match(page, /`\$\{WEBSITE\}\/contact`/, 'the website contact page');
-assert.match(page, /Almaz 2, Hills Business Center/, 'address');
-assert.match(page, /Horaires/, 'opening hours');
+// Plan BRC-r4 (contract changes): the phone, WhatsApp, website and address come from the
+// centre's record, so none is typed in the page; the page uses the identity components.
+for (const fixed of [/\+212|212664239091|wa\.me/, /english-hills\.com/, /Almaz|Hills Business Center|Casablanca/, /contact-camp/]) {
+  assert.doesNotMatch(page, fixed, 'no contact value typed in the page: ' + fixed);
+}
+assert.match(page, /import \{[^}]*\bInscriptionContacts\b[^}]*\} from '@\/lib\/centre\/PublicIdentity';/, 'the identity components');
+assert.match(page, /<InscriptionContacts \/>/, 'the contacts block (phone, WhatsApp, address, hours, contact page)');
+const contacts = readFileSync(new URL('../src/lib/centre/PublicIdentity.jsx', import.meta.url), 'utf8');
+assert.match(contacts, /Horaires/, 'opening hours');
+assert.doesNotMatch(contacts, /contact-camp/, 'never the camp redirect');
+assert.match(contacts, /\/contact`/, 'the website contact page');
 assert.equal(existsSync(new URL('../src/lib/publicInscription.mjs', import.meta.url)), false, 'the public schema is deleted');
 
 // The route refuses before reading anything: no schema, limiter, Turnstile or registration call.

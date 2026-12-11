@@ -2,10 +2,14 @@
 // The centre's logo, sized by height with its proportions kept (plan BRC-r3, D4 = A).
 // variant 'dark' (the three pages before sign-in): a PNG with a transparency channel is
 // shown white, as today; any other picture in its own colours on a small white plate.
-// With no logo, the short name is shown as text in its place.
+// With no logo, the short name is shown as text in its place. While the identity is not
+// loaded (plan BRC-r4) the logo's place is kept free and empty, so nothing moves.
 import { logoUrl } from './identity.mjs';
 
 export default function CentreLogo({ identity, variant = 'light', className = 'h-14', textClassName = '' }) {
+  if (identity?.status === 'loading') {
+    return <span className={`inline-block ${className}`} style={{ minWidth: '6rem' }} aria-hidden="true" data-centre-logo="pending" />;
+  }
   const src = logoUrl(identity);
   if (!src) {
     return (

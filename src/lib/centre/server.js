@@ -1,21 +1,16 @@
-// Centre identity, server-side read (plan BRC-r3, ADR-021) — SERVER ONLY.
+// Centre identity, server-side read (plan BRC-r3 as corrected by BRC-r4, ADR-021, ADR-022) —
+// SERVER ONLY, imported by route handlers under src/app/api/ only (rendering rule R4).
 //
 // get_centre_identity() is executable by service_role only; the application reads it here
-// with the privileged server client and places public fields in the page. No browser ever
-// asks the database for the record.
-//
-// Rendering at request time: connection() (next/server, Next 15.5) never resolves while
-// the build prerenders, so every page that calls the reader is rendered per request and the
-// build makes no database request (plan prerequisite 5, invariant 9).
+// with the privileged server client. No page or layout calls this module, so every page keeps
+// its build-time rendering mode (rule R1, R3) and the build makes no database request.
 // Cache: unstable_cache (next/cache) under the tag 'centre-identity', at most five minutes
 // old, refreshed by revalidateTag after a save. The cached function throws when the read
-// fails, so a failed read is never stored; the neutral fallback is applied outside the
-// cache, for that one render.
+// fails, so a failed read is never stored.
 import 'server-only';
-import { connection } from 'next/server';
 import { unstable_cache, revalidateTag } from 'next/cache';
 import { getServiceRoleClient } from '@/lib/supabase-admin';
-import { FALLBACK_IDENTITY, identityFromRow } from './identity.mjs';
+import { identityFromRow } from './identity.mjs';
 
 export const CENTRE_IDENTITY_TAG = 'centre-identity';
 
@@ -28,22 +23,11 @@ export async function readCentreIdentityUncached() {
   return identity;
 }
 
-const cachedRead = unstable_cache(readCentreIdentityUncached, ['centre-identity-v1'],
+/** The cached read (five minutes at most, dropped on save): → the identity, or throws. */
+export const readCentreIdentityCached = unstable_cache(readCentreIdentityUncached, ['centre-identity-v1'],
   { tags: [CENTRE_IDENTITY_TAG], revalidate: 300 });
 
-/** For pages, layouts and routes: → the identity, or the neutral fallback (never throws). */
-export async function getCentreIdentity() {
-  await connection();
-  try {
-    return await cachedRead();
-  } catch (error) {
-    // eslint-disable-next-line no-console
-    console.error('[centre-identity] read failed; neutral fallback for this render:', error?.message || error);
-    return FALLBACK_IDENTITY;
-  }
-}
-
-/** After a director's save: everyone sees the change at their next page load. */
+/** After a director's save: the server copy is dropped. */
 export function refreshCentreIdentity() {
   revalidateTag(CENTRE_IDENTITY_TAG);
 }

@@ -6,9 +6,9 @@ import { AuthProvider } from '@/context/AuthContext';
 import { queryClientInstance } from '@/lib/query-client';
 import { CentreProvider } from '@/lib/centre/CentreProvider';
 
-export default function Providers({ identity, children }) {
+export default function Providers({ children }) {
   return (
-    <CentreProvider identity={identity}>
+    <CentreProvider>
     <QueryClientProvider client={queryClientInstance}>
       <AuthProvider>
         {children}

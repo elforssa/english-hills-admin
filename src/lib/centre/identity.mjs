@@ -20,13 +20,26 @@ const LIMITS = Object.freeze({
 /** Shown when the record cannot be read: never another centre's values. */
 export const NEUTRAL_NAME = 'Espace en ligne';
 export const FALLBACK_IDENTITY = Object.freeze({
-  available: false,
+  available: false, status: 'unavailable',
   name: NEUTRAL_NAME, short_name: NEUTRAL_NAME, tagline: '', email: '', phone1: '', phone2: '', whatsapp: '',
   address: '', city: '', hours_text: '', website: '', facebook: '', instagram: '', updated_at: null,
   logo: null,
 });
 
-// eslint-disable-next-line no-control-regex
+/** Before the read route answered (plan BRC-r4): no value at all, the places stay empty. */
+export const LOADING_IDENTITY = Object.freeze({ ...FALLBACK_IDENTITY, status: 'loading', name: '', short_name: '' });
+
+/** The tab title once the identity is loaded (D12 = A): the page's fixed, centre-neutral
+ *  title → today's form with the short name; any other title is left as it is. */
+export function titleWithName(title, shortName) {
+  if (!shortName) return title;
+  if (title === 'Administration') return `${shortName} — Admin`;
+  if (title === 'Confirmation') return shortName;
+  if (title === 'Politique de confidentialité' || title === 'Inscriptions au centre' || title === 'Guide Accueil') return `${title} — ${shortName}`;
+  return title;
+}
+
+
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const LINK = /^https:\/\/[^\s/?#]+\.\S+$/;
@@ -89,7 +102,7 @@ export function validateIdentityInput(input) {
 /** The row of get_centre_identity() → the object pages and the provider use. */
 export function identityFromRow(row) {
   if (!row || typeof row !== 'object' || typeof row.name !== 'string' || !row.name.trim()) return null;
-  const out = { available: true };
+  const out = { available: true, status: 'loaded' };
   for (const key of PUBLIC_FIELDS) out[key] = typeof row[key] === 'string' ? row[key] : '';
   out.updated_at = row.updated_at ?? null;
   out.logo = typeof row.logo_sha256 === 'string' && /^[0-9a-f]{64}$/.test(row.logo_sha256)

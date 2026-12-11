@@ -1,16 +1,20 @@
-// Centre identity browser walk-through (plan BRC-r3 PR 1), local stack only. Requires the built
-// app (npm run build && npm run start) at CENTRE_APP_URL (default http://localhost:3101) on this
-// checkout's stack (HILLS_LOCAL_STACK, supabase/config.toml). Synthetic data only.
-// Checks in Chromium:
-//  - the pages before sign-in show the seeded record: name, short name in the title, contacts,
-//    address, the logo served by /api/branding/logo/<digest>;
+// Centre identity browser walk-through (plan BRC-r3 PR 1 as corrected by BRC-r4), local stack
+// only. Requires the built app (npm run build && npm run start) at CENTRE_APP_URL (default
+// http://localhost:3101) on this checkout's stack (HILLS_LOCAL_STACK, supabase/config.toml).
+// Synthetic data only. Checks in Chromium:
+//  - every page is prebuilt and asks GET /api/branding/identity once: the pages before sign-in
+//    show the seeded record and today's titles once loaded; the read route answers the public
+//    fields only, nosniff, private for five minutes, and echoes no query;
+//  - not loaded (route held back): empty kept places, no neutral text, neutral title;
+//    unavailable (route error): the neutral fallback, no contact line;
+//  - acceptance 9: /auth/confirm signed out with a value in its query makes no request that
+//    carries the value and no Auth request;
 //  - the logo route answers 404 (no-store) for any other digest and sends nosniff;
-//  - the director changes the name, the short name, the tagline and the logo in Paramètres;
-//    the sign-in page, its title and the menu show the change at the next load;
+//  - the director changes the name, the short name, the tagline and the logo in Paramètres:
+//    his own screen at once, another browser at its next load, the menu too;
 //  - SVG, oversized and renamed-text files are refused, in the card and by the route;
 //  - an administrator sees the card read-only and the save and logo routes refuse him (403);
-//  - a failed read shows the neutral fallback and is not kept: the next load after the
-//    privilege comes back shows the record again.
+//  - a failed read answers 503 no-store, shows the neutral fallback and is not kept.
 // Restores the record and the logo it found, and removes its users.
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -18,6 +22,7 @@ import { deflateSync } from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { EDITABLE_FIELDS } from '../src/lib/centre/identity.mjs';
 import { assertLocalStack } from './lib/local-stack.mjs';
 
 const stack = assertLocalStack({});
@@ -79,6 +84,13 @@ async function signIn(key) {
   }
   throw new Error('Login failed for ' + key);
 }
+// A new browser (no copy of the read route's answer), on a page, until the identity is in a final state.
+async function openFresh(path, { state = 'loaded' } = {}) {
+  const fresh = await newPage();
+  await fresh.page.goto(app + path);
+  await fresh.page.locator(`[data-centre-state="${state}"]`).first().waitFor({ state: 'attached', timeout: 20000 });
+  return fresh;
+}
 const post = (page, path, data, method = 'POST') => page.request.fetch(app + path, { method, data,
   headers: { 'Content-Type': 'application/json', Origin: app } });
 const record = () => JSON.parse(sql(`select row_to_json(i) from public.centre_identity i`));
@@ -91,23 +103,89 @@ try {
   const seed = saved.identity, seedLogo = logoSha();
   assert.match(seedLogo, /^[0-9a-f]{64}$/, 'the record has a logo');
 
-  // ── 1. Pages before sign-in show the record ──
-  const anon = await newPage();
-  await anon.page.goto(app + '/login');
-  assert.equal(await anon.page.title(), `${seed.short_name} — Admin`);
+  // ── 1. Pages before sign-in: prebuilt frame, then the record from the read route ──
+  const anon = await openFresh('/login');
+  await anon.page.waitForFunction(t => document.title === t, `${seed.short_name} — Admin`);
   const loginText = await anon.page.locator('body').innerText();
+  assert.ok(loginText.includes(seed.name.toUpperCase()) || loginText.includes(seed.name), 'name on the sign-in page');
   assert.ok(loginText.includes(seed.tagline), 'tagline on the sign-in page');
-  assert.equal(await anon.page.locator(`img[src="/api/branding/logo/${seedLogo}"]`).count() > 0, true, 'logo from the record');
-  await anon.page.goto(app + '/privacy');
-  const privacy = await anon.page.locator('body').innerText();
+  assert.ok(await anon.page.locator(`img[src="/api/branding/logo/${seedLogo}"]`).count() > 0, 'logo from the record');
+  const privacyPage = await openFresh('/privacy');
+  await privacyPage.page.waitForFunction(t => document.title === t, `Politique de confidentialité — ${seed.short_name}`);
+  const privacy = await privacyPage.page.locator('body').innerText();
   for (const v of [seed.name, seed.email, seed.address.split('\n')[0], seed.city]) assert.ok(privacy.includes(v), `privacy shows « ${v} »`);
-  await anon.page.goto(app + '/inscription');
-  const inscription = await anon.page.locator('body').innerText();
-  assert.ok(inscription.includes(seed.short_name), 'inscription names the centre');
-  console.log('PASS pages before sign-in show the seeded record, title and logo');
+  const inscriptionPage = await openFresh('/inscription');
+  const inscription = await inscriptionPage.page.locator('body').innerText();
+  for (const v of [seed.phone1, seed.city, seed.hours_text.replace(/\u00a0/g, ' ').slice(0, 7)]) assert.ok(inscription.replace(/\u00a0/g, ' ').includes(v), `inscription shows « ${v} »`);
+  await privacyPage.context.close(); await inscriptionPage.context.close();
+  console.log('PASS pages before sign-in show the seeded record, today\'s titles and the logo once loaded');
+
+  // The read route: public fields only, nosniff, private five minutes; reads no query.
+  let r = await anon.page.request.get(`${app}/api/branding/identity?token_hash=zqMARK`);
+  assert.equal(r.status(), 200);
+  assert.equal(r.headers()['x-content-type-options'], 'nosniff');
+  assert.equal(r.headers()['cache-control'], 'private, max-age=300');
+  const answered = await r.json();
+  assert.deepEqual(Object.keys(answered), ['identity']);
+  assert.deepEqual(Object.keys(answered.identity).sort(), [...EDITABLE_FIELDS, 'logo'].sort(), 'public fields and the logo only');
+  assert.deepEqual(Object.keys(answered.identity.logo).sort(), ['has_alpha', 'height', 'mime', 'sha256', 'width']);
+  assert.ok(!JSON.stringify(answered).includes('staff_email_domain') && !JSON.stringify(answered).includes('zqMARK'), 'no staff domain, no query value');
+  console.log('PASS read route: public fields and logo description only, nosniff, private max-age=300, no query echoed');
+
+  // Not loaded: the read route held back. Empty kept places, no neutral text, neutral title.
+  {
+    const held = await newPage();
+    let release;
+    await held.context.route('**/api/branding/identity', route => new Promise(resolve => { release = () => resolve(route.continue()); }));
+    await held.page.goto(app + '/login');
+    await held.page.locator('[data-centre-state="loading"]').first().waitFor({ state: 'attached' });
+    assert.equal(await held.page.title(), 'Administration');
+    const text = await held.page.locator('body').innerText();
+    for (const v of [seed.name, seed.short_name, seed.tagline, 'Espace en ligne']) assert.ok(!text.toLowerCase().includes(v.toLowerCase()), `not loaded: no « ${v} »`);
+    assert.equal(await held.page.locator('[data-centre-logo="pending"]').count(), 1, 'the logo place is kept');
+    const box = await held.page.locator('[data-centre-logo="pending"]').boundingBox();
+    assert.ok(box && box.height > 40, 'the kept logo place has the logo height');
+    release();
+    await held.page.locator('[data-centre-state="loaded"]').first().waitFor({ state: 'attached' });
+    await held.context.close();
+  }
+  // Unavailable: the route answers an error. Neutral fallback, no contact line, neutral title.
+  {
+    const failed = await newPage();
+    await failed.context.route('**/api/branding/identity', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"x"}' }));
+    await failed.page.goto(app + '/login');
+    await failed.page.locator('[data-centre-state="unavailable"]').first().waitFor({ state: 'attached' });
+    const text = await failed.page.locator('body').innerText();
+    assert.ok(text.toLowerCase().includes('espace en ligne'), 'the neutral fallback');
+    for (const v of [seed.name, seed.tagline, seed.city]) assert.ok(!text.includes(v), `unavailable: no « ${v} »`);
+    assert.equal(await failed.page.title(), 'Administration');
+    await failed.page.goto(app + '/inscription');
+    await failed.page.locator('[data-centre-state="unavailable"]').first().waitFor({ state: 'attached' });
+    assert.ok(!(await failed.page.locator('body').innerText()).includes(seed.phone1), 'no contact line');
+    await failed.context.close();
+  }
+  console.log('PASS the not-loaded state keeps empty places and a neutral title; the unavailable state shows the neutral fallback without contacts');
+
+  // Acceptance 9: /auth/confirm opened signed out with a value in its query.
+  {
+    const value = 'zqA9' + randomBytes(10).toString('hex');
+    const probe = await newPage();
+    const seen = [];
+    probe.page.on('request', request => seen.push({ url: request.url(), headers: request.headers() }));
+    await probe.page.goto(`${app}/auth/confirm?token_hash=${value}&type=invite`);
+    await probe.page.locator('[data-centre-state="loaded"]').first().waitFor({ state: 'attached' });
+    await probe.page.waitForLoadState('networkidle');
+    const carried = seen.slice(1).filter(x => x.url.includes(value) || Object.values(x.headers).some(v => String(v).includes(value)));
+    assert.deepEqual(carried.map(x => x.url), [], 'no request after the page itself carries the value');
+    assert.deepEqual(seen.filter(x => new URL(x.url).pathname.startsWith('/auth/v1')).map(x => x.url), [], 'no Auth request');
+    assert.ok(seen.some(x => x.url === `${app}/api/branding/identity`), 'the read route was asked');
+    assert.equal(await probe.page.title(), seed.short_name);
+    await probe.context.close();
+    console.log(`PASS acceptance 9: /auth/confirm signed out made ${seen.length - 1} requests, none with the value, no Auth request`);
+  }
 
   // ── 2. The logo route ──
-  let r = await anon.page.request.get(`${app}/api/branding/logo/${seedLogo}`);
+  r = await anon.page.request.get(`${app}/api/branding/logo/${seedLogo}`);
   assert.equal(r.status(), 200);
   assert.equal(r.headers()['content-type'], 'image/png');
   assert.equal(r.headers()['x-content-type-options'], 'nosniff');
@@ -169,17 +247,21 @@ try {
   assert.equal(logoSha(), newSha, 'refused uploads changed nothing');
   console.log('PASS director saves name, short name, tagline and logo; SVG, renamed text and oversized refused by the card and the route; cross-origin refused');
 
-  // The change shows at the next load.
-  await anon.page.goto(app + '/login');
-  assert.equal(await anon.page.title(), `Short ${run.slice(-8)} — Admin`);
-  assert.ok((await anon.page.locator('body').innerText()).includes(`Tagline ${run}`));
-  assert.ok(await anon.page.locator(`img[src="/api/branding/logo/${newSha}"]`).count() > 0, 'new logo on the sign-in page');
+  // The director's own screen changes at once (the card hands the values to the provider).
+  await dir.page.waitForFunction(t => document.title === t, `Short ${run.slice(-8)} — Admin`);
+  await dir.page.locator(`aside img[src="/api/branding/logo/${newSha}"], img[src="/api/branding/logo/${newSha}"]`).first().waitFor({ timeout: 20000 });
+  // Another browser, at its next load (no copy of the route's answer yet).
+  const other = await openFresh('/login');
+  await other.page.waitForFunction(t => document.title === t, `Short ${run.slice(-8)} — Admin`);
+  assert.ok((await other.page.locator('body').innerText()).includes(`Tagline ${run}`));
+  assert.ok(await other.page.locator(`img[src="/api/branding/logo/${newSha}"]`).count() > 0, 'new logo on the sign-in page');
+  await other.context.close();
   r = await anon.page.request.get(`${app}/api/branding/logo/${seedLogo}`);
   assert.equal(r.status(), 404, 'the previous digest is no longer served');
   await dir.page.goto(app + '/');
   await dir.page.locator(`img[src="/api/branding/logo/${newSha}"]`).first().waitFor({ timeout: 20000 }); // the menu logo
   await dir.page.locator('a[href="https://centre.example"]').first().waitFor({ state: 'attached', timeout: 20000 }); // the menu site link
-  console.log('PASS the sign-in page, its title and the menu show the change at the next load; the old logo digest answers 404');
+  console.log('PASS the director\'s own screen changes at once; another browser\'s sign-in page, title and the menu show the change at its next load; the old logo digest answers 404');
 
   // ── 4. An administrator cannot save ──
   const adm = await signIn('admin');
@@ -202,13 +284,18 @@ try {
   try {
     r = await post(dir.page, '/api/admin/centre-identity', { values: { tagline: `Second ${run}` }, expectedUpdatedAt: record().updated_at });
     assert.equal(r.status(), 200, 'the save itself works (the refresh drops the cached record)');
-    await anon.page.goto(app + '/login');
-    assert.equal(await anon.page.title(), 'Espace en ligne — Admin', 'the fallback while the read fails');
-    assert.ok(!(await anon.page.locator('body').innerText()).includes(`Centre ${run}`));
+    r = await anon.page.request.get(`${app}/api/branding/identity`);
+    assert.equal(r.status(), 503, 'the read route answers 503 while the read fails');
+    assert.equal(r.headers()['cache-control'], 'no-store', 'the error answer is never stored');
+    assert.ok(!(await r.text()).includes(`Centre ${run}`), 'no identity in the error answer');
+    const down = await openFresh('/login', { state: 'unavailable' });
+    assert.ok((await down.page.locator('body').innerText()).toLowerCase().includes('espace en ligne'));
+    await down.context.close();
   } finally { sql(`grant execute on function public.get_centre_identity() to service_role`); }
-  await anon.page.goto(app + '/login');
-  assert.equal(await anon.page.title(), `Short ${run.slice(-8)} — Admin`, 'the next load reads the record again');
-  assert.ok((await anon.page.locator('body').innerText()).includes(`Second ${run}`));
+  const back = await openFresh('/login');
+  await back.page.waitForFunction(t => document.title === t, `Short ${run.slice(-8)} — Admin`);
+  assert.ok((await back.page.locator('body').innerText()).includes(`Second ${run}`), 'the next load reads the record again');
+  await back.context.close();
   console.log('PASS a failed read shows the neutral fallback and is not cached');
   console.log('PASS centre identity browser');
 } finally {

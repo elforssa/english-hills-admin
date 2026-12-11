@@ -1,24 +1,15 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import CentreLogo from '@/lib/centre/CentreLogo';
-import { getCentreIdentity } from '@/lib/centre/server';
-import { addressLine, addressLines, deName, mailtoHref } from '@/lib/centre/identity.mjs';
+import { PrivacyController, PrivacyFooter, PrivacyRightsAddress, PublicLogo } from '@/lib/centre/PublicIdentity';
 
-// The centre named as data controller comes from its identity record (plan BRC-r3).
-export async function generateMetadata() {
-  const identity = await getCentreIdentity();
-  return {
-    title: `Politique de confidentialité — ${identity.short_name}`,
-    description: identity.available
-      ? `Politique de confidentialité et traitement des données personnelles ${deName(identity.name)}.`
-      : undefined,
-  };
-}
+// The centre named as data controller comes from its identity record (plan BRC-r3); the page
+// is prebuilt and its identity lines are client components of src/lib/centre (plan BRC-r4).
+export const metadata = {
+  title: 'Politique de confidentialité',
+  description: 'Politique de confidentialité et traitement des données personnelles du centre.',
+};
 
-export default async function PrivacyPolicy() {
-  const identity = await getCentreIdentity();
-  const address = addressLine({ address: identity.address });
-  const mailto = mailtoHref(identity.email);
+export default function PrivacyPolicy() {
   return (
     <div className="min-h-screen py-10 px-4" style={{ backgroundColor: '#f0f4fa' }}>
       <div className="max-w-3xl mx-auto">
@@ -32,7 +23,7 @@ export default async function PrivacyPolicy() {
         </div>
 
         <div className="text-center mb-8">
-          <CentreLogo identity={identity} className="h-14 mx-auto mb-4" textClassName="mb-4 text-lg text-primary" />
+          <PublicLogo />
           <h1 className="text-2xl font-bold" style={{ color: 'var(--brand)' }}>Politique de confidentialité</h1>
           <p className="text-gray-500 text-sm mt-1">Informations sur le traitement des données</p>
         </div>
@@ -40,7 +31,7 @@ export default async function PrivacyPolicy() {
         <div className="bg-white rounded-2xl shadow-lg p-8 prose prose-sm max-w-none text-gray-700">
           <h2 className="text-lg font-semibold text-gray-900 mt-0">1. Responsable du traitement</h2>
           <p>
-            {identity.name}{address || identity.city ? `, sis à ${[address, identity.city].filter(Boolean).join(', ')}, Maroc` : ''},
+            <PrivacyController />
             est responsable du traitement de vos données personnelles collectées lors de votre inscription
             au centre et via les services associés.
           </p>
@@ -95,12 +86,7 @@ export default async function PrivacyPolicy() {
             d&apos;opposition et de suppression de vos données personnelles. Pour exercer ces droits,
             adressez votre demande à&nbsp;:
           </p>
-          <p className="font-medium">
-            {identity.name}<br />
-            {addressLines(identity).map(line => <span key={line}>{line}<br /></span>)}
-            {identity.city && <>{identity.city}, Maroc<br /></>}
-            {mailto && <>Email&nbsp;: <a href={mailto} className="text-primary underline">{identity.email}</a></>}
-          </p>
+          <PrivacyRightsAddress />
           <p>
             Vous pouvez également introduire une réclamation auprès de la Commission Nationale
             de Contrôle de la Protection des Données à Caractère Personnel (CNDP) — <a
@@ -118,7 +104,7 @@ export default async function PrivacyPolicy() {
           </p>
 
           <p className="text-xs text-gray-400 mt-8 pt-4 border-t border-gray-200">
-            {[identity.name, addressLine(identity)].filter(Boolean).join(' · ')}
+            <PrivacyFooter />
           </p>
         </div>
       </div>

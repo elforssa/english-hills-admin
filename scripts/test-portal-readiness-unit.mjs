@@ -86,7 +86,7 @@ for (const file of routes(apiRoot)) {
   guarded.push(rel);
   checks++;
 }
-assert.deepEqual(guarded.sort(), ['admin/invite/route.js', 'admin/update-role/route.js',
+assert.deepEqual(guarded.sort(), ['admin/centre-identity/logo/route.js', 'admin/centre-identity/route.js', 'admin/invite/route.js', 'admin/update-role/route.js',
   'email/send/route.js', 'online/courses/activate/route.js', 'online/courses/close/route.js', 'online/join/route.js',
   'online/lessons/cancel/route.js', 'online/lessons/reschedule/route.js', 'storage/finalize/route.js', 'storage/sign/route.js'],
   'the D10 route list');

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import {
-  EDITABLE_FIELDS, FALLBACK_IDENTITY, NEUTRAL_NAME, phoneE164, validateIdentityInput, identityFromRow,
+  EDITABLE_FIELDS, FALLBACK_IDENTITY, LOADING_IDENTITY, NEUTRAL_NAME, titleWithName, phoneE164, validateIdentityInput, identityFromRow,
   logoUrl, addressLine, addressLines, telHref, whatsappHref, mailtoHref, safeLink, deName, fieldError,
 } from '../src/lib/centre/identity.mjs';
 import { inspectLogo, LOGO_MAX_BYTES } from '../src/lib/centre/logoImage.mjs';
@@ -51,7 +51,22 @@ assert.deepEqual(id.logo, { sha256: sha, mime: 'image/png', width: 100, height: 
 assert.equal(identityFromRow({ name: 'C', logo_sha256: '../x' }).logo, null);
 assert.equal(logoUrl(id), `/api/branding/logo/${sha}`);
 assert.equal(logoUrl(FALLBACK_IDENTITY), null);
-console.log('PASS fallback is neutral; row mapping drops unknown fields and checks the logo digest');
+// Three states (plan BRC-r4): loading has no value at all; unavailable is the neutral fallback.
+assert.equal(FALLBACK_IDENTITY.status, 'unavailable');
+assert.equal(LOADING_IDENTITY.status, 'loading');
+assert.equal(LOADING_IDENTITY.name, ''); assert.equal(LOADING_IDENTITY.short_name, ''); assert.equal(LOADING_IDENTITY.logo, null);
+assert.ok(Object.isFrozen(LOADING_IDENTITY));
+assert.equal(id.status, 'loaded');
+// D12 = A: the prebuilt titles carry no name; once loaded, today's forms.
+assert.equal(titleWithName('Administration', 'Hills'), 'Hills — Admin');
+assert.equal(titleWithName('Confirmation', 'Hills'), 'Hills');
+assert.equal(titleWithName('Politique de confidentialité', 'Hills'), 'Politique de confidentialité — Hills');
+assert.equal(titleWithName('Inscriptions au centre', 'Hills'), 'Inscriptions au centre — Hills');
+assert.equal(titleWithName('Hills — Admin', 'Hills'), 'Hills — Admin', 'idempotent');
+assert.equal(titleWithName('Guide Accueil', 'Hills'), 'Guide Accueil — Hills');
+assert.equal(titleWithName('Tableau de bord', 'Hills'), 'Tableau de bord', 'other titles untouched');
+assert.equal(titleWithName('Administration', ''), 'Administration');
+console.log('PASS fallback is neutral; three states; titles; row mapping drops unknown fields and checks the logo digest');
 
 // ── Formatting ──
 assert.equal(addressLine(id), 'L1, L2, Town');
