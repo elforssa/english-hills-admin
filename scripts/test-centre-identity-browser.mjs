@@ -263,6 +263,13 @@ try {
   await dir.page.locator('a[href="https://centre.example"]').first().waitFor({ state: 'attached', timeout: 20000 }); // the menu site link
   console.log('PASS the director\'s own screen changes at once; another browser\'s sign-in page, title and the menu show the change at its next load; the old logo digest answers 404');
 
+  // The help guide's heading line (moved into PR 1 so that acceptance 6 holds).
+  await dir.page.goto(app + '/helpdesk');
+  await dir.page.locator('p.eyebrow[data-centre-state="loaded"]').waitFor({ timeout: 20000 });
+  assert.equal(await dir.page.locator('p.eyebrow').innerText(), `Short ${run.slice(-8)} · Espace Accueil`);
+  await dir.page.waitForFunction(t => document.title === t, `Guide Accueil — Short ${run.slice(-8)}`);
+  console.log('PASS the help guide heading and title carry the short name once loaded');
+
   // ── 4. An administrator cannot save ──
   const adm = await signIn('admin');
   await adm.page.goto(app + '/settings');
