@@ -186,7 +186,7 @@ try {
  await dialog().getByLabel('Niveau proposé',{exact:true}).selectOption('Child 2');await dialog().getByLabel('Groupe (facultatif)',{exact:true}).selectOption(refusedGroup);await toPayment();await pay();
  sql(`update public.groups set niveau='Child 3' where id='${refusedGroup}'`);
  await button('Inscrire et encaisser').click();await dialog().getByText(/^Inscription confirmée · reçu /).waitFor();
- await dialog().getByText('Groupe non affecté : Le groupe doit correspondre au programme et au niveau de l’inscription. Apprenant inscrit — groupe à affecter.',{exact:true}).waitFor();
+ await dialog().getByText('Groupe non affecté : Ce groupe n’est pas du programme ou du niveau de l’inscription. Si le niveau a changé : fiche de l’apprenant › « Modifier l’inscription », changez le niveau de cette inscription, puis choisissez le groupe. Apprenant inscrit — groupe à affecter.',{exact:true}).waitFor();
  const refusedEnrollment=detail(lead4b).enrollment;assert.equal(sql(`select status||'|'||coalesce(group_id::text,'') from public.enrollments where id='${refusedEnrollment.id}'`),'Confirmed|','paid, not placed');
  assert.equal(receipts(refusedEnrollment.student_id),'1','the payment stands');assert.equal(detail(lead4b).status,'CONVERTED');await noRaw();await done();
  console.log('PASS group placed after the payment (Validated); a placement refusal keeps the receipt and the Confirmed enrollment');

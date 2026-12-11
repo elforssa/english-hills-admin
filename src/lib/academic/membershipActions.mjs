@@ -25,7 +25,9 @@ export const EGC_REASON_TEXT = {
   already_placed: 'Cet apprenant est déjà dans un autre groupe de ce programme pour cette année. Changez son groupe depuis son inscription.',
   select_enrollment: 'Plusieurs inscriptions sont possibles : choisissez-la depuis la fiche apprenant.',
   school_year_required: 'Indiquez l’année scolaire (sur le groupe ou l’inscription).',
-  group_mismatch: 'Le groupe doit correspondre au programme et au niveau de l’inscription.',
+  // A level changed on the learner file leaves an unplaced enrollment at its old level:
+  // the text says how to fix the enrollment instead of only refusing.
+  group_mismatch: 'Ce groupe n’est pas du programme ou du niveau de l’inscription. Si le niveau a changé : fiche de l’apprenant › « Modifier l’inscription », changez le niveau de cette inscription, puis choisissez le groupe.',
   group_unavailable: 'Ce groupe est introuvable.',
   enrollment_not_placeable: 'Cette inscription ne peut pas être affectée à un groupe.',
   not_a_member: 'Cet apprenant n’est pas dans ce groupe.',
