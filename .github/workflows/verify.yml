@@ -104,10 +104,12 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
       - run: npx playwright install --with-deps chromium
       - run: npm run test:middleware
+      - name: Rendering rule R1–R4 on a production build — census, marked-query probe for every route and role, pinned exceptions, source (BRC-r4, ADR-022)
+        run: node scripts/test-rendering-rule.mjs
       - run: npm run lint
       - run: npm run build
       - run: npm run test:audit-policy
-      - name: Centre identity build with the database unreachable, nothing prerendered (BRC-r3)
+      - name: Centre identity build with the database unreachable, page table equals the census, no centre value in prerendered files (BRC-r4)
         run: node scripts/test-centre-identity-build.mjs
       - run: npm audit --omit=dev --audit-level=moderate
       - run: npm run audit:policy
