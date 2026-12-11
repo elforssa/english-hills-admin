@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-07) with the [branding and contacts plan](../plans/branding-contacts.md), revision BRC-r3 (BRC-r1 was reviewed CHANGES REQUIRED; points 3, 5 and 6 below were made more precise in BRC-r2, and point 3 reworded in BRC-r3). The plan was approved by the owner for architecture only on 2026-12-07 (D1–D10 = A); not implemented. This record stays proposed until the owner accepts it or the implementation is released.
+**Proposed** (2026-12-07) with the [branding and contacts plan](../plans/branding-contacts.md), revision BRC-r3 (BRC-r1 was reviewed CHANGES REQUIRED; points 3, 5 and 6 below were made more precise in BRC-r2, and point 3 reworded in BRC-r3). The plan was approved by the owner for architecture only on 2026-12-07 (D1–D10 = A); not implemented. This record stays proposed until the owner accepts it or the implementation is released. **Corrected on 2026-12-08 with BRC-r4,** approved by the owner for architecture only that day (D11 = A, D12 = A): point 3 and the fourth consequence are withdrawn and replaced as written under [Correction with BRC-r4](#correction-with-brc-r4-2026-12-08). Not implemented; the record stays proposed under the same rule.
 
 ## Date
 
@@ -36,6 +36,15 @@ The owner's [SaaS decisions brief](../../saas-decisions-brief.md) sells the plat
 - Every new page, document or e-mail must take the centre's name, contacts and logo from the record; a test fails when they are typed in code again.
 - Supabase Auth e-mails do not follow a later rename by themselves; the operator re-applies the templates.
 - A new centre's database starts with the first centre's seed until the « new center » script replaces it.
+
+## Correction with BRC-r4 (2026-12-08)
+
+Approved by the owner for architecture only on 2026-12-08 with the plan's [correction](../plans/branding-contacts.md#approval-record-of-correction-brc-r4). The implementation of point 3 stopped: a page that the framework renders at each request carries its own address, query included, in the page data it sends, so the one-time code of an e-mail link would have been written into the page ([plan, the defect](../plans/branding-contacts.md#the-defect)).
+
+- **Point 3, corrected text. Reads happen on the server, and pages are not rendered for them.** The application reads the record with its privileged server client through a function that returns public fields only. One route of the application answers those public fields, and a second the current logo; every page, signed in or not, asks the first when it opens. No layout and no page reads the record, so every page keeps its rendering mode: the build needs no database and no prerendered page holds a centre's values. The anonymous role gets no grant. Apart from those two routes, nothing answers an anonymous request with something of the centre.
+- **Fourth consequence, corrected text.** Pages show the centre's name and logo a moment after their frame, and a director's change reaches other browsers within ten minutes at most, usually five.
+- **Withdrawn:** « places the values in the page », « no route returns the record as data to an anonymous caller » and « rendered on the server at each request ».
+- **The general rule this exposed** (which pages may be rendered per request, and that no answer repeats its query) is its own decision: [ADR-022](ADR-022-prebuilt-pages-and-the-query.md).
 
 ## Alternatives considered
 
