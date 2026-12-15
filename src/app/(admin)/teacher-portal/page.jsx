@@ -12,7 +12,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button';
 import MessagesTab from '@/components/portals/MessagesTab';
 import { isModuleOn } from '@/lib/modules.mjs';
-import { getOfficeRecipient } from '@/lib/centerInfo';
+import { useCentre } from '@/lib/centre/CentreProvider';
+import { mailtoHref } from '@/lib/centre/identity.mjs';
 import { markMyNotificationsRead } from '@/lib/notifications';
 import { getMyMessages, loadTeacherAcademicRows } from '@/lib/portal';
 import { hasCapability } from '@/lib/roleAccess.mjs';
@@ -274,7 +275,8 @@ export default function TeacherPortal() {
   const [sessionState, setSessionState] = useState(sessionManager.current.getState);
   const [notifications, setNotifications] = useState([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
-  const [office, setOffice] = useState(null);
+  const centre = useCentre();
+  const officeMailto = mailtoHref(centre.email);
   const [tab, setTab] = useState('groups');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -300,7 +302,6 @@ export default function TeacherPortal() {
       if (u?.role === 'teacher' && on('messages')) {
         getMyMessages('inbox').then(rows => setUnreadMessages(rows.filter(m => !m.read).length)).catch(() => {});
       }
-      getOfficeRecipient().then(setOffice).catch(() => {});
       // Teachers read the class list of their groups (no contact field); a
       // director viewing this portal keeps the staff reads.
       if (u?.role === 'teacher') {
@@ -415,7 +416,7 @@ export default function TeacherPortal() {
           <p>
             Votre compte n’est relié à aucune fiche enseignant active,
             donc aucun groupe ni apprenant n’apparaît ici. Merci de contacter l’administration
-            {office?.email ? <> à <a className="font-semibold underline" href={`mailto:${office.email}`}>{office.email}</a></> : null}
+            {officeMailto ? <> à <a className="font-semibold underline" href={officeMailto}>{centre.email}</a></> : null}
             {' '}pour relier votre compte.
           </p>
         </div>

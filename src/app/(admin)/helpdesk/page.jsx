@@ -4,7 +4,8 @@ import HelpdeskNav from './HelpdeskNav';
 import ImageZoom from './ImageZoom';
 
 export const metadata = {
-  title: 'Guide Accueil — English Hills',
+  // Prebuilt, the same for every centre (plan BRC-r4): the provider adds the short name.
+  title: 'Guide Accueil',
   description: 'Guide d’utilisation de l’espace Accueil : prospects (CRM), apprenants, paiements, groupes, présences et enseignants.',
 };
 

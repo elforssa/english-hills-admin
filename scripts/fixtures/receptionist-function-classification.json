@@ -46,6 +46,10 @@
     "receptionist": "locked",
     "md5": "f5b2fb159bb0468a2cf7dc603e6a7fb1"
   },
+  "clear_centre_logo(p_expected_updated_at timestamp with time zone)": {
+    "gate": "roles:director",
+    "receptionist": "locked"
+  },
   "close_course(p_group uuid, p_expected_count integer, p_reason text, p_attach uuid[], p_end_unplaced uuid[])": {
     "gate": "roles:director",
     "receptionist": "locked"
@@ -666,7 +670,7 @@
   "portal_message_recipients()": {
     "gate": "manual",
     "receptionist": "not_staff",
-    "md5": "2d56453d87e955313079a680269f186b"
+    "md5": "6dfe1ea43b0d9ac4e62c253865fff087"
   },
   "portal_my_learners()": {
     "gate": "roles:parent,student",
@@ -683,7 +687,7 @@
   "portal_send_message(p_recipient_key text, p_subject text, p_body text, p_reply_to_id uuid, p_student_id uuid)": {
     "gate": "manual",
     "receptionist": "not_staff",
-    "md5": "442e6236a539161f6f3457b472ad4eb0"
+    "md5": "0cd354d07c9f285d0e4a9ee557a1cb53"
   },
   "portal_teacher_roster(p_group_id uuid)": {
     "gate": "roles:teacher",
@@ -803,6 +807,14 @@
   "search_students_page(p_search text, p_status text, p_age_category text, p_session text, p_level text, p_incomplete boolean, p_source text, p_page integer, p_page_size integer, p_group text, p_payment text)": {
     "gate": "invoker",
     "receptionist": "rls"
+  },
+  "set_centre_identity(p_data jsonb, p_expected_updated_at timestamp with time zone)": {
+    "gate": "roles:director",
+    "receptionist": "locked"
+  },
+  "set_centre_logo(p_bytes bytea, p_mime text, p_width integer, p_height integer, p_expected_updated_at timestamp with time zone)": {
+    "gate": "roles:director",
+    "receptionist": "locked"
   },
   "set_module_switch(p_key text, p_enabled boolean, p_expected_updated_at timestamp with time zone)": {
     "gate": "roles:director",

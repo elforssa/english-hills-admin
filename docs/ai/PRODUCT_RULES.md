@@ -180,3 +180,9 @@ On 2026-09-30 the owner approved no uncertain replay: unknown/ambiguous outcomes
 
 
 Final owner approval on 2026-09-30 for [revision 4](../architecture/plans/crm-meta-funnel-revision-4.md) extends the future event scope to Option B and approves repeated Qualified/closure occurrences, singleton Intake/Converted, Qualified initial target and chronological-attempt ordering. Migrations 101–102 implement those rules around the existing outbox for a separately compliant future cohort. An earlier potentially dispatched unknown stays unreplayable; missing receipt alone does not permanently suppress later genuine independently eligible outcomes. The approved advisory-D2 amendment applies to new prospective policies; existing required policies retain required proof. Actual privacy/stops and D3–D7 prospective/ownership restrictions remain mandatory. [Completed advisory and sharing-stop contract](../architecture/plans/completed/crm-meta-funnel-r4-d2-advisory.md). Current deployment and activation state belongs in [CURRENT_STATE](CURRENT_STATE.md).
+
+## Centre identity (BRC-r3/r4, PR #256, not merged)
+
+- **Who changes what.** In Paramètres, a director may change the centre's name, short name, tagline, e-mail, two phones, WhatsApp, address, city, public opening hours, website, Facebook, Instagram and logo. Other staff see the card read-only.
+- **Where it shows.** Pages show the values a moment after the page frame (D11 = A): the pages before sign-in, the menu, the portals, the tab titles and the help guide's heading. E-mails, certificates and the other help-guide mentions follow in PR 2.
+- **When a change reaches people.** The director sees a change on his own screen at once; other people see it within ten minutes at most.

@@ -14,6 +14,9 @@ import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
 import { receptionistCanAccess } from '@/lib/roleAccess.mjs';
 import { isPathClosed } from '@/lib/modules.mjs';
+import CentreLogo from '@/lib/centre/CentreLogo';
+import { useCentre } from '@/lib/centre/CentreProvider';
+import { safeLink } from '@/lib/centre/identity.mjs';
 
 const ADMIN = ['admin', 'director'];
 const OPERATIONS = [...ADMIN, 'receptionist'];
@@ -178,6 +181,7 @@ function NavItem({ item, onNavigate }) {
 }
 
 function SidebarContent({ onNavigate, userRole, userEmail, onLogout, onSearch, modules }) {
+  const centre = useCentre();
   // Module switches (plan MSW-r2, layer 2): an entry whose path belongs to a module that is
   // off is not drawn; a group left empty is not drawn. Only ever hides.
   const canSee = (item) => (!item.roles || item.roles.includes(userRole)) &&
@@ -193,11 +197,7 @@ function SidebarContent({ onNavigate, userRole, userEmail, onLogout, onSearch, m
   return (
     <>
       <div className="flex flex-col items-center px-5 py-5 border-b border-white/10">
-        <img
-          src="/eh-logo.png"
-          alt="English Hills"
-          className="h-11 w-auto"
-        />
+        <CentreLogo identity={centre} className="h-11" textClassName="text-white text-base" />
         <p className="text-white/70 text-[10px] font-medium tracking-widest uppercase mt-2">
           {userRole === 'director' ? 'Directeur' :
            userRole === 'admin' ? 'Administrateur' :
@@ -218,15 +218,15 @@ function SidebarContent({ onNavigate, userRole, userEmail, onLogout, onSearch, m
       </nav>
 
       <div className="px-3 py-4 border-t border-white/8 space-y-0.5">
-        <a
-          href="https://english-hills.com"
+        {safeLink(centre.website) && <a
+          href={safeLink(centre.website)}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-sidebar-foreground/70 hover:text-white hover:bg-sidebar-accent/50 w-full transition-all duration-150"
         >
           <ExternalLink size={13} />
           Retour au site
-        </a>
+        </a>}
         <button
           onClick={onLogout}
           className="flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-sidebar-foreground/70 hover:text-white hover:bg-sidebar-accent w-full transition-all duration-150"

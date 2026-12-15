@@ -68,6 +68,10 @@ const dynamic = [];
 const walk = dir => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
+    const path = dir + '/' + entry.name;
+    // Plan BRC-r4 (contract changes): the logo route's [digest] (the digest of a public
+    // picture) is allowed under src/app/api/ only, a route that is never a page address.
+    if (entry.name === '[digest]' && path.includes('/src/app/api/')) continue;
     if (entry.name.startsWith('[')) dynamic.push(entry.name);
     walk(dir + '/' + entry.name);
   }

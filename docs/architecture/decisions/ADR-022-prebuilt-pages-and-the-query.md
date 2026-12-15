@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-08) with correction BRC-r4 of the [branding and contacts plan](../plans/branding-contacts.md#the-rendering-rule-and-its-test). The correction was approved by the owner for architecture only on 2026-12-08 ([approval record](../plans/branding-contacts.md#approval-record-of-correction-brc-r4)). Not implemented: the test does not exist yet. This record stays proposed until the owner accepts it or the implementation is released.
+**Proposed** (2026-12-08) with correction BRC-r4 of the [branding and contacts plan](../plans/branding-contacts.md#the-rendering-rule-and-its-test). The correction was approved by the owner for architecture only on 2026-12-08 ([approval record](../plans/branding-contacts.md#approval-record-of-correction-brc-r4)). Implemented in pull request #256 (not merged): `scripts/test-rendering-rule.mjs` with `scripts/fixtures/rendering-rule.json`, run in Verify. This record stays proposed until the owner accepts it or the implementation is released.
 
 ## Date
 

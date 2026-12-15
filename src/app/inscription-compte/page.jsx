@@ -25,8 +25,11 @@ import { getBrowserClient } from '@/lib/supabase';
 
 import { ROLE_HOME as PORTAL_FOR_ROLE } from '@/lib/roleAccess.mjs';
 import { destinationFor, isActivated, isSamePassword, MESSAGES, passwordErrorMessage } from '@/lib/authLinks.mjs';
+import { CentreDarkFooter, CentreDarkHeader } from '@/lib/centre/CentreDarkHeader';
+import { useCentre } from '@/lib/centre/CentreProvider';
 
 function InscriptionCompteInner() {
+  const centre = useCentre();
   const router       = useRouter();
   const searchParams = useSearchParams();
 
@@ -231,20 +234,7 @@ function InscriptionCompteInner() {
   return (
     <div className="min-h-screen flex items-center justify-center p-4" style={{ backgroundColor: 'var(--brand-deep)' }}>
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/eh-logo.png"
-            alt="English Hills"
-            className="h-14 w-auto mx-auto mb-4 brightness-0 invert opacity-95"
-          />
-          <p className="text-white/70 text-xs tracking-[0.25em] uppercase font-medium">
-            English Hills Language Center
-          </p>
-          <p className="text-white/40 text-xs italic mt-1.5">
-            Learn Today, Lead Tomorrow
-          </p>
-        </div>
+        <CentreDarkHeader />
 
         <div className="bg-white rounded-2xl shadow-2xl p-7">
           {phase === 'exchanging' && (
@@ -317,7 +307,7 @@ function InscriptionCompteInner() {
           {(phase === 'form' || phase === 'submitting') && (
             <>
               <h1 className="text-xl font-bold text-foreground mb-1">
-                Créez votre compte English Hills
+                Créez votre compte {centre.short_name}
               </h1>
               <p className="text-sm text-muted-foreground mb-6">
                 Définissez votre mot de passe pour activer votre accès.
@@ -446,9 +436,7 @@ function InscriptionCompteInner() {
           )}
         </div>
 
-        <p className="text-center text-xs text-white/40 mt-6">
-          Almaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca
-        </p>
+        <CentreDarkFooter />
       </div>
     </div>
   );

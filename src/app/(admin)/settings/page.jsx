@@ -6,6 +6,7 @@ import { ReceptionistAccount } from '@/components/students/ReceptionistOperation
 import CentreHoursCard from '@/components/crm/CentreHoursCard';
 import CatalogueCard from '@/components/settings/CatalogueCard';
 import ModulesCard from '@/components/settings/ModulesCard';
+import CentreIdentityCard from '@/components/settings/CentreIdentityCard';
 import { isRoleClosed } from '@/lib/modules.mjs';
 
 import { useEffect, useState } from 'react';
@@ -19,26 +20,15 @@ const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-
 const inputReadOnly = "w-full border border-border rounded-md px-3 py-2 text-sm bg-muted text-muted-foreground focus:outline-none";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
 
-const CENTER_INFO_DEFAULT = {
-  name: 'English Hills Language Center',
-  tagline: 'Learn Today, Lead Tomorrow',
-  email: 'contact@english-hills.com',
-  phone1: '+212 5XX-XXXXXX',
-  phone2: '+212 6XX-XXXXXX',
-  address: 'Almaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca',
-  website: 'https://english-hills.com',
-  facebook: 'https://facebook.com/englishhills',
-  instagram: 'https://instagram.com/englishhills',
-  programs: [
-    'Young Learners (6–12 ans) — A1 à B1',
-    'Teens (13–17 ans) — A1 à C1',
-    'Adults (18+) — Tous niveaux',
-    'Corporate English — Business communication',
-    'Préparation aux examens — IELTS, TOEFL, Cambridge',
-  ],
-};
-
-const CENTER_INFO_KEY = 'eh_center_info';
+// « Programmes & services » stays as it is until item 3(d): the stored list when there is one,
+// otherwise these lines. The centre's identity itself is CentreIdentityCard (plan BRC-r3).
+const PROGRAMS_DEFAULT = [
+  'Young Learners (6–12 ans) — A1 à B1',
+  'Teens (13–17 ans) — A1 à C1',
+  'Adults (18+) — Tous niveaux',
+  'Corporate English — Business communication',
+  'Préparation aux examens — IELTS, TOEFL, Cambridge',
+];
 
 const ROLE_CONFIG = [
   { value: 'director', label: 'Directeur', color: '#B91C2E' },
@@ -482,78 +472,26 @@ export default function SettingsPage() {
 function Settings() {
   const [tab, setTab] = useState('center');
   const [currentUser, setCurrentUser] = useState(null);
-  const [centerInfo, setCenterInfo] = useState(() => {
-    try {
-      if (typeof window === 'undefined') return CENTER_INFO_DEFAULT;
-      const saved = localStorage.getItem(CENTER_INFO_KEY);
-      return saved ? JSON.parse(saved) : CENTER_INFO_DEFAULT;
-    } catch {
-      return CENTER_INFO_DEFAULT;
-    }
-  });
-  const [editingCenter, setEditingCenter] = useState(false);
-  const [centerDraft, setCenterDraft] = useState(null);
-  // app_config row id backing the center info, once loaded from the DB.
-  const [centerConfigId, setCenterConfigId] = useState(null);
+  const [programs, setPrograms] = useState(PROGRAMS_DEFAULT);
 
   // Identity comes from AuthContext, resolved by the admin layout before this page
   // renders; it is used here only for role-dependent tabs and forms.
   const { user: sessionUser } = useAuth();
   useEffect(() => { setCurrentUser(sessionUser); }, [sessionUser]);
 
-  // Center info is stored in app_config (key 'center_info') so edits propagate
-  // across devices and users. localStorage is only a cache for instant paint.
+  // The programme list is still read from the app_config row 'center_info' (item 3(d)).
   useEffect(() => {
     entities.AppConfig.filter({ key: 'center_info' })
       .then((rows) => {
-        if (!rows[0]) return;
         try {
-          const parsed = JSON.parse(rows[0].value);
-          setCenterConfigId(rows[0].id);
-          setCenterInfo({ ...CENTER_INFO_DEFAULT, ...parsed });
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(CENTER_INFO_KEY, JSON.stringify(parsed));
-          }
+          const parsed = rows[0] ? JSON.parse(rows[0].value) : null;
+          if (Array.isArray(parsed?.programs) && parsed.programs.every(p => typeof p === 'string')) setPrograms(parsed.programs);
         } catch {
-          // malformed stored value — keep cached/default.
+          // malformed stored value — keep the default list.
         }
       })
-      .catch(() => { /* entities.js already toasted; keep cached/default. */ });
+      .catch(() => { /* entities.js already toasted; keep the default list. */ });
   }, []);
-
-  const startEditCenter = () => {
-    setCenterDraft({ ...centerInfo });
-    setEditingCenter(true);
-  };
-
-  const cancelEditCenter = () => {
-    setCenterDraft(null);
-    setEditingCenter(false);
-  };
-
-  const saveCenter = async () => {
-    const draft = centerDraft;
-    const value = JSON.stringify(draft);
-    try {
-      if (centerConfigId) {
-        await entities.AppConfig.update(centerConfigId, { value });
-      } else {
-        const created = await entities.AppConfig.create({
-          key: 'center_info', value, label: 'Informations du centre',
-        });
-        setCenterConfigId(created.id);
-      }
-      setCenterInfo(draft);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(CENTER_INFO_KEY, JSON.stringify(draft));
-      }
-      setEditingCenter(false);
-      setCenterDraft(null);
-      toast.success('Informations du centre mises à jour');
-    } catch {
-      // entities.js already toasted — keep the editor open for retry.
-    }
-  };
 
   const isDirectorRole    = currentUser?.role === 'director';
   const isAdminOrDirector = isDirectorRole || currentUser?.role === 'admin';
@@ -587,84 +525,11 @@ function Settings() {
 
       {tab === 'center' && (
         <div className="space-y-6">
-          <div className="bg-card border border-border rounded-xl p-6">
-            <div className="flex items-center justify-between mb-5">
-              <div className="flex items-center gap-3">
-                <Building2 size={18} style={{ color: 'var(--brand)' }} />
-                <h2 className="font-semibold">Informations du centre</h2>
-              </div>
-              {isDirectorRole && !editingCenter && (
-                <button
-                  onClick={startEditCenter}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-border hover:bg-muted transition"
-                >
-                  <Edit2 size={13} /> Modifier
-                </button>
-              )}
-              {isDirectorRole && editingCenter && (
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={saveCenter}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white rounded-lg transition bg-primary"
-                  >
-                    <Save size={13} /> Enregistrer
-                  </button>
-                  <button onClick={cancelEditCenter} className="p-1.5 rounded-lg border border-border hover:bg-muted transition">
-                    <X size={14} />
-                  </button>
-                </div>
-              )}
-            </div>
-            {(() => {
-              const data = editingCenter ? centerDraft : centerInfo;
-              const set = (field) => (e) => setCenterDraft(d => ({ ...d, [field]: e.target.value }));
-              const cls = editingCenter ? inputClass : inputReadOnly;
-              return (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2">
-                    <label className={labelClass}>Nom du centre</label>
-                    <input className={cls} value={data.name} onChange={set('name')} readOnly={!editingCenter} />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className={labelClass}>Tagline</label>
-                    <input className={cls} value={data.tagline} onChange={set('tagline')} readOnly={!editingCenter} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Email</label>
-                    <input className={cls} value={data.email} onChange={set('email')} readOnly={!editingCenter} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Site web</label>
-                    <input className={cls} value={data.website} onChange={set('website')} readOnly={!editingCenter} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Téléphone 1</label>
-                    <input className={cls} value={data.phone1} onChange={set('phone1')} readOnly={!editingCenter} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Téléphone 2</label>
-                    <input className={cls} value={data.phone2} onChange={set('phone2')} readOnly={!editingCenter} />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className={labelClass}>Adresse</label>
-                    <input className={cls} value={data.address} onChange={set('address')} readOnly={!editingCenter} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Facebook</label>
-                    <input className={cls} value={data.facebook} onChange={set('facebook')} readOnly={!editingCenter} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Instagram</label>
-                    <input className={cls} value={data.instagram} onChange={set('instagram')} readOnly={!editingCenter} />
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
+          <CentreIdentityCard isDirector={isDirectorRole} />
           <div className="bg-card border border-border rounded-xl p-6">
             <h2 className="font-semibold mb-4">Programmes & services</h2>
             <ul className="space-y-2">
-              {centerInfo.programs.map((p, i) => (
+              {programs.map((p, i) => (
                 <li key={i} className="flex items-center gap-2 text-sm">
                   <span className="w-2 h-2 rounded-full flex-shrink-0 bg-primary" />
                   {p}

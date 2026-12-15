@@ -3,9 +3,11 @@
 import { ShieldOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { isRoleClosed } from '@/lib/modules.mjs';
+import { useCentre } from '@/lib/centre/CentreProvider';
 
 export default function UnauthorizedPage() {
   const { user, role, modules, logout } = useAuth();
+  const centre = useCentre();
 
   const isPending = !role || role === 'pending';
   // Module switches (plan MSW-r2): the person's whole space is off. Decided from the
@@ -32,7 +34,7 @@ export default function UnauthorizedPage() {
               Compte en attente d&apos;activation
             </h1>
             <p className="text-sm text-muted-foreground mb-6 leading-relaxed">
-              Votre compte est en attente d&apos;activation. Veuillez contacter l&apos;administration English Hills.
+              Votre compte est en attente d&apos;activation. Veuillez contacter l&apos;administration {centre.short_name}.
             </p>
           </>
         ) : (

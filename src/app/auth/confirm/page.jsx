@@ -11,7 +11,8 @@
 import ConfirmClient from './ConfirmClient';
 
 export const metadata = {
-  title: 'English Hills',
+  // Prebuilt, the same for every centre (plan BRC-r4, D12 = A).
+  title: 'Confirmation',
   referrer: 'no-referrer',
   robots: { index: false, follow: false, nocache: true },
 };

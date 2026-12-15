@@ -8,7 +8,8 @@ import Link from 'next/link';
 import { Bell, Upload, Download, FileDown, Video } from 'lucide-react';
 import { openStoredFile as openFile } from '@/lib/storage';
 import { exportToCsv } from '@/utils/exportCsv';
-import { getOfficeRecipient } from '@/lib/centerInfo';
+import { useCentre } from '@/lib/centre/CentreProvider';
+import { mailtoHref } from '@/lib/centre/identity.mjs';
 import { markMyNotificationsRead } from '@/lib/notifications';
 import MessagesTab from '@/components/portals/MessagesTab';
 import { isModuleOn } from '@/lib/modules.mjs';
@@ -58,7 +59,8 @@ export default function StudentPortal() {
   const [announcements, setAnnouncements] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
-  const [office, setOffice] = useState(null);
+  const centre = useCentre();
+  const officeMailto = mailtoHref(centre.email);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('progress');
   const [previewReceipt, setPreviewReceipt] = useState(null);
@@ -93,7 +95,6 @@ export default function StudentPortal() {
       if (on('messages')) entities.Notification.filterAll({ recipient_profile_id: u?.id }, '-created_date')
         .then(setNotifications).catch(() => {});
       if (on('messages')) getMyMessages('inbox').then(rows => setUnreadMessages(rows.filter(m => !m.read).length)).catch(() => {});
-      getOfficeRecipient().then(setOffice).catch(() => {});
       setLoading(false);
     }).catch(() => setLoading(false));
   // Identity comes from AuthContext, resolved by the admin layout before this page
@@ -156,7 +157,7 @@ export default function StudentPortal() {
           </p>
           <p className="text-sm text-amber-800/90 mt-3">
             Merci de contacter l’administration
-            {office?.email ? <> à <a className="font-semibold underline" href={`mailto:${office.email}`}>{office.email}</a></> : null}.
+            {officeMailto ? <> à <a className="font-semibold underline" href={officeMailto}>{centre.email}</a></> : null}.
           </p>
         </div>
       </div>

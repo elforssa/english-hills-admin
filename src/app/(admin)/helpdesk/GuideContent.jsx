@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import GuideEyebrow from '@/lib/centre/GuideEyebrow';
 
 // Static French guide for the reception team, served at /helpdesk.
 // Source of truth for the content: this file. Screenshots live in public/helpdesk (synthetic data only).
@@ -8,7 +9,7 @@ export default function GuideContent() {
   return (
     <>
 <header className="hero">
-<p className="eyebrow">English Hills · Espace Accueil</p>
+<GuideEyebrow />
 <h1>Guide Accueil</h1>
 <p className="lead">Tout ce qu’il faut savoir pour travailler dans votre espace de la plateforme&nbsp;: suivre les prospects jusqu’à l’inscription, puis gérer au quotidien les apprenants, les paiements, les groupes, les présences et les enseignants.</p>
 <ul className="chips">
