@@ -197,7 +197,7 @@ The owner-approved [UIF-r1a](../architecture/plans/english-hills-ui-foundation.m
 
 The approved [RCC-r1](../architecture/plans/completed/rcc-r1-receptionist-crm-completion.md) receptionist work adds no permission, role capability, finance authority, enrollment-confirmation authority or Meta/lifecycle authority. Any change to `crm_security.command` must preserve its latest cumulative definition (migration 103), including lifecycle barriers and pending-stop handling.
 
-## Centre identity and the rendering rule (BRC-r4, PR #256, not merged)
+## Centre identity and the rendering rule (BRC-r4; PR #256 merged and released 2026-12-15, PR 2 #259 not merged)
 
 - **The record.** `centre_identity` and `centre_logo` grant nothing to anon or authenticated. They are read on the server through `get_centre_identity()` / `get_centre_logo()`, which only service_role can execute. Only a director can write, through `set_centre_identity`, `set_centre_logo` and `clear_centre_logo` (PT409 for a stale version, one journal row each).
 - **What an anonymous request can reach.** Exactly two routes answer it with something of the centre:
@@ -210,3 +210,5 @@ The approved [RCC-r1](../architecture/plans/completed/rcc-r1-receptionist-crm-co
   - only the fixture's 13 signed-in pages render per request;
   - no layout reads the request or the database.
   - `scripts/test-rendering-rule.mjs` checks this in Verify.
+- **E-mails (PR 2, #259, not merged).** `/api/email/send` reads the record with the privileged server client, after the caller's and the recipients' checks, for two things only: the Reply-To of staff e-mails (the record's address) and the portal notice's sender name (the short name, sanitised as a display name). The sending address stays the deployment setting `RESEND_FROM_ADDRESS`. A failed read refuses the e-mail with 503 before anything is sent or a portal message is claimed.
+- **Identity ratchet.** `scripts/test-centre-identity-ratchet.mjs` fails in Verify when the centre's name, domain, address, tagline, phone or logo file name appears in code under `src/`, outside a pinned allow-list (receipts until item 3(c), the CRM constant and runbook link, group M internal names, the middleware's logo exemption).

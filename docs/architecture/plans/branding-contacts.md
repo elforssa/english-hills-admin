@@ -1,3 +1,5 @@
+> **Status: PR 1 RELEASED 2026-12-15** (migration 147 applied, #256 merged as `865846e` and deployed; [release record](#release-record--migration-147-b2b7-and-b9-closeout)). **PR 2 (#259) implemented, not merged** ([implementation record](#implementation-record--pull-request-2-259)). The status below is the architecture's at approval.
+>
 > **Status: APPROVED AT BRC-r4, ARCHITECTURE ONLY** (Maroine, 2026-12-08, at head `53d597828691c436cec5d761e0e26c9d98f8d75e`, in the owner's words « Approve as recommended », D11 = A and D12 = A, D1–D10 standing as answered; see the [approval record of the correction](#approval-record-of-correction-brc-r4)). The [correction BRC-r4](#correction-brc-r4) replaces the parts of BRC-r3 it [withdraws](#statements-of-brc-r3-that-are-withdrawn): pages are not rendered at each request; they stay prebuilt and ask for the centre's identity when they open. It was reviewed CHANGES REQUIRED, wording only, at `a73b16a6f1a1ddcb4b75c06a3e285b9b1f82e6ec` ([round 1](#review-corrections-brc-r4-round-1)) and READY FOR FINAL REVIEW at the approved head. **Not implemented;** no merge, Production read, backup, data step or release is approved. BRC-r3 was approved for architecture only (Maroine, 2026-12-07, at head `a5d42e55c69c1d743244ed000a5661e617538e91`, in the owner's words « Approve as recommended », D1–D10 = A; see the [approval record](#approval-record)). **Not implemented;** no merge, Production read, backup, data step or release is approved. Revision **BRC-r3** (2026-12-07), re-reviewed READY FOR FINAL REVIEW: BRC-r2 answered the independent review of BRC-r1, and BRC-r3 corrects wording only after the re-review ([review corrections](#review-corrections-brc-r2), [second round](#review-corrections-brc-r3)). Owner: Maroine. Risk tier: **3** (a settings record that pages shown before sign-in and outgoing e-mails read; a file upload; a migration on Production that re-creates four existing security functions; a new privileged server-side read). Baseline: `origin/main` `e8b9c6e6f664e754653f44d03ccf63232ee6efcf` (PR #254), latest migration 146 on `main` and, as the [ledger](../../ai/SAAS_LEDGER.md) records, on Production; next free number **147** (re-verify at implementation). Architecture only: no application code, no migration file and no Production access were made for this plan. Beyond the architecture, nothing here is approved: not an implementation's merge, not a Production read, backup or release. Planned, implemented, merged, deployed and Production-verified are distinct states.
 
 # Owner summary
@@ -852,3 +854,52 @@ Production round trips were not measured.
   - Another browser kept the earlier answer without the picture: the picture was blocked through CDP on its first load, which leaves the cache on. When it reloads, the old logo answers 404, and it must show the short name as text, with no broken image.
   - Without the two fixes, this check fails on the director's reload (the old title).
 - **Minor.** The comment at the migration's logo seed now names `scripts/test-centre-identity.sql`.
+
+## Release record — migration 147 (B2–B7) and B9 closeout
+
+Release of pull request 1 on 2026-12-15, recorded from the coordinator's [ledger](../../ai/SAAS_LEDGER.md); no personal data. Step B9 (this closeout) is written in pull request 2, the next one to go to an independent review.
+
+- **B2 — read-only pre-checks** (10:00:46–10:01:03 UTC): every check PASS. Production held **no stored `center_info` row**, so the seed took the pages' values for every field.
+- **B3 — owner's choices:** he accepted difference **(a)** (the settings card shows the record instead of its built-in defaults) and **(c)** (staff e-mails gain a Reply-To with the centre's address); **(b)** (a stored e-mail different from the pages') did not apply.
+- **B4 — backup:** full dump 10:29–10:33 UTC, which the owner kept as a snapshot of 10:31:02 UTC although reception wrote CRM rows during it. The `restore_all.sh` proof passed. The only count differences against Production were `crm_activities` +27, `crm_command_requests` +8, `crm_tasks` +3 and `auth.refresh_tokens` +1, all written after the snapshot; the owner accepted them.
+- **B5 — release:** dry run `DRYRUN_OK`; real run `M147_COMMITTED` at 11:45:19–11:45:25 UTC. Post-checks PASS: ledger 001–147; migration md5 `0d5a5f6a…`; the four re-created functions at their expected digests; the identity row equal, field by field, to B2's comparison; the catalogue equal to the clean build's plus the 4 re-pins and 45 additions. Six Supabase-owned event-trigger functions in the `extensions` schema changed between 10:01 and 11:44 UTC; they are the platform's, not this release's.
+- **B6 — merge and deployment:** #256 squash-merged at the reviewed head `22745558` as `865846e` at 11:46:49 UTC; Production deployment success at 11:48:11 UTC. Probe, read-only and without a session, of `/auth/confirm`, `/login` and `/inscription-compte` with a made-up query value: 200, and the value echoed 0 times.
+- **B7 — owner's on-screen check:** « All looks right ».
+- **Open follow-up:** the release kit's privilege scripts cover neither `module_security` nor schema ACLs.
+- **Remaining:** B8, the merge of pull request 2 (#259), which needs the owner's approval; no database change.
+
+## Implementation record — pull request 2 (#259)
+
+Branch `claude/feat-centre-identity-pr2-dc7484` from `865846e`. Tier 3 (it changes e-mail sending). No migration; no Production access; nothing applied to any Supabase project.
+
+**Built.**
+- `src/lib/centre/documents.mjs`: the gate `documentIdentity` / `identityRefusal` (invariant 11), the lines of the printed documents and the builders of the six browser-written e-mails.
+- **Group B:** the dashboard's address line (`addressLine`, empty while loading) and the admissions header « Admissions · <short name> ». The help guide's remaining mentions and the settings defaults: nothing left at the baseline (the guide's title and heading moved to PR 1; the settings page keeps only the programme list of item 3(d)).
+- **Group C:** `src/components/CertificatePrintView.jsx` (moved out of the certificates page) and `ReportCardPrint`: name, logo, address, e-mail, signature lines from the record; colours unchanged (D3). The certificate form's default signatory is « Direction <short name> », stored with the certificate.
+- **Group E:** certificates, dismissal, notifications, communications, `PlacementTestModal`, `StudentTestDialog` build subject, signature and address from the record.
+- **Invariant 11 in the browser.** The print buttons and the send buttons of notifications, communications and new certificates are disabled while the identity loads and refuse with a French message when it is unavailable; the document is not shown. Where the e-mail follows a save (dismissal, the two level-test dialogs), the dismissal's confirmation waits while loading; when the identity is unavailable the record is saved and the e-mail is refused with the same message.
+- **Group F:** `/api/email/send` reads `readCentreIdentityCached()`. The portal notice's subject, body and sender name use the short name; the sending address stays `RESEND_FROM_ADDRESS`. Staff e-mails' Reply-To is the record's address. A failed read answers **503 `Centre identity unavailable`**, before anything is sent and, for a portal notice, before the message is claimed. The fallback sender of `src/lib/email.js` is « Espace en ligne ».
+- **Group G:** `scripts/render-auth-templates.mjs` writes a centre's four Auth templates and the four `[auth.email.template.*]` subject blocks. It applies nothing.
+- **Identity ratchet:** `scripts/test-centre-identity-ratchet.mjs`, in Verify. Allow-list pinned by file and exact line count: the three receipt files (3(c)), the middleware's logo exemption (until 3(c)), the CRM constant and the CRM runbook link (group L), the group M internal names. Comments are not scanned.
+
+**Proof against the baseline (invariant 1).** `scripts/test-centre-documents.mjs`, in Verify:
+- the six e-mails with the seed equal the baseline's template literals, character for character, for several inputs;
+- the portal notice with the seed equals the baseline's subject, body and sender;
+- the certificate and the report card, rendered with the seed, have the same visible text and pictures as the baseline components of `865846e` (`scripts/fixtures/centre-documents-baseline.json`); the one difference of mechanism is the logo's address, `/api/branding/logo/<digest>` with the digest of `public/eh-logo.png`;
+- the dashboard line and the admissions header equal the baseline strings with the seed;
+- with another identity no English Hills value remains; with a loading or unavailable identity no document is shown and no e-mail is made.
+
+`scripts/test-render-auth-templates.mjs`, in Verify: the seed renders `supabase/templates/*.html` and the subjects of `supabase/config.toml` byte for byte; another identity leaves no English Hills value and is escaped.
+
+**Deviations.**
+- **One existing test's input changed, not its assertions.** `scripts/test-portal-readiness-unit.mjs` calls `portalNoticeEmail` twice; each call now passes `shortName: 'English Hills'`, because the function no longer holds the name. The expected values are unchanged.
+- **The « existing retry message » on the server** is read as the route's existing pattern for a dependency that cannot be read: 503 with a short English error (as « Rate limiter unavailable »), shown by the browser as « Email échoué : … ». No new French text was added on the server.
+- **The certificate print view moved** to `src/components/CertificatePrintView.jsx` so that it can be rendered by the test; its content is unchanged apart from the identity values.
+
+**Results (local).** Lint clean; `next build` with the database unreachable: 0 connections, page table equal to the census (43 prebuilt, 13 per request), no centre value in 129 prerendered files; the three new suites, the centre identity unit suite, the portal readiness unit suite and `npm test` pass.
+
+**Real HTTP check of `/api/email/send` (local, private stack at 147, synthetic accounts).** The application's mail client was pointed at a local capture server, so no e-mail left the machine.
+- With the seed (no stored `center_info` row): a director's staff e-mail went out as « Direction Test <sender> » with the record's address (the pages' address, taken by the seed) as Reply-To (accepted difference (c)); a parent's portal notice went out as « English Hills <sender> », subject « Nouveau message English Hills : Absence », the baseline's body, no Reply-To; the message was marked notified.
+- With `get_centre_identity` made unreadable and the server cache empty: both answered 503 « Centre identity unavailable », nothing reached the capture server, the portal message stayed unclaimed, and `/api/branding/identity` answered 503.
+
+**Not verified.** Any Production behaviour; delivery through the real provider; the printed documents and send buttons in a browser (they are checked by rendering the components in `scripts/test-centre-documents.mjs`, not by a browser walk-through).
