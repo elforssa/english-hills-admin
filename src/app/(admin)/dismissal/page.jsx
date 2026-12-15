@@ -9,6 +9,8 @@ import { toast } from 'sonner';
 import { getBrowserClient } from '@/lib/supabase';
 import PersonLink from '@/components/PersonLink';
 import { ACTIVE_STUDENT_STATUSES } from '@/lib/enrollmentWorkflow.mjs';
+import { identityRefusal, dismissalEmail } from '@/lib/centre/documents.mjs';
+import { useCentre } from '@/lib/centre/CentreProvider';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
@@ -16,6 +18,11 @@ const schoolDate = (value) => centreDate(new Date(value));
 const schoolTime = (value) => formatCentre(value, 'fr-MA', { hour: '2-digit', minute: '2-digit' });
 
 export default function Dismissal() {
+  // Invariant 11 (BRC-r4): the parent's e-mail is made only from a loaded identity. The
+  // confirmation waits while it loads; when it is unavailable the pickup is recorded and the
+  // e-mail is refused with a French message.
+  const identity = useCentre();
+  const refusal = identityRefusal(identity);
   const [logs, setLogs] = useState([]);
   const [todayCount, setTodayCount] = useState(null);
   const [students, setStudents] = useState([]);
@@ -103,19 +110,13 @@ export default function Dismissal() {
       const recipients = [];
       if (student?.parent_email) recipients.push(student.parent_email);
       let parentNotified = false;
-      if (recipients.length > 0) {
+      if (recipients.length > 0 && refusal) toast.error(refusal);
+      else if (recipients.length > 0) {
         try {
           await integrations.Core.SendEmail({
             to: recipients,
-            subject: `[English Hills] Sortie confirmée — ${student.full_name}`,
-            body:
-              `Bonjour,\n\n` +
-              `Nous vous confirmons que ${student.full_name} a été récupéré(e) ` +
-              `à ${schoolTime(saved.timestamp)} par ` +
-              `${adult?.full_name || form.adult_name} (${adult?.relation || '—'}).\n\n` +
-              `Responsable English Hills : ${saved.staff_name}\n\n` +
-              `Si cette information vous semble incorrecte, contactez le centre immédiatement.\n\n` +
-              `— English Hills Language Center`,
+            ...dismissalEmail(identity, { studentName: student.full_name, time: schoolTime(saved.timestamp),
+              adultName: adult?.full_name || form.adult_name, relation: adult?.relation || '—', staffName: saved.staff_name }),
           });
           parentNotified = true;
         } catch (err) {
@@ -176,7 +177,7 @@ export default function Dismissal() {
               <p className={labelClass}>Responsable : identité du compte connecté</p>
             </div>
             <div className="flex gap-3">
-              <button type="submit" disabled={saving || studentAdults.length === 0} className="px-5 py-2 text-sm font-semibold text-white rounded-md hover:opacity-90 disabled:opacity-50 bg-primary">
+              <button type="submit" disabled={saving || studentAdults.length === 0 || identity.status === 'loading'} className="px-5 py-2 text-sm font-semibold text-white rounded-md hover:opacity-90 disabled:opacity-50 bg-primary">
                 {saving ? '...' : 'Confirmer la sortie'}
               </button>
               <button type="button" onClick={() => setShowForm(false)} className="px-5 py-2 text-sm text-muted-foreground">Annuler</button>

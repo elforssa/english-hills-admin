@@ -1,9 +1,28 @@
 'use client';
 
 import { Printer, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { useCentre } from '@/lib/centre/CentreProvider';
+import CentreLogo from '@/lib/centre/CentreLogo';
+import { identityRefusal, printedIdentity } from '@/lib/centre/documents.mjs';
+
+// The centre's name, logo, address, e-mail and signature line come from the identity (plan
+// BRC-r4 PR 2, group C); colours stay (D3). Nothing is printed from an identity that is not
+// loaded (invariant 11): the card waits, or refuses with a French message.
 
 export default function ReportCardPrint({ student, assessment, groupName, onClose }) {
-  const handlePrint = () => window.print();
+  const identity = useCentre();
+  return <ReportCardView identity={identity} student={student} assessment={assessment} groupName={groupName} onClose={onClose} />;
+}
+
+export function ReportCardView({ identity, student, assessment, groupName, onClose }) {
+  const refusal = identityRefusal(identity);
+  const centre = printedIdentity(identity);
+  const handlePrint = () => {
+    const now = identityRefusal(identity);
+    if (now) { toast.error(now); return; }
+    window.print();
+  };
 
   const getGrade = (note) => {
     if (note === null || note === undefined) return '—';
@@ -19,20 +38,20 @@ export default function ReportCardPrint({ student, assessment, groupName, onClos
       <style>{`@media print { .no-print { display: none !important; } body { margin: 0; } .print-page { box-shadow: none !important; margin: 0 !important; } }`}</style>
       <div className="w-full max-w-2xl">
         <div className="no-print flex justify-between items-center mb-3">
-          <button onClick={handlePrint} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-md bg-primary">
+          <button onClick={handlePrint} disabled={Boolean(refusal)} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-md bg-primary disabled:opacity-50">
             <Printer size={14} /> Imprimer
           </button>
           <button onClick={onClose} className="p-2 rounded-md bg-white text-gray-500 hover:text-gray-800"><X size={16} /></button>
         </div>
 
+        {refusal ? <p role="status" data-centre-document="refused" className="rounded-xl bg-white p-6 text-sm text-gray-600">{refusal}</p> : (
         <div className="print-page bg-white rounded-xl shadow-2xl p-10">
           <div className="flex items-center justify-between border-b-2 pb-5 mb-6" style={{ borderColor: '#1E4D8B' }}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- next/image breaks print layout */}
-            <img src="/eh-logo.png" alt="English Hills" className="h-12" />
+            <CentreLogo identity={identity} className="h-12" />
             <div className="text-right">
-              <p className="font-bold text-sm" style={{ color: '#1E4D8B' }}>English Hills Language Center</p>
-              <p className="text-xs text-gray-500">Almaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca</p>
-              <p className="text-xs text-gray-500">contact@english-hills.com</p>
+              <p className="font-bold text-sm" style={{ color: '#1E4D8B' }}>{centre.name}</p>
+              <p className="text-xs text-gray-500">{centre.address}</p>
+              <p className="text-xs text-gray-500">{centre.email}</p>
             </div>
           </div>
 
@@ -91,12 +110,13 @@ export default function ReportCardPrint({ student, assessment, groupName, onClos
             </div>
             <div className="text-center">
               <div className="h-12 border-b border-gray-300 mb-2" />
-              <p className="text-xs text-gray-500">Direction English Hills</p>
+              <p className="text-xs text-gray-500">{centre.signatory}</p>
             </div>
           </div>
 
-          <p className="text-center text-xs text-gray-300 mt-6">Document généré le {new Date().toLocaleDateString('fr-FR')} · English Hills Language Center</p>
+          <p className="text-center text-xs text-gray-300 mt-6">Document généré le {new Date().toLocaleDateString('fr-FR')} · {centre.name}</p>
         </div>
+        )}
       </div>
     </div>
   );

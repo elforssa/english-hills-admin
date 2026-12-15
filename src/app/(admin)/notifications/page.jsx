@@ -10,6 +10,8 @@ import { learnerNoticeTargets } from '@/lib/portal';
 import { createDeliveryTracker } from '@/lib/deliveryOnce.mjs';
 import { useAuth } from '@/context/AuthContext';
 import { hasCapability } from '@/lib/roleAccess.mjs';
+import { identityRefusal, staffMessageEmail } from '@/lib/centre/documents.mjs';
+import { useCentre } from '@/lib/centre/CentreProvider';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
@@ -28,6 +30,9 @@ const TYPE_COLORS = {
 
 // RPW-r2 item 23: a learner's family; a free address only for management (canMessageAnyAddress).
 function SendNotifModal({ students, anyAddress, onSave, onClose }) {
+  // Invariant 11 (BRC-r4): the send waits for the centre's identity, and refuses without it.
+  const identity = useCentre();
+  const refusal = identityRefusal(identity);
   const [form, setForm] = useState({ type: 'general', recipient_email: '', recipient_name: '', subject: '', message: '' });
   const [student, setStudent] = useState(null);
   const [targets, setTargets] = useState(null); // D8: linked accounts, else the dossier address (e-mail only)
@@ -59,6 +64,7 @@ function SendNotifModal({ students, anyAddress, onSave, onClose }) {
   const handleSend = async (e) => {
     e.preventDefault();
     if (recipients.length === 0) { toast.error('Aucun destinataire.'); return; }
+    if (refusal) { toast.error(refusal); return; }
     setSending(true); setLocked(true);
     try {
       // One e-mail and one row per recipient; the row keeps the learner so the
@@ -66,8 +72,7 @@ function SendNotifModal({ students, anyAddress, onSave, onClose }) {
       await tracker.current.run(recipients, [
         ['email', recipient => integrations.Core.SendEmail({
           to: recipient.email,
-          subject: `[English Hills] ${form.subject}`,
-          body: `Bonjour ${recipient.name || ''},\n\n${form.message}\n\n—\nEnglish Hills Language Center`,
+          ...staffMessageEmail(identity, { subject: form.subject, recipientName: recipient.name, message: form.message }),
         })],
         ['row', recipient => entities.Notification.create({
           ...form, recipient_email: recipient.email, recipient_name: recipient.name || null,
@@ -138,7 +143,7 @@ function SendNotifModal({ students, anyAddress, onSave, onClose }) {
           )}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>Annuler</Button>
-            <Button type="submit" disabled={sending || (student && !targets)}>
+            <Button type="submit" disabled={sending || (student && !targets) || Boolean(refusal)}>
               <Send size={14} /> {sending ? 'Envoi...' : locked ? 'Réessayer' : 'Envoyer'}
             </Button>
           </DialogFooter>

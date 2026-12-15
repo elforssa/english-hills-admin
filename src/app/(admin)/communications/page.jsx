@@ -14,6 +14,8 @@ import { useAuth } from '@/context/AuthContext';
 import { hasCapability } from '@/lib/roleAccess.mjs';
 import { getTeacherDirectory } from '@/lib/teacher-directory';
 import { getBrowserClient } from '@/lib/supabase';
+import { identityRefusal, staffMessageEmail } from '@/lib/centre/documents.mjs';
+import { useCentre } from '@/lib/centre/CentreProvider';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
@@ -82,6 +84,9 @@ function AnnouncementModal({ groups, onSave, onClose }) {
 // RPW-r2 item 23: a known recipient — a learner's family, a teacher or a staff member; a free
 // address only for management (canMessageAnyAddress).
 function MessageModal({ students, teachers, staff, anyAddress, onSave, onClose }) {
+  // Invariant 11 (BRC-r4): the send waits for the centre's identity, and refuses without it.
+  const identity = useCentre();
+  const refusal = identityRefusal(identity);
   const [form, setForm] = useState({ to_user_email: '', to_name: '', subject: '', body: '', type: 'message' });
   const [person, setPerson] = useState('');
   const [student, setStudent] = useState(null);
@@ -119,6 +124,7 @@ function MessageModal({ students, teachers, staff, anyAddress, onSave, onClose }
   const handleSend = async (e) => {
     e.preventDefault();
     if (recipients.length === 0) { toast.error('Aucun destinataire.'); return; }
+    if (refusal) { toast.error(refusal); return; }
     setSending(true);
     try {
       const user = await auth.me();
@@ -138,8 +144,7 @@ function MessageModal({ students, teachers, staff, anyAddress, onSave, onClose }
         }],
         ['email', (recipient, state) => integrations.Core.SendEmail({
           to: state.row.to_user_email,
-          subject: `[English Hills] ${form.subject}`,
-          body: `Bonjour ${state.row.to_name || ''},\n\n${form.body}\n\n—\nEnglish Hills Language Center`,
+          ...staffMessageEmail(identity, { subject: form.subject, recipientName: state.row.to_name, message: form.body }),
           message_id: state.row.id,
         })],
       ]);
@@ -213,7 +218,7 @@ function MessageModal({ students, teachers, staff, anyAddress, onSave, onClose }
           {saved && !sending && <p className="text-xs text-amber-700">Envoi interrompu. « Envoyer » reprend là où il s’est arrêté, sans doublon.</p>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={saved ? onSave : onClose}>{saved ? 'Fermer' : 'Annuler'}</Button>
-            <Button type="submit" disabled={sending || (student && !targets)}>
+            <Button type="submit" disabled={sending || (student && !targets) || Boolean(refusal)}>
               <Send size={14} /> {sending ? '...' : 'Envoyer'}
             </Button>
           </DialogFooter>

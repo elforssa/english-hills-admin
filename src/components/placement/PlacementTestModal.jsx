@@ -14,29 +14,27 @@ import DialogStickyFooter, { FOOTER_ALERT, STICKY_DIALOG } from '@/components/cr
 import { useDirtyClose } from '@/components/crm/NextActionDialog';
 import { localBusinessDate } from '@/lib/receiptFinance';
 import { hasCapability } from '@/lib/roleAccess.mjs';
+import { identityRefusal, placementResultEmail } from '@/lib/centre/documents.mjs';
+import { useCentre } from '@/lib/centre/CentreProvider';
 import { displayStatus, levelsForTest, PLACEMENT_MESSAGES } from '@/lib/academic/placement.mjs';
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
 
 // The result e-mail, once, when a test first enters « Résultat saisi » or « Affecté » and
 // the prospect already has a learner file with a family address.
-async function notifyPlacementResult({ before, after }) {
+async function notifyPlacementResult({ before, after, identity }) {
   const RESULT_STATES = new Set(['Résultat saisi', 'Affecté']);
   if (!RESULT_STATES.has(after?.status) || RESULT_STATES.has(before?.status) || !after?.student_id) return false;
   const { data: student } = await getBrowserClient().from('students').select('full_name,parent_email,email').eq('id', after.student_id).maybeSingle();
   const recipients = [...new Set([student?.parent_email, student?.email].filter(Boolean))];
   if (recipients.length === 0) return false;
+  // Invariant 11 (BRC-r4): no e-mail from an identity that is not loaded.
+  const refusal = identityRefusal(identity);
+  if (refusal) { toast.error(refusal); return false; }
   await integrations.Core.SendEmail({
     to: recipients,
-    subject: '[English Hills] Résultat de test de niveau',
-    body:
-      `Bonjour,\n\n` +
-      `Le test de niveau de ${after.student_name || student?.full_name || ''} est disponible.\n\n` +
-      `Niveau recommandé : ${after.niveau_recommande || '—'}\n` +
-      (after.score != null ? `Score : ${after.score}\n` : '') +
-      (after.notes ? `\nNotes de l'examinateur :\n${after.notes}\n` : '') +
-      `\nVous serez contacté(e) pour la suite (affectation à un groupe).\n\n` +
-      `— English Hills Language Center`,
+    ...placementResultEmail(identity, { studentName: after.student_name || student?.full_name || '', level: after.niveau_recommande,
+      score: after.score, notes: after.notes }),
   });
   return true;
 }
@@ -45,6 +43,7 @@ async function notifyPlacementResult({ before, after }) {
 // the CRM commands only. A learner's own test is StudentTestDialog.
 export default function PlacementTestModal({ test, crmLead, onSave, onClose }) {
   const { role } = useAuth();
+  const identity = useCentre();
   const booking = !!crmLead && !test?.id;
   const request = useRef(null), locked = useRef(false), returnFocus = useRef(typeof document !== 'undefined' ? document.activeElement : null);
   const refresh = useCrmRefresh();
@@ -97,7 +96,7 @@ export default function PlacementTestModal({ test, crmLead, onSave, onClose }) {
       await refresh();
       let notified = false;
       try {
-        notified = hasCapability(role, 'canEmailFamilies') && await notifyPlacementResult({ before: test || null, after: saved });
+        notified = hasCapability(role, 'canEmailFamilies') && await notifyPlacementResult({ before: test || null, after: saved, identity });
       } catch (err) {
         // eslint-disable-next-line no-console
         console.error('[placement-tests] notification email failed:', err);
