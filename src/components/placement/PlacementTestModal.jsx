@@ -14,7 +14,7 @@ import DialogStickyFooter, { FOOTER_ALERT, STICKY_DIALOG } from '@/components/cr
 import { useDirtyClose } from '@/components/crm/NextActionDialog';
 import { localBusinessDate } from '@/lib/receiptFinance';
 import { hasCapability } from '@/lib/roleAccess.mjs';
-import { identityRefusal, placementResultEmail } from '@/lib/centre/documents.mjs';
+import { identityRefusal, placementResultEmail, resultSaveWaits } from '@/lib/centre/documents.mjs';
 import { useCentre } from '@/lib/centre/CentreProvider';
 import { displayStatus, levelsForTest, PLACEMENT_MESSAGES } from '@/lib/academic/placement.mjs';
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
@@ -70,10 +70,13 @@ export default function PlacementTestModal({ test, crmLead, onSave, onClose }) {
   const availableLevels = crmLead ? levelsForTest(crmLead.session_type, crmLead.learner_age, form.niveau_recommande) : ALL_LEVELS;
   const status = test?.id ? displayStatus(test) : 'Planifié';
   const resultStatus = ['Résultat saisi', 'Affecté'].includes(form.status);
+  // A result's one-time family e-mail needs the loaded identity (invariant 11): the result save
+  // waits while it loads, as the dismissal page does; an unavailable identity is refused at send.
+  const resultWaits = resultSaveWaits(resultStatus, identity);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (locked.current) return;
+    if (locked.current || resultWaits) return;
     if (!form.date_test) { setError('Choisissez la date du test.'); return; }
     if (!form.heure) { setError('Indiquez l’heure du test.'); return; }
     if (resultStatus && !form.niveau_recommande) { setError('Choisissez le niveau recommandé.'); return; }
@@ -150,7 +153,7 @@ export default function PlacementTestModal({ test, crmLead, onSave, onClose }) {
           {error && <p role="alert" className={`text-sm text-red-700 ${FOOTER_ALERT}`}>{error}</p>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" disabled={saving} onClick={closer.request}>Fermer</Button>
-            <Button type="submit" disabled={saving || needsLeadVersion}>{saving ? '...' : 'Enregistrer'}</Button>
+            <Button type="submit" disabled={saving || needsLeadVersion || resultWaits}>{saving ? '...' : 'Enregistrer'}</Button>
           </DialogFooter>
           </DialogStickyFooter>
         </form>

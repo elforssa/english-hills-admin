@@ -23,6 +23,12 @@ export function identityRefusal(identity) {
   return identity?.status === 'loading' ? IDENTITY_LOADING_MESSAGE : IDENTITY_UNAVAILABLE_MESSAGE;
 }
 
+/** A save that sends a one-time e-mail (a level test's result) waits while the identity loads:
+ *  otherwise the record would be saved and its e-mail never sent. → true while it must wait. */
+export function resultSaveWaits(sendsEmail, identity) {
+  return Boolean(sendsEmail) && identity?.status === 'loading';
+}
+
 // ── Printed documents (group C) ──────────────────────────────────────────────
 
 /** The lines a certificate and a report card print about the centre. */

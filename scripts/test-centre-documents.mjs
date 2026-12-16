@@ -18,7 +18,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   IDENTITY_LOADING_MESSAGE, IDENTITY_UNAVAILABLE_MESSAGE, certificateEmail, dismissalEmail, documentIdentity, identityRefusal,
-  placementResultEmail, printedIdentity, staffMessageEmail,
+  placementResultEmail, printedIdentity, resultSaveWaits, staffMessageEmail,
 } from '../src/lib/centre/documents.mjs';
 import { FALLBACK_IDENTITY, LOADING_IDENTITY } from '../src/lib/centre/identity.mjs';
 import { portalNoticeEmail } from '../src/lib/emailSender.mjs';
@@ -259,4 +259,20 @@ if (process.env.BASELINE_DIR) {
   assert.equal(`Admissions · ${SEED.short_name}`, 'Admissions · English Hills', 'admissions header with the seed = baseline');
   assert.equal(addressLine(LOADING_IDENTITY), '', 'loading: the place is empty');
   console.log('PASS group B: dashboard address line and admissions header equal the baseline with the seed');
+}
+
+// ── Review note 1 (round 1): a level test's result save waits while the identity loads ──
+{
+  assert.equal(resultSaveWaits(true, LOADING_IDENTITY), true, 'result save disabled while loading');
+  assert.equal(resultSaveWaits(true, SEED), false, 'result save enabled once loaded');
+  assert.equal(resultSaveWaits(true, FALLBACK_IDENTITY), false, 'unavailable: the save proceeds, the e-mail is refused at send');
+  assert.equal(resultSaveWaits(false, LOADING_IDENTITY), false, 'a save without a result does not wait');
+  const modal = readFileSync(root + 'src/components/placement/PlacementTestModal.jsx', 'utf8');
+  assert.ok(modal.includes('const resultWaits = resultSaveWaits(resultStatus, identity);'));
+  assert.ok(modal.includes('disabled={saving || needsLeadVersion || resultWaits}') && modal.includes('if (locked.current || resultWaits) return;'));
+  const dialog = readFileSync(root + 'src/components/placement/StudentTestDialog.jsx', 'utf8');
+  assert.ok(dialog.includes("const resultWaits = resultSaveWaits(mode === 'result', identity);"));
+  assert.ok(dialog.includes('disabled={busy || resultWaits}') && dialog.includes('if (resultWaits) return;'));
+  for (const text of [modal, dialog]) assert.ok(text.includes('if (refusal) { toast.error(refusal); return false; }'), 'the unavailable refusal is kept');
+  console.log('PASS level-test result saves wait while the identity loads, and are enabled once loaded');
 }

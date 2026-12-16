@@ -903,3 +903,10 @@ Branch `claude/feat-centre-identity-pr2-dc7484` from `865846e`. Tier 3 (it chang
 - With `get_centre_identity` made unreadable and the server cache empty: both answered 503 « Centre identity unavailable », nothing reached the capture server, the portal message stayed unclaimed, and `/api/branding/identity` answered 503.
 
 **Not verified.** Any Production behaviour; delivery through the real provider; the printed documents and send buttons in a browser (they are checked by rendering the components in `scripts/test-centre-documents.mjs`, not by a browser walk-through).
+
+**Verify on the first handed-off head** `1450374e`: run 49538024205, green on attempt 2. Attempt 1 failed in `local-database (browser-security)` at `scripts/test-receptionist-browser.mjs:1003`: the portal « Paiements » click timed out after sign-in. The failed job re-run passed on the same head; this pull request touches no portal file. It is recorded as a known flake in [CURRENT_STATE](../../ai/CURRENT_STATE.md#branding-and-contacts-brc-r4--released-2026-12-15-migration-147).
+
+**Review round 1** (independent review at `1450374e`: READY FOR FINAL REVIEW, notes only; the owner chose « Fix it first »):
+- **Note 1 — a level test's result saved while the identity was loading** was recorded, but its one-time family e-mail was never sent, and « Patientez un instant » wrongly suggested a retry. `PlacementTestModal` and `StudentTestDialog` now disable the result save while the identity loads (`resultSaveWaits` in `src/lib/centre/documents.mjs`), as the dismissal page does. The refusal when the identity is unavailable is unchanged. `scripts/test-centre-documents.mjs` checks the rule and its use in both dialogs; without the fix, the check fails.
+- **Note 2 — ledger copy:** `docs/ai/SAAS_LEDGER.md` was replaced with the current `origin/docs/saas-ledger-catch-up` version, unchanged.
+- **Note 3 — the attempt-1 failure:** recorded as a known flake, above and in CURRENT_STATE.

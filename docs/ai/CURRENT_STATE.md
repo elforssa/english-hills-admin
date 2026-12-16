@@ -520,6 +520,7 @@ Open items:
 - **B6:** #256 squash-merged at the reviewed head `22745558` as `865846e` at 11:46:49 UTC; Production deployment success at 11:48:11 UTC. Probe of `/auth/confirm`, `/login` and `/inscription-compte` with a made-up query value: 200, the value echoed 0 times.
 - **B7:** the owner's on-screen check: « All looks right ».
 - **Open:** the release kit's privilege scripts cover neither `module_security` nor schema ACLs (follow-up). PR 2 (#259) and its release (B8) are pending.
+- **Known CI flake (seen on PR #259, 2026-12-15):** `scripts/test-receptionist-browser.mjs:1003`, job `local-database (browser-security)`: after a portal sign-in, the click on « Paiements » timed out (30 s). Verify run 49538024205 attempt 1; the failed job re-run passed on the same head, and the PR touches no portal file. Like the UI-foundation sidebar focus flake, it deserves its own small PR.
 - **Not done:** a restore of Production (`scripts/rollback/147_centre_identity_restore.sql` never run).
 
 ## Module on/off switches (MSW-r2) — released 2026-12-06 (migration 146)

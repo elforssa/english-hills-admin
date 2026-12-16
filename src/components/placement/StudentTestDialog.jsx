@@ -14,7 +14,7 @@ import DialogStickyFooter, { FOOTER_ALERT, STICKY_DIALOG } from '@/components/cr
 import { useDirtyClose } from '@/components/crm/NextActionDialog';
 import { groupMatchesSelection } from '@/lib/academicPrograms';
 import { hasCapability } from '@/lib/roleAccess.mjs';
-import { identityRefusal, placementResultEmail } from '@/lib/centre/documents.mjs';
+import { identityRefusal, placementResultEmail, resultSaveWaits } from '@/lib/centre/documents.mjs';
 import { useCentre } from '@/lib/centre/CentreProvider';
 import { programmeLabel } from '@/lib/ui/presentation.mjs';
 import { ageOn } from '@/lib/academic/learnerRules.mjs';
@@ -72,6 +72,9 @@ export default function StudentTestDialog({ student, testId, onClose, onSaved })
   const test = data.data?.test, learner = data.data?.learner;
   const actions = useMemo(() => (test ? studentTestActions(test, now) : null), [test, now]);
   const [mode, setMode] = useState(null);
+  // A result's one-time family e-mail needs the loaded identity (invariant 11): the result save
+  // waits while it loads, as the dismissal page does; an unavailable identity is refused at send.
+  const resultWaits = resultSaveWaits(mode === 'result', identity);
   const [form, setForm] = useState(null);
   useEffect(() => {
     if (form || (testId && !test)) return;
@@ -132,6 +135,7 @@ export default function StudentTestDialog({ student, testId, onClose, onSaved })
   }
   async function submit(event) {
     event.preventDefault();
+    if (resultWaits) return;
     if (busy) return;
     const problem = check();
     if (problem) { setError(problem); return; }
@@ -203,7 +207,7 @@ export default function StudentTestDialog({ student, testId, onClose, onSaved })
             {error && <p role="alert" className={`rounded-md bg-red-50 p-3 text-sm text-red-800 ${FOOTER_ALERT}`}>{error}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" disabled={busy} onClick={closer.request}>Fermer</Button>
-              {(booking || mode) && <Button type="submit" disabled={busy}>{busy ? 'Enregistrement…' : booking ? 'Planifier le test' : mode === 'cancel' ? 'Annuler le test' : mode === 'absent' ? 'Noter absent' : 'Enregistrer'}</Button>}
+              {(booking || mode) && <Button type="submit" disabled={busy || resultWaits}>{busy ? 'Enregistrement…' : booking ? 'Planifier le test' : mode === 'cancel' ? 'Annuler le test' : mode === 'absent' ? 'Noter absent' : 'Enregistrer'}</Button>}
             </div>
           </DialogStickyFooter>
         </form>}
