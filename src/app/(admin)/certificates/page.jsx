@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { entities, auth, integrations } from '@/lib/entities';
-import { Plus, Award, Printer, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -11,18 +11,30 @@ import { getLevelsForSession } from '@/lib/academicPrograms';
 import { localBusinessDate } from '@/lib/receiptFinance';
 import { useAuth } from '@/context/AuthContext';
 import { hasCapability } from '@/lib/roleAccess.mjs';
+import { useCentre } from '@/lib/centre/CentreProvider';
+import { certificateEmail, identityRefusal, printedIdentity } from '@/lib/centre/documents.mjs';
+import CertificatePrintView from '@/components/CertificatePrintView';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
 const TERMES = ['Sept–Déc', 'Jan–Mar', 'Avr–Juin', 'Été'];
 
 function CertificateModal({ students, onSave, onClose }) {
+  // The default signatory is the centre's (« Direction <short name> »), stored with the
+  // certificate; the form waits for the identity (plan BRC-r4, invariant 11).
+  const identity = useCentre();
+  const signatory = printedIdentity(identity)?.signatory || '';
   const [form, setForm] = useState({
     student_id: '', student_name: '', niveau_complete: 'Pre-Child',
     terme: 'Sept–Déc', annee: '2025-2026',
     date_emission: localBusinessDate(),
-    directeur: 'Direction English Hills', notes: '', issued: true,
+    directeur: signatory, notes: '', issued: true,
   });
+  const signatoryShown = useRef(Boolean(signatory));
+  useEffect(() => {
+    if (signatory && !signatoryShown.current) { signatoryShown.current = true; setForm(f => (f.directeur ? f : { ...f, directeur: signatory })); }
+  }, [signatory]);
+  const refusal = identityRefusal(identity);
   const [saving, setSaving] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const selectedStudent = students.find(student => student.id === form.student_id);
@@ -37,6 +49,7 @@ function CertificateModal({ students, onSave, onClose }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (refusal) { toast.error(refusal); return; }
     setSaving(true);
     try {
       await entities.Certificate.create(form);
@@ -53,13 +66,7 @@ function CertificateModal({ students, onSave, onClose }) {
         try {
           await integrations.Core.SendEmail({
             to: recipients,
-            subject: `[English Hills] Certificat ${form.niveau_complete} — ${form.student_name}`,
-            body:
-              `Bonjour,\n\n` +
-              `Nous avons le plaisir de vous informer que le certificat de niveau ${form.niveau_complete} ` +
-              `de ${form.student_name} a été émis (Terme : ${form.terme}, Année : ${form.annee}).\n\n` +
-              `Vous pourrez récupérer une copie imprimée auprès du secrétariat.\n\n` +
-              `— English Hills Language Center\nAlmaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca`,
+            ...certificateEmail(identity, { level: form.niveau_complete, studentName: form.student_name, term: form.terme, year: form.annee }),
           });
           notified = true;
         } catch (err) {
@@ -116,9 +123,10 @@ function CertificateModal({ students, onSave, onClose }) {
             <label className={labelClass}>Signataire / Directeur</label>
             <input className={inputClass} value={form.directeur} onChange={e => set('directeur', e.target.value)} />
           </div>
+          {refusal && <p role="status" className="text-xs text-muted-foreground">{refusal}</p>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>Annuler</Button>
-            <Button type="submit" disabled={saving}>{saving ? '...' : 'Créer le certificat'}</Button>
+            <Button type="submit" disabled={saving || Boolean(refusal)}>{saving ? '...' : 'Créer le certificat'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -126,43 +134,11 @@ function CertificateModal({ students, onSave, onClose }) {
   );
 }
 
-function CertificatePrintView({ cert }) {
-  const handlePrint = () => window.print();
-  return (
-    <div>
-      <style>{`@media print { .no-print { display: none !important; } body { margin: 0; } }`}</style>
-      <div className="no-print flex gap-2 mb-4">
-        <button onClick={handlePrint} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-md bg-primary">
-          <Printer size={14} /> Imprimer
-        </button>
-      </div>
-      <div className="border-8 rounded-2xl p-12 text-center max-w-2xl mx-auto" style={{ borderColor: 'var(--brand)' }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- next/image breaks print layout */}
-        <img src="/eh-logo.png" alt="English Hills" className="h-16 mx-auto mb-4" />
-        <p className="text-xs tracking-widest uppercase text-muted-foreground mb-6" style={{ color: '#B91C2E' }}>English Hills Language Center</p>
-        <p className="text-sm uppercase tracking-widest text-muted-foreground mb-2">Certificat de réussite</p>
-        <h1 className="text-3xl font-bold mb-6" style={{ color: 'var(--brand)' }}>Certificate of Achievement</h1>
-        <p className="text-muted-foreground mb-2">This is to certify that</p>
-        <p className="text-2xl font-bold mb-4">{cert.student_name}</p>
-        <p className="text-muted-foreground mb-2">has successfully completed</p>
-        <p className="text-xl font-bold mb-1" style={{ color: 'var(--brand)' }}>Level {cert.niveau_complete}</p>
-        <p className="text-muted-foreground mb-8">{cert.terme} {cert.annee}</p>
-        <div className="border-t border-border pt-6 mt-6">
-          <p className="text-sm font-semibold">{cert.directeur}</p>
-          <p className="text-xs text-muted-foreground">Direction — English Hills Language Center</p>
-          <p className="text-xs text-muted-foreground mt-1">Almaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca</p>
-          <p className="text-xs text-muted-foreground">contact@english-hills.com</p>
-          <p className="text-xs text-muted-foreground mt-4">Émis le {cert.date_emission}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function Certificates() {
   // RPW-r2 item 17c: reception views and prints; issuing and deleting stay management.
   const { role } = useAuth();
   const canIssue = hasCapability(role, 'canIssueCertificates');
+  const identity = useCentre();
   const [certs, setCerts] = useState([]);
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -185,7 +161,7 @@ export default function Certificates() {
   if (printing) return (
     <div className="p-4 lg:p-8">
       <button onClick={() => setPrinting(null)} className="no-print mb-4 text-sm text-muted-foreground hover:text-foreground">← Retour</button>
-      <CertificatePrintView cert={printing} />
+      <CertificatePrintView cert={printing} identity={identity} />
     </div>
   );
 

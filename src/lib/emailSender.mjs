@@ -18,13 +18,17 @@ export function staffEmailOptions({ profileName, sender, office, html = false })
   return options;
 }
 
-// Portal notice: fixed "English Hills" sender, no Reply-To, the sender named by
-// the message's server-set from_name; the caller's `to` never matters.
-export function portalNoticeEmail({ fromName, subject, body, sender }) {
-  const from = sanitizeDisplayName(fromName) || 'English Hills';
+// Portal notice: the centre's short name as sender (plan BRC-r4 PR 2, group F; from the
+// identity record, never typed here), no Reply-To, the sender named by the message's
+// server-set from_name; the caller's `to` never matters. Without a short name nothing is
+// made (invariant 11): the route refuses the e-mail when the identity read fails.
+export function portalNoticeEmail({ fromName, subject, body, sender, shortName }) {
+  const centre = sanitizeDisplayName(shortName);
+  if (!centre) throw new Error('portalNoticeEmail: the centre identity is required');
+  const from = sanitizeDisplayName(fromName) || centre;
   return {
-    subject: `Nouveau message English Hills : ${subject}`,
-    body: `Bonjour,\n\n${from} vous a envoyé un message via votre espace English Hills :\n\n${body}\n\nConnectez-vous à votre espace pour répondre.`,
-    options: sender ? { from: `English Hills <${sender}>` } : {},
+    subject: `Nouveau message ${centre} : ${subject}`,
+    body: `Bonjour,\n\n${from} vous a envoyé un message via votre espace ${centre} :\n\n${body}\n\nConnectez-vous à votre espace pour répondre.`,
+    options: sender ? { from: `${centre} <${sender}>` } : {},
   };
 }

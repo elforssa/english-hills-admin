@@ -94,6 +94,12 @@ jobs:
           node scripts/test-module-routes.mjs
       - name: Centre identity rules, fallback, links and logo inspection (BRC-r3)
         run: node scripts/test-centre-identity-unit.mjs
+      - name: Centre identity inside the application — documents and e-mails equal the baseline with the seed, refusal when not loaded (BRC-r4 PR 2)
+        run: node scripts/test-centre-documents.mjs
+      - name: Supabase Auth templates rendered from the seed equal supabase/templates and config.toml subjects byte for byte (BRC-r3 D7)
+        run: node scripts/test-render-auth-templates.mjs
+      - name: Identity ratchet — no centre name, domain, address, tagline, phone or logo file in src outside the allow-list (BRC-r3)
+        run: node scripts/test-centre-identity-ratchet.mjs
       - name: Resolve Playwright version
         id: playwright
         run: echo "version=$(node -p "require('playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"

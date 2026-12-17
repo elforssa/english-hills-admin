@@ -20,6 +20,8 @@ import ContextLink from '@/components/ContextLink';
 import { hasCapability } from '@/lib/roleAccess.mjs';
 import { getTeacherOperations } from '@/lib/teacher-directory';
 import { isPathClosed } from '@/lib/modules.mjs';
+import { useCentre } from '@/lib/centre/CentreProvider';
+import { addressLine } from '@/lib/centre/identity.mjs';
 
 // A failed count reports like the entity reads it replaces (console + error toast).
 async function countRows(entityName, query) {
@@ -35,6 +37,7 @@ async function countRows(entityName, query) {
 }
 
 export default function Dashboard() {
+  const centre = useCentre(); // the address line under the title (plan BRC-r4 PR 2, group B)
   const router = useRouter();
   const { user, role, modules } = useAuth();
   const identity = `${user?.id}:${role}`;
@@ -163,7 +166,7 @@ export default function Dashboard() {
       <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-foreground">Tableau de bord</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">Almaz 2, Hills Business Center, Bâtiment B, Bureau 6, Casablanca</p>
+          <p className="text-muted-foreground text-sm mt-0.5 min-h-5" data-centre-state={centre.status}>{addressLine(centre)}</p>
         </div>
         {isOperations && (
           <Link

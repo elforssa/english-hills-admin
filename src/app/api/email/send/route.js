@@ -13,8 +13,10 @@
 // account (plan PRF-r2 D7).
 //
 // Sender names are server-set: staff send under their sanitised profile name
-// with the office as Reply-To; portal notices use the fixed "English Hills"
-// sender with no Reply-To, and name the sender by the message's from_name.
+// with the centre's address as Reply-To; portal notices use the centre's short
+// name as sender with no Reply-To, and name the sender by the message's from_name.
+// Both come from the centre identity record (plan BRC-r4 PR 2, group F); when it
+// cannot be read the e-mail is refused with 503 and nothing is sent (invariant 11).
 // =============================================================================
 
 import { NextResponse } from 'next/server';
@@ -26,6 +28,7 @@ import { readBoundedJson } from '@/lib/boundedJson.mjs';
 import { portalNoticeEmail, senderAddress, staffEmailOptions } from '@/lib/emailSender.mjs';
 import { rejectCrossOrigin } from '@/lib/http/requestOrigin.mjs';
 import { hasCapability } from '@/lib/roleAccess.mjs';
+import { readCentreIdentityCached } from '@/lib/centre/server';
 
 // Cap on recipients per request — defends against a compromised account
 // fanning a single call out to the whole address book.
@@ -57,14 +60,23 @@ const SendEmailSchema = z.object({
 // Portal callers name only the saved message; anything else they send is ignored.
 const PortalNoticeSchema = z.object({ message_id: z.guid() });
 
-async function officeAddress(supabase) {
-  const { data } = await supabase.from('app_config').select('value').eq('key', 'center_info').maybeSingle();
+const IDENTITY_UNAVAILABLE = 'Centre identity unavailable';
+
+// The centre's identity record (migration 147), read server-side with the privileged
+// client and cached (src/lib/centre/server.js). → the identity, or null when the read fails.
+async function centreIdentity() {
   try {
-    const email = JSON.parse(data?.value || '{}').email;
-    return emailField.safeParse(email).success ? String(email).trim() : null;
-  } catch {
+    return await readCentreIdentityCached();
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error('[POST /api/email/send] centre identity unavailable:', error?.message || error);
     return null;
   }
+}
+
+// The centre's public address, the Reply-To of staff e-mails (null when not a valid address).
+function officeAddress(identity) {
+  return emailField.safeParse(identity?.email).success ? String(identity.email).trim() : null;
 }
 
 export async function POST(request) {
@@ -134,14 +146,20 @@ export async function POST(request) {
     effectiveSubject = subject;
     effectiveBody = body;
     // Replies reach the office mailbox, never a personal address.
-    // The centre's public address (app_config), read after the checks above: the reception role
-    // has no app_config read, and its replies must reach the office too (RPW-r2 item 15).
-    options = staffEmailOptions({ profileName: callerProfile.full_name, sender, office: await officeAddress(getServiceRoleClient()), html });
+    // The centre's public address (identity record), read after the checks above with the
+    // privileged server client: the reception role has no read of it, and its replies must
+    // reach the office too (RPW-r2 item 15). A failed read refuses the e-mail.
+    const identity = await centreIdentity();
+    if (!identity) return NextResponse.json({ error: IDENTITY_UNAVAILABLE }, { status: 503 });
+    options = staffEmailOptions({ profileName: callerProfile.full_name, sender, office: officeAddress(identity), html });
   } else {
     const parsed = PortalNoticeSchema.safeParse(raw.data);
     if (!parsed.success) {
       return NextResponse.json({ error: 'A saved message is required' }, { status: 403 });
     }
+    // The notice is made from the centre's identity: without it nothing is claimed or sent.
+    const identity = await centreIdentity();
+    if (!identity) return NextResponse.json({ error: IDENTITY_UNAVAILABLE }, { status: 503 });
     // Portal accounts cannot read messages directly: the server reads the saved
     // row and its recipient account with the service role, after the checks above.
     // One notice per message: claim it atomically (caller is the sender, under five
@@ -164,7 +182,7 @@ export async function POST(request) {
     }
     recipients = [recipient.email.toLowerCase()];
     ({ subject: effectiveSubject, body: effectiveBody, options } = portalNoticeEmail({
-      fromName: message.from_name, subject: message.subject, body: message.body, sender }));
+      fromName: message.from_name, subject: message.subject, body: message.body, sender, shortName: identity.short_name }));
   }
 
   try {

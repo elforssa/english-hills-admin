@@ -10,8 +10,10 @@
 import { Resend } from 'resend';
 
 const apiKey      = process.env.RESEND_API_KEY;
+// The sending address is a deployment setting (item 4). Its fallback, used only where that
+// setting is absent (local development), carries a neutral name (plan BRC-r3 « E-mails »).
 const fromDefault = process.env.RESEND_FROM_ADDRESS
-  || 'English Hills <onboarding@resend.dev>';
+  || 'Espace en ligne <onboarding@resend.dev>';
 
 let client;
 

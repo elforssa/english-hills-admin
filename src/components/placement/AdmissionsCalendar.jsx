@@ -11,9 +11,11 @@ import LeadDetailSheet from '@/components/crm/LeadDetailSheet';
 import AppointmentOutcome from '@/components/crm/AppointmentOutcome';
 import LegacyPlacementEditor from './LegacyPlacementEditor';
 import { displayStatus } from '@/lib/academic/placement.mjs';
+import { useCentre } from '@/lib/centre/CentreProvider';
 
 export default function AdmissionsCalendar() {
   const router=useRouter(), pathname=usePathname(), params=useSearchParams(), refresh=useCrmRefresh();
+  const centre=useCentre(); // header « Admissions · <short name> » (plan BRC-r4 PR 2, group B)
   const [today]=useState(casablancaToday), [cursors,setCursors]=useState([null]);
   const [editing,setEditing]=useState(null);
   const heading=useRef(null), origin=useRef(null);
@@ -34,7 +36,7 @@ export default function AdmissionsCalendar() {
   }
   const rows=query.data?.rows || [], dates=[...new Set(rows.map(row=>row.local_date))];
   return <div className="mx-auto w-full min-w-0 max-w-[1200px] px-4 py-5 sm:px-6">
-    <header className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-blue-800">Admissions · English Hills</p><h1 ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight">Calendrier admissions</h1><p className="mt-2 text-sm text-slate-500">Rendez-vous au centre et tests de niveau · Heures de Casablanca</p></div><Link className="inline-flex min-h-11 items-center rounded-md border bg-white px-3 text-sm" href="/placement-tests">Tests de niveau</Link></header>
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-blue-800">Admissions{centre.short_name ? ` · ${centre.short_name}` : ''}</p><h1 ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight">Calendrier admissions</h1><p className="mt-2 text-sm text-slate-500">Rendez-vous au centre et tests de niveau · Heures de Casablanca</p></div><Link className="inline-flex min-h-11 items-center rounded-md border bg-white px-3 text-sm" href="/placement-tests">Tests de niveau</Link></header>
     <div className="mb-4 flex flex-wrap items-center gap-2"><Button variant="outline" aria-label="Période précédente" onClick={()=>change('date',shiftCalendarDate(start,-days))}>←</Button><input aria-label="Date de début" type="date" className="min-h-11 min-w-0 rounded-md border px-3 text-sm" value={start} onChange={e=>{if(calendarDate(e.target.value))change('date',e.target.value);}}/><Button variant="outline" aria-label="Période suivante" onClick={()=>change('date',shiftCalendarDate(start,days))}>→</Button><Button variant="ghost" onClick={()=>change('date',casablancaToday())}>Aujourd’hui</Button>
       <select aria-label="Période" className="min-h-11 rounded-md border px-3 text-sm" value={days===1?'day':'week'} onChange={e=>change('span',e.target.value)}><option value="day">Jour</option><option value="week">Semaine</option></select>
       <select aria-label="Rendez-vous" className="min-h-11 max-w-full rounded-md border px-3 text-sm" value={kind} onChange={e=>change('kind',e.target.value)}><option value="all">Tous les rendez-vous</option><option value="placement">Avec test de niveau</option><option value="center_visit">Rendez-vous au centre</option></select>

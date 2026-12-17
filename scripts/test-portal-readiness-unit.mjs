@@ -100,11 +100,11 @@ checks++;
 assert.equal(senderAddress('English Hills <notify@example.test>'), 'notify@example.test');
 assert.equal(senderAddress('notify@example.test'), 'notify@example.test');
 assert.equal(senderAddress(undefined), null);
-const notice = portalNoticeEmail({ fromName: 'Parent de Sara', subject: 'Absence', body: 'Texte', sender: 'notify@example.test' });
+const notice = portalNoticeEmail({ fromName: 'Parent de Sara', subject: 'Absence', body: 'Texte', sender: 'notify@example.test', shortName: 'English Hills' });
 assert.deepEqual(notice.options, { from: 'English Hills <notify@example.test>' }, 'portal notices: fixed sender, no Reply-To');
 assert.match(notice.body, /^Bonjour,\n\nParent de Sara vous a envoyé un message/);
 assert.equal(notice.subject, 'Nouveau message English Hills : Absence');
-const forged = portalNoticeEmail({ fromName: 'Evil" <attacker@example.test>\r\nBcc: x@example.test', subject: 's', body: 'b', sender: 'n@example.test' });
+const forged = portalNoticeEmail({ fromName: 'Evil" <attacker@example.test>\r\nBcc: x@example.test', subject: 's', body: 'b', sender: 'n@example.test', shortName: 'English Hills' });
 assert.equal(forged.options.from, 'English Hills <n@example.test>');
 assert.doesNotMatch(forged.body.split('\n\n')[1], /[<>"\r]|\nBcc/, 'the sender name cannot inject headers or addresses');
 assert.deepEqual(staffEmailOptions({ profileName: 'Dir <x@example.test>', sender: 'n@example.test', office: 'office@example.test' }),
