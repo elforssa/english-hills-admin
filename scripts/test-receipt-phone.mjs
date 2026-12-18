@@ -7,10 +7,16 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import jsPDFPackage from 'jspdf';
 import { buildReceiptPDF } from '../src/lib/receiptPdf.js';
+import { receiptBranding } from '../src/lib/receiptTemplate.mjs';
 import { RECEIPT_PAPER_FORMAT, receiptPhone } from '../src/lib/receiptPresentation.js';
 import { formatPhoneFr, telHref } from '../src/lib/phone.mjs';
 
 const { jsPDF } = jsPDFPackage;
+// The seed identity and the starting receipt settings (plan RTP-r1: buildReceiptPDF takes the branding).
+const seedIdentity = JSON.parse(await readFile(new URL('./fixtures/centre-identity-seed.json', import.meta.url), 'utf8'));
+const seedLogoSha = (await import('node:crypto')).createHash('sha256').update(await readFile(new URL('../public/eh-logo.png', import.meta.url))).digest('hex');
+const branding = receiptBranding({ available: true, status: 'loaded', ...seedIdentity, logo: { sha256: seedLogoSha, mime: 'image/png', width: 677, height: 369, has_alpha: true } },
+  { number_prefix: 'EH', header_line1: 'Language Center', header_line2: 'Centre Almaz, Casablanca' });
 
 // 1. The printed receipt (PDF and print share buildReceiptPDF).
 const cases = [
@@ -32,7 +38,7 @@ for (const [stored, shown] of cases) {
     email: 'synthetic@example.test', session_type: 'Yearly', school_year_snapshot: '2026/2027', service_description: 'Yearly · 2026/2027',
     gross_amount_snapshot: 3000, discount_amount_snapshot: 0, net_amount_snapshot: 3000, paid_before_snapshot: 0,
     montant_paye: 1000, balance_after_snapshot: 2000, mode_paiement: 'Espèces'
-  }, {});
+  }, { branding });
   assert(labels.includes(shown), `receipt PDF prints « ${shown} » for a stored « ${stored} »`);
   if (stored.startsWith('+212') || stored.startsWith('00212')) assert(!labels.some(l => String(l).includes('212')), `no « +212 » on the printed receipt (${stored})`);
 }

@@ -98,8 +98,12 @@ jobs:
         run: node scripts/test-centre-documents.mjs
       - name: Supabase Auth templates rendered from the seed equal supabase/templates and config.toml subjects byte for byte (BRC-r3 D7)
         run: node scripts/test-render-auth-templates.mjs
-      - name: Identity ratchet — no centre name, domain, address, tagline, phone or logo file in src outside the allow-list (BRC-r3)
+      - name: Identity ratchet — no centre name, domain, address, tagline, phone, logo file or typed receipt prefix in src or supabase/functions outside the allow-list (BRC-r3, RTP-r1)
         run: node scripts/test-centre-identity-ratchet.mjs
+      - name: Receipt template — page, PDF and bulk PDF byte for byte today's recordings with the seed, refusals, a second centre (RTP-r1)
+        run: node scripts/test-receipt-template.mjs
+      - name: Receipt e-mail function on Node — recorded e-mails with the seed, unreadable identity or settings send nothing, a second centre (RTP-r1; Production runs Deno, review note 3)
+        run: node scripts/test-receipt-email-function.mjs
       - name: Resolve Playwright version
         id: playwright
         run: echo "version=$(node -p "require('playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -750,6 +754,9 @@ jobs:
       - name: Centre identity browser walk-through (BRC-r3)
         if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
         run: node scripts/test-centre-identity-browser.mjs
+      - name: Receipt template browser walk-through — « Reçus » card, receipt page, loading and unreadable settings, family portal PDF (RTP-r1)
+        if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
+        run: node scripts/test-receipt-template-browser.mjs
       - name: E-mail links with the custom Auth templates and the mail catcher (ELW-r3)
         if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
         run: npm run test:email-links-local

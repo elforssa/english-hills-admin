@@ -1,7 +1,8 @@
-// Identity ratchet (plan BRC-r3 « Test strategy », turned on by BRC-r4 PR 2). Fails when the
-// centre's name, its domain, an address fragment, its tagline, its phone or the logo file name
-// appears in application code under src/, outside an explicit allow-list:
-//   - the receipt files, until item 3(c) moves receipts onto the record (D6);
+// Identity ratchet (plan BRC-r3 « Test strategy », turned on by BRC-r4 PR 2; extended by RTP-r1).
+// Fails when the centre's name, its domain, an address fragment, its tagline, its phone, the logo
+// file name or a typed receipt number prefix (« EH- » and a year) appears in application code under
+// src/ or in the Supabase functions under supabase/functions/, outside an explicit allow-list:
+//   - the help guide's example « (de la forme EH-2026-…) », which stays English Hills' (D8 of 3(b));
 //   - the CRM constant and the CRM runbook link (group L: English Hills only);
 //   - the internal names of group M (storage key, placeholder origins, import namespace);
 //   - the middleware matcher's exemption of public/eh-logo.png, kept until item 3(c).
@@ -19,13 +20,12 @@ export const MARKERS = [
   /learn today/i, /lead tomorrow/i, // tagline
   /64[\s.-]?23[\s.-]?90[\s.-]?91/, /664239091/, // public phone
   /eh-logo/i, // logo file
+  /\bEH-\d{4}/, // a typed receipt number prefix (plan RTP-r1: the prefix is a setting)
 ];
 
 // file → { pattern of the allowed line: exact number of such lines }
 export const ALLOW = {
-  'src/app/(admin)/receipts/page.jsx': { 'recus-english-hills-': 1 },
-  'src/app/(admin)/receipts/[id]/print/page.jsx': { 'src="/eh-logo.png" alt="English Hills"': 1, 'English Hills Language Center': 1, 'Learn Today<br />Lead Tomorrow': 1 },
-  'src/lib/receiptPdf.js': { "fetch('/eh-logo.png')": 1, "'ENGLISH HILLS'": 1, 'Centre Almaz, Casablanca': 1, 'English Hills Language Center · Learn Today, Lead Tomorrow': 1, "'LEARN TODAY, LEAD TOMORROW'": 1, 'recu-english-hills-': 1 },
+  'src/app/(admin)/helpdesk/GuideContent.jsx': { '(de la forme EH-2026-…)': 1 },
   'src/middleware.js': { '|eh-logo': 1 },
   'src/lib/crm/lifecycle/adapter.mjs': { "lead_event_source: 'English Hills CRM'": 2 },
   'src/components/crm/LeadIntakePanel.jsx': { 'github.com/elforssa/english-hills-admin/blob/main/docs/crm-operations-runbook.md': 1 },
@@ -68,9 +68,10 @@ export function withoutComments(text) {
   return out;
 }
 
-export function scan(srcRoot = join(root, 'src')) {
+export const ROOTS = ['src', 'supabase/functions'];
+export function scan(srcRoots = ROOTS.map(dir => join(root, dir))) {
   const hits = [];
-  for (const path of walk(srcRoot)) {
+  for (const path of [].concat(srcRoots).flatMap(dir => [...walk(dir)])) {
     const file = relative(root, path);
     const lines = withoutComments(readFileSync(path, 'utf8')).split('\n');
     lines.forEach((line, index) => { if (MARKERS.some(m => m.test(line))) hits.push({ file, line: index + 1, text: line.trim() }); });
@@ -101,8 +102,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   assert.ok(!hits.some(h => /^src\/(components|lib|app\/\(admin\)|app\/api)\/online\//.test(h.file)), 'online files hold no identity value');
 
   // The ratchet itself catches each marker.
-  for (const sample of ['English Hills', 'english-hills.com', 'Almaz 2', 'Hills Business Center', 'Bâtiment B', 'Bureau 6', 'Learn Today', '+212 6 64 23 90 91', '/eh-logo.png']) {
+  for (const sample of ['English Hills', 'english-hills.com', 'Almaz 2', 'Hills Business Center', 'Bâtiment B', 'Bureau 6', 'Learn Today', '+212 6 64 23 90 91', '/eh-logo.png', 'EH-2026-00471', 'EH-2027-123456']) {
     assert.ok(MARKERS.some(m => m.test(sample)), `marker for « ${sample} »`);
   }
-  console.log(`PASS identity ratchet: ${hits.length} allowed lines in ${Object.keys(ALLOW).length} files, no other identity value under src/`);
+  assert.ok(!MARKERS.some(m => m.test('EH-AAAA-00001')), 'the card\'s format hint is not a typed year');
+  // The receipt surfaces hold no identity value any more (plan RTP-r1), the e-mail function included.
+  for (const file of ['src/lib/receiptPdf.js', 'src/lib/receiptTemplate.mjs', 'src/app/(admin)/receipts/page.jsx', 'src/app/(admin)/receipts/[id]/print/page.jsx',
+    'supabase/functions/sendReceiptEmail/index.ts', 'supabase/functions/sendReceiptEmail/receiptTemplate.mjs']) {
+    assert.ok(!hits.some(h => h.file === file), `${file} holds no identity value`);
+  }
+  assert.ok([...walk(join(root, 'supabase/functions'))].some(path => path.endsWith('sendReceiptEmail/index.ts')), 'the functions are scanned');
+  assert.equal(scan([join(root, 'supabase/functions')]).length, 0, 'no function holds an identity value');
+  console.log(`PASS identity ratchet: ${hits.length} allowed lines in ${Object.keys(ALLOW).length} files, no other identity value under src/ or supabase/functions/`);
 }

@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import jsPDFPackage from 'jspdf';
 import { buildReceiptPDF } from '../src/lib/receiptPdf.js';
+import { receiptBranding } from '../src/lib/receiptTemplate.mjs';
 import { buildServiceDescription, RECEIPT_PAPER_FORMAT } from '../src/lib/receiptPresentation.js';
 import { SESSION_TYPES } from '../src/lib/academicPrograms.js';
 
 const { jsPDF } = jsPDFPackage;
 const logoData = `data:image/png;base64,${(await readFile('public/eh-logo.png')).toString('base64')}`;
+// The seed identity and the starting receipt settings (plan RTP-r1: buildReceiptPDF takes the branding).
+const seedIdentity = JSON.parse(await readFile(new URL('./fixtures/centre-identity-seed.json', import.meta.url), 'utf8'));
+const seedLogoSha = (await import('node:crypto')).createHash('sha256').update(await readFile('public/eh-logo.png')).digest('hex');
+const branding = receiptBranding({ available: true, status: 'loaded', ...seedIdentity, logo: { sha256: seedLogoSha, mime: 'image/png', width: 677, height: 369, has_alpha: true } },
+  { number_prefix: 'EH', header_line1: 'Language Center', header_line2: 'Centre Almaz, Casablanca' });
 await mkdir('output/pdf', { recursive: true });
 for (const session of SESSION_TYPES) {
   const receipt = {
@@ -23,7 +29,7 @@ for (const session of SESSION_TYPES) {
   const labels = [];
   const originalText = doc.text.bind(doc);
   doc.text = (text, ...args) => { labels.push(...(Array.isArray(text) ? text : [text])); return originalText(text, ...args); };
-  buildReceiptPDF(doc, receipt, { logoData });
+  buildReceiptPDF(doc, receipt, { logoData, branding });
   assert.equal(doc.getNumberOfPages(), 1, `${session}: routine receipt must fit one A5 page`);
   assert.ok(Math.abs(doc.internal.pageSize.getWidth() - 148) < 0.1);
   assert.ok(Math.abs(doc.internal.pageSize.getHeight() - 210) < 0.1);

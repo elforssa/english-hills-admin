@@ -540,7 +540,8 @@ assert.match(emailFunction, /school_year_snapshot/);
 assert.doesNotMatch(emailFunction, /À déterminer/);
 
 const receiptPdf = await readFile(new URL('../src/lib/receiptPdf.js', import.meta.url), 'utf8');
-assert.match(receiptPdf, /fetch\('\/eh-logo\.png'\)/);
+assert.match(receiptPdf, /fetch\(logo\.url\)/); // the identity's logo (plan RTP-r1)
+assert.doesNotMatch(receiptPdf, /eh-logo/);
 assert.match(receiptPdf, /format: RECEIPT_PAPER_FORMAT/);
 assert.match(receiptPdf, /Montant payé aujourd’hui/);
 assert.match(receiptPdf, /Solde restant/);
