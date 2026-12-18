@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-17) with the [receipt template plan](../plans/receipt-template.md), revision RTP-r1, not approved. Its decisions D1–D10 are open; this record follows the recommendations (all A) and is revised if the owner answers otherwise.
+**Proposed** (2026-12-17) with the [receipt template plan](../plans/receipt-template.md), revision RTP-r1, **approved by the owner for architecture only on 2026-12-18** at head `2ef040d5d52c20a836068f30cdc3559f9c5fbad2` ([approval record](../plans/receipt-template.md#approval-record)), with D1–D8 and D10 = A and D9 = B, as this record assumes. The review notes bound to the implementation narrow point 4 to roles and sessions that run with triggers enabled and extend the guard to insert, delete and truncate of the settings row. Not implemented; this record stays proposed until the implementation is released.
 
 ## Date
 

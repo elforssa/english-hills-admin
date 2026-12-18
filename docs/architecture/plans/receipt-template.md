@@ -1,4 +1,6 @@
-> **Status: PROPOSED, ARCHITECTURE ONLY** (revision RTP-r1, 2026-12-17; Tier 3; item 3(c) of the SaaS queue). Written from `origin/main` `e7fde9737b6664bda8b62746da6510e6091f6391` by the architecture session; no application code, no migration file and no Production access. **Nothing here is approved:** decisions D1–D10 are open, and the implementation, migration 148, every Production read, the backup, the release and every merge each need the owner's own explicit approval.
+> **Status: APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-12-18, at head `2ef040d5d52c20a836068f30cdc3559f9c5fbad2`, in the owner's words « Approve as recommended », D1–D8 and D10 = A, D9 = B; see the [approval record](#approval-record)). Reviewed READY FOR FINAL REVIEW on that head; four review notes are bound to the implementation ([review notes](#review-notes-carried-into-the-contract)). **Not implemented;** no merge, Production read, backup, data step or release is approved.
+>
+> **Status at proposal: PROPOSED, ARCHITECTURE ONLY** (revision RTP-r1, 2026-12-17; Tier 3; item 3(c) of the SaaS queue). Written from `origin/main` `e7fde9737b6664bda8b62746da6510e6091f6391` by the architecture session; no application code, no migration file and no Production access. **Nothing here is approved:** decisions D1–D10 are open, and the implementation, migration 148, every Production read, the backup, the release and every merge each need the owner's own explicit approval.
 
 # Owner summary
 
@@ -402,11 +404,29 @@ Each: the question, the options, what follows, the recommendation, what it block
 
 # Approval record
 
-**Not approved.** This section records the owner's approval, the answers to D1–D10, the approved revision and its exact head once given.
+**APPROVED, ARCHITECTURE ONLY.** Written by the plan's author on the coordinator's instruction; the owner's words and the review verdict are as the coordinator recorded and relayed them ([ledger](../../ai/SAAS_LEDGER.md), entries of 2026-12-17 and 2026-12-18). This commit adds the record, the bound review notes and the status lines only; the design, the invariants, the manifest and the release steps are the reviewed text.
+
+- **Approver and date:** Maroine (owner), 2026-12-18.
+- **Revision and exact head:** RTP-r1 at `2ef040d5d52c20a836068f30cdc3559f9c5fbad2` (Verify run 50120710815 green).
+- **Independent review:** READY FOR FINAL REVIEW on that head (2026-12-17), launched by the owner, with four notes and test gaps and no blocking finding. The reviewer ran on Opus 5.5: Fable 5.2 was unavailable to the owner, and running on Opus was the owner's choice.
+- **Owner's words:** « Approve as recommended ».
+- **Answers: D1–D8 and D10 = A, D9 = B**, each the recommended option: **D1** the prefix is fixed once the centre has issued a receipt; **D2** the director sets the receipt settings in a « Reçus » card in Paramètres, other staff read-only, the item 4 script sets them for a new centre; **D3** two settings for the lines under the logo, starting with today's text; **D4** the wording differences between the receipt page, the PDF and the e-mail are kept as today; **D5** the receipt page shows the phone in the national form; **D6** a reprint shows today's identity around the stored number, date, learner and amounts; **D7** no legal identifiers in this item; **D8** `public/eh-logo.png` is removed in a second pull request, at least one day after the first; **D9** before migration 148, an export of the replaced function and the counter row, the proved full dump of 2026-12-15 staying the latest full backup; **D10** characters the PDF cannot print are refused in the two receipt lines and warned for the identity's values, no font added.
+- **D9 can still change:** the backup is step R3, with its own gate; the owner may answer differently at release time, and the release record then says so.
+- **Bound to the implementation:** the four [review notes](#review-notes-carried-into-the-contract) below, carried into the contract without changing the design.
+- **Scope of the approval:** architecture only, at the reviewed head. Implementation may start from this plan once this pull request is merged. **Not approved:** the merge of this pull request, any implementation before that merge, the merge of any implementation pull request, the read-only pre-checks (R2), the backup (R3), the release of migration 148 (R4), the function's redeployment (R5), any other Production read or data step; each still needs the owner's own explicit approval.
+
+## Review notes carried into the contract
+
+From the independent review of 2026-12-17 at the approved head. They bind the implementation and do not redesign the plan.
+
+1. **The prefix guard covers every way of changing the row.** Once a receipt exists, the guard on `receipt_settings` refuses an insert, a delete and a truncate of the settings row as well as an update of the prefix (a statement-level trigger for truncate), so a delete-and-reinsert cannot change the prefix either. The 148 SQL test covers each case. The design's « the database owner included » is narrowed to what a trigger can guarantee: the guard binds every role and session that runs with triggers enabled; a superuser who disables triggers or changes `session_replication_role` is outside what any trigger can stop, as for the number guard.
+2. **One lock order.** Every change of the settings takes the counter row lock before the settings row: operator changes go through `set_receipt_settings`, or take the counter lock first in the same transaction. The guard, which also takes the counter lock, then never waits in the opposite order.
+3. **Where the e-mail proof stops.** The byte-for-byte e-mail comparison runs the function's code on Node 22, while the function runs on Deno in Production (number formatting with `toLocaleString('fr-MA')` may differ between the two). Production proof of the e-mail rests on step R6: the next real receipt e-mail after the redeployment is observed and compared with an earlier one; until then it is recorded as not observed.
+4. **Test gaps closed.** The tests add: a parent and a student reading `get_receipt_settings()`; the refusals for a pending account and for `anon`; one PDF download from a family portal in the browser test; and the delete-and-reinsert case of note 1.
 
 ## IMPLEMENTATION CONTRACT
 
-Written for D1–D10 = A. If the owner answers otherwise, the contract is revised before implementation starts. Implementation starts only after the approval is recorded above and this plan's pull request is merged.
+Written for D1–D8 and D10 = A and D9 = B, the answers of the [approval record](#approval-record). The four [review notes](#review-notes-carried-into-the-contract) are part of this contract: prerequisites, invariants, acceptance and stop conditions below are read with them. Implementation starts only after the approval is recorded above and this plan's pull request is merged.
 
 ### Scope
 
@@ -444,6 +464,7 @@ The twelve [invariants](#invariants), each with a test.
 5. The second-identity run is shown (PDF pages, page markup, e-mail) with synthetic values.
 6. The browser walk-throughs are recorded with synthetic data.
 7. The concurrency test passes in both orders.
+8. Review notes 1, 2 and 4 are each shown met by a named test; note 3's limit is stated in the pull request and the implementation record.
 
 ### Stop conditions
 
