@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { getBrowserClient } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -9,9 +10,11 @@ import { Plus, Search, Download, CheckSquare, Square } from 'lucide-react';
 import Pagination from '@/components/ui/pagination';
 import SkeletonTable from '@/components/ui/SkeletonTable';
 import { PAYMENT_STATUS_COLORS } from '@/lib/statusColors';
-import { RECEIPT_PDF_ERROR, buildReceiptPDF, loadJsPDF, loadReceiptLogo, showReceiptPdfError } from '@/lib/receiptPdf';
+import { RECEIPT_PDF_ERROR, receiptPdfActions, showReceiptPdfError } from '@/lib/receiptPdf';
+import { receiptSettingsQuery } from '@/lib/receiptSettings.mjs';
+import { useCentre } from '@/lib/centre/CentreProvider';
 import { money, receiptAmounts, receiptStatus } from '@/lib/receiptFinance';
-import { RECEIPT_PAPER_FORMAT, receiptSchoolYear } from '@/lib/receiptPresentation';
+import { receiptSchoolYear } from '@/lib/receiptPresentation';
 import { PROGRAMS } from '@/lib/crm/enrollment.mjs';
 import { toast } from 'sonner';
 import { listHref, recordHref } from '@/lib/navigation.mjs';
@@ -27,6 +30,10 @@ function serviceLine(receipt) {
 
 export default function Receipts() {
   const { role } = useAuth();
+  // The selection's PDF is built from the centre's identity and the receipt settings (plan RTP-r1).
+  const identity = useCentre();
+  const settingsQuery = useQuery(receiptSettingsQuery(getBrowserClient()));
+  const pdf = receiptPdfActions(identity, settingsQuery);
   const [receipts, setReceipts] = useState([]); const [total, setTotal] = useState(0); const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [searchInput, setSearchInput] = useState(''); const [search, setSearch] = useState(''); const [page, setPage] = useState(1);
@@ -63,6 +70,8 @@ export default function Receipts() {
   const toggle = (id) => setSelected((old) => { const next = new Set(old); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const toggleAll = () => setSelected((old) => { const next = new Set(old); pageIds.forEach((id) => allChecked ? next.delete(id) : next.add(id)); return next; });
   const downloadSelected = async () => {
+    // Nothing is fetched or built while the identity or the settings are loading or unreadable.
+    if (pdf.refusal) { pdf.downloadReceiptsPDF([]).catch(showReceiptPdfError); return; }
     setGenerating(true);
     try {
       const ids = [...selected];
@@ -74,10 +83,7 @@ export default function Receipts() {
       }
       if (rows.length !== ids.length) throw new Error('Incomplete receipt selection');
       rows.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id).localeCompare(String(b.id)));
-      const [jsPDF, logoData] = await Promise.all([loadJsPDF(), loadReceiptLogo()]);
-      const doc = new jsPDF({ unit: 'mm', format: RECEIPT_PAPER_FORMAT });
-      rows.forEach((receipt, index) => { if (index) doc.addPage(RECEIPT_PAPER_FORMAT, 'portrait'); buildReceiptPDF(doc, receipt, { logoData }); });
-      doc.save(`recus-english-hills-${new Date().toISOString().slice(0, 10)}.pdf`);
+      await pdf.downloadReceiptsPDF(rows);
     } catch (error) {
       if (error?.message === RECEIPT_PDF_ERROR) showReceiptPdfError();
       else toast.error('Impossible de générer tous les reçus sélectionnés. Réessayez.');

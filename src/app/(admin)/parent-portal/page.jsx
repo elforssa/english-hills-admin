@@ -8,7 +8,10 @@ import Link from 'next/link';
 import { Download, Bell, ShieldCheck, Phone, FileDown, MessageSquare, Video } from 'lucide-react';
 import { exportToCsv } from '@/utils/exportCsv';
 import { openStoredFile as openFile } from '@/lib/storage';
-import { downloadReceiptPDF, showReceiptPdfError } from '@/lib/receiptPdf';
+import { receiptPdfActions, showReceiptPdfError } from '@/lib/receiptPdf';
+import { receiptSettingsQuery } from '@/lib/receiptSettings.mjs';
+import { getBrowserClient } from '@/lib/supabase';
+import { useQuery } from '@tanstack/react-query';
 import { useCentre } from '@/lib/centre/CentreProvider';
 import { mailtoHref } from '@/lib/centre/identity.mjs';
 import { markMyNotificationsRead } from '@/lib/notifications';
@@ -60,6 +63,9 @@ export default function ParentPortal() {
   const [notifications, setNotifications] = useState([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const centre = useCentre();
+  // Receipt PDFs are built from the centre's identity and the receipt settings (plan RTP-r1).
+  const receiptSettings = useQuery(receiptSettingsQuery(getBrowserClient()));
+  const { downloadReceiptPDF } = receiptPdfActions(centre, receiptSettings);
   const officeMailto = mailtoHref(centre.email);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('overview');

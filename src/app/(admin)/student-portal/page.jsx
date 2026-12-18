@@ -14,7 +14,10 @@ import { markMyNotificationsRead } from '@/lib/notifications';
 import MessagesTab from '@/components/portals/MessagesTab';
 import { isModuleOn } from '@/lib/modules.mjs';
 import { getLearnerRecord, getMyLearners, getMyMessages } from '@/lib/portal';
-import { downloadReceiptPDF, showReceiptPdfError } from '@/lib/receiptPdf';
+import { receiptPdfActions, showReceiptPdfError } from '@/lib/receiptPdf';
+import { receiptSettingsQuery } from '@/lib/receiptSettings.mjs';
+import { getBrowserClient } from '@/lib/supabase';
+import { useQuery } from '@tanstack/react-query';
 import { money, receiptAmounts, receiptStatus } from '@/lib/receiptFinance';
 import { receiptServiceDescription, receiptServiceSummary } from '@/lib/receiptPresentation';
 import { ageCategoryLabel } from '@/lib/ui/presentation.mjs';
@@ -60,6 +63,9 @@ export default function StudentPortal() {
   const [notifications, setNotifications] = useState([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const centre = useCentre();
+  // Receipt PDFs are built from the centre's identity and the receipt settings (plan RTP-r1).
+  const receiptSettings = useQuery(receiptSettingsQuery(getBrowserClient()));
+  const { downloadReceiptPDF } = receiptPdfActions(centre, receiptSettings);
   const officeMailto = mailtoHref(centre.email);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('progress');

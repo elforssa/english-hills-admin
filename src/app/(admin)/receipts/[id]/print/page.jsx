@@ -1,13 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import { getBrowserClient } from '@/lib/supabase';
-import { RECEIPT_PDF_ERROR, downloadReceiptPDF, printReceiptPDF, showReceiptPdfError } from '@/lib/receiptPdf';
+import { RECEIPT_PDF_ERROR, receiptPdfActions, showReceiptPdfError } from '@/lib/receiptPdf';
 import { money, receiptAmounts, receiptNumberLabel, receiptStatus } from '@/lib/receiptFinance';
-import { receiptSchoolYear, receiptServiceDescription } from '@/lib/receiptPresentation';
+import { receiptPhone, receiptSchoolYear, receiptServiceDescription } from '@/lib/receiptPresentation';
+import { RECEIPT_WORDING } from '@/lib/receiptTemplate.mjs';
+import { receiptSettingsQuery } from '@/lib/receiptSettings.mjs';
+import { useCentre } from '@/lib/centre/CentreProvider';
+import CentreLogo from '@/lib/centre/CentreLogo';
 import { programmeName } from '@/lib/programCatalog.mjs';
 import { useAuth } from '@/context/AuthContext';
 import { hasCapability } from '@/lib/roleAccess.mjs';
@@ -19,6 +23,11 @@ import ContextLink from '@/components/ContextLink';
 import { invalidateAfterFinance } from '@/lib/cacheInvalidation.mjs';
 import { queryClientInstance } from '@/lib/query-client';
 
+const W = RECEIPT_WORDING.page;
+const C = RECEIPT_WORDING.common;
+// Lines on the page, one under the other.
+const stacked = (lines) => lines.map((line, index) => <Fragment key={index}>{index > 0 && <br />}{line}</Fragment>);
+
 export default function ReceiptPrint() {
   const { id } = useParams();
   const router = useRouter();
@@ -27,6 +36,11 @@ export default function ReceiptPrint() {
   const [loadError, setLoadError] = useState('');
   const [retryingEmail, setRetryingEmail] = useState(false);
   const [discountReason, setDiscountReason] = useState('');
+  // The centre's parts come from the identity and the receipt settings (plan RTP-r1): nothing of
+  // the centre is drawn, and no PDF is built, while either is loading or cannot be read.
+  const identity = useCentre();
+  const settingsQuery = useQuery(receiptSettingsQuery(getBrowserClient()));
+  const { branding, downloadReceiptPDF, printReceiptPDF } = receiptPdfActions(identity, settingsQuery);
   useEffect(() => {
     getBrowserClient().from('receipts').select('*').eq('id', id).single().then(({ data, error }) => {
       setReceipt(data || null); setLoadError(error?.message || '');
@@ -89,23 +103,23 @@ export default function ReceiptPrint() {
     </aside>}
     <article className="receipt-sheet relative mx-auto flex min-h-[210mm] w-full max-w-[148mm] flex-col overflow-hidden bg-white text-slate-800 shadow-2xl print:shadow-none">
       <div className="flex h-2 shrink-0"><div className="w-[72%] bg-[#1E4D8B]" /><div className="flex-1 bg-[#B91C2E]" /></div>
-      {receipt.voided_at && <div className="absolute right-[-42px] top-9 z-10 rotate-45 bg-[#B91C2E] px-14 py-2 text-xs font-black uppercase tracking-[0.22em] text-white shadow">Annulé</div>}
+      {receipt.voided_at && <div className="absolute right-[-42px] top-9 z-10 rotate-45 bg-[#B91C2E] px-14 py-2 text-xs font-black uppercase tracking-[0.22em] text-white shadow">{W.voided}</div>}
       <header className="receipt-header shrink-0 px-7 pb-3 pt-4 sm:px-9">
         <div className="flex items-start justify-between gap-5">
-          <div className="flex min-w-0 items-center gap-4"><Image src="/eh-logo.png" alt="English Hills" width={677} height={369} priority className="h-16 w-auto object-contain" /><p className="text-[10px] leading-relaxed text-slate-500">Language Center<br />Centre Almaz, Casablanca</p></div>
-          <p className="pt-1 text-right text-[9px] font-black uppercase tracking-[0.16em] text-[#B91C2E]">Learn Today<br />Lead Tomorrow</p>
+          <div className="flex min-w-0 items-center gap-4">{branding ? <CentreLogo identity={identity} className="h-16" /> : <span className="inline-block h-16" style={{ minWidth: '6rem' }} aria-hidden="true" />}<p className="text-[10px] leading-relaxed text-slate-500">{branding && stacked(branding.headerLines)}</p></div>
+          <p className="pt-1 text-right text-[9px] font-black uppercase tracking-[0.16em] text-[#B91C2E]">{branding && stacked(branding.pageTagline)}</p>
         </div>
         <div className="mt-5 h-px bg-[#1E4D8B]" />
-        <div className="mt-4 flex items-end justify-between gap-4"><div><p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Reçu de paiement</p><h1 className="mt-1 text-xl font-black text-slate-900">{receiptNumberLabel(receipt)}</h1></div><div className="text-right"><p className="text-[10px] uppercase tracking-wide text-slate-400">Date du paiement</p><p className="text-sm font-black">{receipt.date}</p><p className="mt-1 text-[10px] font-semibold text-[#1E4D8B]">{status}</p></div></div>
+        <div className="mt-4 flex items-end justify-between gap-4"><div><p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">{W.title}</p><h1 className="mt-1 text-xl font-black text-slate-900">{receiptNumberLabel(receipt)}</h1></div><div className="text-right"><p className="text-[10px] uppercase tracking-wide text-slate-400">{W.date}</p><p className="text-sm font-black">{receipt.date}</p><p className="mt-1 text-[10px] font-semibold text-[#1E4D8B]">{status}</p></div></div>
       </header>
 
       <div className="receipt-body flex-1 space-y-3 px-7 pb-4 sm:px-9">
-        <ReceiptSection title="Apprenant"><div className="grid grid-cols-2 gap-x-5 gap-y-2"><Data label="Nom" value={receipt.nom_prenom} wide /><Data label="Téléphone" value={receipt.telephone} /><Data label="Email" value={receipt.email} /></div></ReceiptSection>
-        <ReceiptSection title="Session"><div className="grid grid-cols-2 gap-x-5 gap-y-2"><Data label="Session" value={programmeName(receipt.session_type) || (receipt.legacy ? 'Historique' : '')} /><Data label="Année scolaire" value={schoolYear} /><Data label="Niveau" value={receipt.niveau} /><Data label="Service" value={receiptServiceDescription(receipt)} wide /></div></ReceiptSection>
-        <ReceiptSection title="Paiement"><div className="overflow-hidden rounded-xl border border-slate-200"><Row label="Prix brut convenu" value={`${money(amounts.gross)} MAD`} />{amounts.discount > 0 && <Row label="Remise" value={`−${money(amounts.discount)} MAD`} />}<Row label="Prix net" value={`${money(amounts.net)} MAD`} strong /><Row label="Payé avant ce reçu" value={`${money(amounts.paidBefore)} MAD`} /><Row label="Montant payé aujourd’hui" value={`${money(amounts.payment)} MAD`} emphasis="paid" /><Row label="Solde restant" value={`${money(amounts.balance)} MAD`} emphasis={amounts.balance > 0 ? 'due' : 'settled'} /></div><div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-600">{receipt.mode_paiement && <span><b>Mode :</b> {receipt.mode_paiement}</span>}{receipt.transaction_reference && <span className="break-all"><b>Référence :</b> {receipt.transaction_reference}</span>}</div></ReceiptSection>
-        <div className="grid break-inside-avoid grid-cols-2 gap-10 pt-3 text-[9px] font-bold uppercase tracking-wide text-slate-400"><div><p>Signature du responsable</p><div className="mt-7 border-b border-slate-300" /></div><div className="text-right"><p>Cachet du centre</p><div className="mt-7 border-b border-slate-300" /></div></div>
+        <ReceiptSection title={W.learner}><div className="grid grid-cols-2 gap-x-5 gap-y-2"><Data label={W.name} value={receipt.nom_prenom} wide /><Data label={W.phone} value={receiptPhone(receipt)} /><Data label={W.email} value={receipt.email} /></div></ReceiptSection>
+        <ReceiptSection title={W.sessionSection}><div className="grid grid-cols-2 gap-x-5 gap-y-2"><Data label={C.session} value={programmeName(receipt.session_type) || (receipt.legacy ? W.legacySession : '')} /><Data label={C.schoolYear} value={schoolYear} /><Data label={C.level} value={receipt.niveau} /><Data label={C.service} value={receiptServiceDescription(receipt)} wide /></div></ReceiptSection>
+        <ReceiptSection title={W.payment}><div className="overflow-hidden rounded-xl border border-slate-200"><Row label={W.gross} value={`${money(amounts.gross)} MAD`} />{amounts.discount > 0 && <Row label={C.discount} value={`${W.discountSign}${money(amounts.discount)} MAD`} />}<Row label={C.net} value={`${money(amounts.net)} MAD`} strong /><Row label={W.paidBefore} value={`${money(amounts.paidBefore)} MAD`} /><Row label={C.paidToday} value={`${money(amounts.payment)} MAD`} emphasis="paid" /><Row label={C.balance} value={`${money(amounts.balance)} MAD`} emphasis={amounts.balance > 0 ? 'due' : 'settled'} /></div><div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-600">{receipt.mode_paiement && <span><b>{W.method}</b> {receipt.mode_paiement}</span>}{receipt.transaction_reference && <span className="break-all"><b>{W.reference}</b> {receipt.transaction_reference}</span>}</div></ReceiptSection>
+        <div className="grid break-inside-avoid grid-cols-2 gap-10 pt-3 text-[9px] font-bold uppercase tracking-wide text-slate-400"><div><p>{W.signature}</p><div className="mt-7 border-b border-slate-300" /></div><div className="text-right"><p>{W.stamp}</p><div className="mt-7 border-b border-slate-300" /></div></div>
       </div>
-      <footer className="mt-auto flex h-10 shrink-0 items-center bg-[#1E4D8B] px-7 text-[9px] text-white sm:px-9"><span>English Hills Language Center · Learn Today, Lead Tomorrow</span><span className="ml-auto h-full w-12 translate-x-9 bg-[#B91C2E]" /></footer>
+      <footer className="mt-auto flex h-10 shrink-0 items-center bg-[#1E4D8B] px-7 text-[9px] text-white sm:px-9"><span>{branding?.footer}</span><span className="ml-auto h-full w-12 translate-x-9 bg-[#B91C2E]" /></footer>
     </article>
     <style>{`@media print { html, body { margin:0 !important; padding:0 !important; background:white !important; print-color-adjust:exact; -webkit-print-color-adjust:exact } .receipt-sheet { width:138mm !important; min-height:200mm !important; max-width:none !important; box-shadow:none !important; } .receipt-sheet { overflow:visible !important; display:block !important; }
       .receipt-header { padding:5mm 5mm 3mm !important; }

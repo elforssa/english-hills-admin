@@ -1,9 +1,7 @@
 import { Resend } from 'npm:resend@4.0.0';
 import { deliverReceiptEmail } from './deliveryWorkflow.mjs';
 import { programmeName, serviceLine } from './programmeLabels.mjs';
-
-const escapeHtml = (value: unknown) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-const money = (value: unknown) => Number(value || 0).toLocaleString('fr-MA', { maximumFractionDigits: 2 });
+import { RECEIPT_FALLBACK_SENDER, receiptBranding, receiptEmail } from './receiptTemplate.mjs';
 function safeEqual(a: string, b: string) { if (a.length !== b.length) return false; let mismatch = 0; for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i); return mismatch === 0; }
 
 async function track(id: string | undefined, status: 'sent' | 'failed' | 'skipped', error?: string) {
@@ -35,6 +33,31 @@ async function loadCurrentReceipt(id: string) {
   return rows[0] as Record<string, unknown>;
 }
 
+// The centre's identity (migration 147) and the receipt settings (148), read at each send with the
+// service key (plan RTP-r1). Any failure raises before the provider is contacted: the delivery
+// workflow then records the e-mail as failed, and « Réessayer l’email » works later.
+async function readOne(name: string) {
+  const url = Deno.env.get('SUPABASE_URL'); const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) throw new Error('Supabase receipt template lookup is not configured');
+  const response = await fetch(`${url}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  if (!response.ok) throw new Error(`Receipt template read failed (${name}, ${response.status})`);
+  const rows = await response.json();
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row || typeof row !== 'object') throw new Error(`Receipt template read returned no row (${name})`);
+  return row as Record<string, unknown>;
+}
+
+async function loadReceiptBranding() {
+  const [identity, settings] = await Promise.all([readOne('get_centre_identity'), readOne('get_receipt_settings')]);
+  const branding = receiptBranding({ ...identity, status: 'loaded', available: true, logo: null }, settings);
+  if (!branding) throw new Error('Receipt template values are not usable');
+  return branding;
+}
+
 Deno.serve(async (request) => {
   try {
     const expected = Deno.env.get('FUNCTION_AUTH_TOKEN') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -50,12 +73,10 @@ Deno.serve(async (request) => {
       sendReceipt: async (receipt: Record<string, unknown>) => {
         const apiKey = Deno.env.get('RESEND_API_KEY');
         if (!apiKey) throw new Error('RESEND_API_KEY is not configured');
-        const session = escapeHtml(programmeName(receipt.session_type) || 'Historique'); const service = escapeHtml(serviceLine(receipt.service_description) || 'Reçu historique');
-        const schoolYear = receipt.school_year_snapshot ? escapeHtml(receipt.school_year_snapshot) : '';
-        const discount = Number(receipt.discount_amount_snapshot || 0); const balance = Number(receipt.balance_after_snapshot || 0);
-        const body = `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#1a1a2e"><div style="height:5px;background:linear-gradient(90deg,#1E4D8B 72%,#B91C2E 72%)"></div><div style="background:#1E4D8B;padding:24px 32px;color:white"><h1 style="margin:0;font-size:20px">English Hills Language Center</h1><p>Confirmation de paiement</p></div><div style="border:1px solid #e5e7eb;padding:28px 32px"><p>Bonjour <strong>${escapeHtml(receipt.nom_prenom)}</strong>,</p><p>Nous confirmons la réception de votre paiement.</p><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td>N° de reçu</td><td><strong>${escapeHtml(receipt.receipt_number)}</strong></td></tr><tr><td>Date</td><td>${escapeHtml(receipt.date)}</td></tr><tr><td>Session</td><td>${session}</td></tr>${schoolYear ? `<tr><td>Année scolaire</td><td>${schoolYear}</td></tr>` : ''}<tr><td>Service</td><td>${service}</td></tr>${receipt.niveau ? `<tr><td>Niveau</td><td>${escapeHtml(receipt.niveau)}</td></tr>` : ''}<tr><td>Prix brut</td><td>${money(receipt.gross_amount_snapshot)} MAD</td></tr>${discount > 0 ? `<tr><td>Remise</td><td>−${money(discount)} MAD</td></tr>` : ''}<tr><td>Prix net</td><td><strong>${money(receipt.net_amount_snapshot)} MAD</strong></td></tr><tr><td>Déjà payé</td><td>${money(receipt.paid_before_snapshot)} MAD</td></tr><tr><td>Montant payé aujourd’hui</td><td style="color:#1E4D8B"><strong>${money(receipt.montant_paye)} MAD</strong></td></tr><tr><td>Solde restant</td><td style="color:${balance > 0 ? '#B91C2E' : '#166534'}"><strong>${money(balance)} MAD</strong></td></tr><tr><td>Mode</td><td>${escapeHtml(receipt.mode_paiement)}</td></tr></table><p style="border-top:1px solid #eee;padding-top:16px;color:#777">English Hills Language Center — Casablanca</p></div></div>`;
+        const branding = await loadReceiptBranding();
+        const { subject, html } = receiptEmail(receipt, branding, { programmeName, serviceLine, schoolYear: receipt.school_year_snapshot });
         const resend = new Resend(apiKey);
-        const { data, error } = await resend.emails.send({ from: Deno.env.get('RESEND_FROM_ADDRESS') || 'English Hills Language Center <onboarding@resend.dev>', to: [String(receipt.email)], subject: `Confirmation de paiement — Reçu N° ${String(receipt.receipt_number || '').replace(/[\r\n]/g, '')}`, html: body }, { idempotencyKey: `receipt/${receipt.id}` });
+        const { data, error } = await resend.emails.send({ from: Deno.env.get('RESEND_FROM_ADDRESS') || RECEIPT_FALLBACK_SENDER, to: [String(receipt.email)], subject, html }, { idempotencyKey: `receipt/${receipt.id}` });
         if (error) throw new Error(error.message);
         return data;
       },
