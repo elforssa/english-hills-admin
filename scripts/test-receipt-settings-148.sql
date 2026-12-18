@@ -137,7 +137,11 @@ select pg_temp.ok((select bool_and(p.prosecdef and p.proconfig = array['search_p
   where p.oid in ('public.get_receipt_settings()'::regprocedure, 'public.set_receipt_settings(jsonb,timestamptz)'::regprocedure,
     'finance_security.guard_receipt_prefix()'::regprocedure)), 'definer functions with a fixed search_path');
 select pg_temp.ok((select count(*) from pg_trigger where tgrelid = 'public.receipt_settings'::regclass and not tgisinternal
-  and tgfoid = 'finance_security.guard_receipt_prefix()'::regprocedure) = 2, 'the guard: a row trigger and a truncate trigger');
+  and tgfoid = 'finance_security.guard_receipt_prefix()'::regprocedure) = 3, 'the guard: a statement lock trigger, a row trigger and a truncate trigger');
+select pg_temp.ok((select string_agg(tgname || ':' || (tgtype & 1)::text || ':' || (tgtype & 2)::text || ':' || (tgtype & 60)::text, ',' order by tgname)
+  from pg_trigger where tgrelid = 'public.receipt_settings'::regclass and not tgisinternal)
+  = 'receipt_settings_counter_lock:0:2:28,receipt_settings_no_truncate:0:2:32,receipt_settings_prefix_guard:1:2:28',
+  'trigger kinds: statement before insert/update/delete, statement before truncate, row before insert/update/delete');
 -- The checks of the table.
 select pg_temp.refused($q$ update public.receipt_settings set number_prefix = 'eh' $q$, '23514', null, 'lower-case prefix');
 select pg_temp.refused($q$ update public.receipt_settings set number_prefix = 'E' $q$, '23514', null, 'one-letter prefix');
@@ -225,6 +229,9 @@ select pg_temp.ok(position('from public.receipt_number_counters where series = '
 select pg_temp.ok(position('from public.receipt_number_counters where series = ''EH'' for update' in prosrc)
     < position('exists (select 1 from public.receipts)' in prosrc), 'the guard locks the counter row before it looks')
   from pg_proc where oid = 'finance_security.guard_receipt_prefix()'::regprocedure;
+-- A direct UPDATE or DELETE locks its settings row before a row trigger runs: the statement
+-- trigger takes the counter row first (kinds checked above; the waits are proved in
+-- scripts/test-receipt-prefix-concurrency.py).
 
 -- ── Before the first receipt: delete and re-insert are allowed ───────────────
 do $$ begin

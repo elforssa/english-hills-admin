@@ -99,9 +99,12 @@ returns trigger language plpgsql security definer
 set search_path = pg_catalog, pg_temp as $function$
 begin
   -- The counter row first: an issue holds it until its payment commits, so a change waits for a
-  -- payment being recorded and then sees its receipt. Callers that also lock the settings row
-  -- take this lock before it (set_receipt_settings; the operator in the same transaction).
+  -- payment being recorded and then sees its receipt. One lock order (review note 2): the
+  -- statement-level trigger takes it before any settings row is locked (an UPDATE or DELETE
+  -- locks its row before the row trigger runs); set_receipt_settings takes it before its own
+  -- settings row lock.
   perform 1 from public.receipt_number_counters where series = 'EH' for update;
+  if tg_level = 'STATEMENT' and tg_op <> 'TRUNCATE' then return null; end if;
   if tg_op = 'UPDATE' then
     if new.number_prefix is not distinct from old.number_prefix then return new; end if;
   end if;
@@ -113,6 +116,8 @@ begin
 end
 $function$;
 
+create trigger receipt_settings_counter_lock before insert or update or delete on public.receipt_settings
+  for each statement execute function finance_security.guard_receipt_prefix();
 create trigger receipt_settings_prefix_guard before insert or update or delete on public.receipt_settings
   for each row execute function finance_security.guard_receipt_prefix();
 create trigger receipt_settings_no_truncate before truncate on public.receipt_settings

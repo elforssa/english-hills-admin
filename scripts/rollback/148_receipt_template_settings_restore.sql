@@ -10,7 +10,7 @@
 --  Part B (only when the session sets english_hills.restore_148_part = 'AB', for example with
 --  PGOPTIONS='-c english_hills.restore_148_part=AB'): after part A, prints the settings row
 --  (export it first anyway: edits made since the release are lost with the table), then drops
---  the two guard triggers, finance_security.guard_receipt_prefix(), the two functions
+--  the three guard triggers, finance_security.guard_receipt_prefix(), the two functions
 --  get_receipt_settings() / set_receipt_settings(), the table public.receipt_settings and
 --  finance_security.receipt_line_ok(). Run part B only after the application revert and the
 --  e-mail function's redeployment from the commit before the merge: the new build and the new
@@ -78,6 +78,7 @@ do $$ begin
   raise notice 'Restore 148 part B: settings row %', (select to_jsonb(s) from public.receipt_settings s);
   drop trigger receipt_settings_no_truncate on public.receipt_settings;
   drop trigger receipt_settings_prefix_guard on public.receipt_settings;
+  drop trigger receipt_settings_counter_lock on public.receipt_settings;
   drop function finance_security.guard_receipt_prefix();
   drop function public.set_receipt_settings(jsonb, timestamptz);
   drop function public.get_receipt_settings();
