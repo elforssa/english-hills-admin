@@ -30,6 +30,10 @@ import { build } from 'esbuild';
 export const ROOT = fileURLToPath(new URL('../', import.meta.url));
 export const BASE_REF = 'b1028afadb564490869beb3a0300a02d3d169519';
 export const FIXTURE = join(ROOT, 'scripts/fixtures/receipt-template-baseline.json');
+// jsPDF writes the creation date with the machine's UTC offset. The recordings were made at +01
+// (Africa/Casablanca on 1 January); a fixed +01 zone makes every run, CI's UTC runners included,
+// write the same bytes without depending on the machine or its time-zone data.
+process.env.TZ = 'Etc/GMT-1';
 export const CREATION_DATE = new Date(Date.UTC(2026, 0, 1, 0, 0, 0));
 export const FILE_ID = '00000000000000000000000000000000';
 export const BULK_DATE = '2026-12-18T10:00:00.000Z';
