@@ -14,7 +14,7 @@ import { formatPhoneFr, telHref } from '../src/lib/phone.mjs';
 const { jsPDF } = jsPDFPackage;
 // The seed identity and the starting receipt settings (plan RTP-r1: buildReceiptPDF takes the branding).
 const seedIdentity = JSON.parse(await readFile(new URL('./fixtures/centre-identity-seed.json', import.meta.url), 'utf8'));
-const seedLogoSha = (await import('node:crypto')).createHash('sha256').update(await readFile(new URL('../public/eh-logo.png', import.meta.url))).digest('hex');
+const seedLogoSha = (await import('node:crypto')).createHash('sha256').update(await readFile(new URL('./fixtures/eh-logo.png', import.meta.url))).digest('hex');
 const branding = receiptBranding({ available: true, status: 'loaded', ...seedIdentity, logo: { sha256: seedLogoSha, mime: 'image/png', width: 677, height: 369, has_alpha: true } },
   { number_prefix: 'EH', header_line1: 'Language Center', header_line2: 'Centre Almaz, Casablanca' });
 

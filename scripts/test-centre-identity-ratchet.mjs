@@ -4,8 +4,8 @@
 // src/ or in the Supabase functions under supabase/functions/, outside an explicit allow-list:
 //   - the help guide's example « (de la forme EH-2026-…) », which stays English Hills' (D8 of 3(b));
 //   - the CRM constant and the CRM runbook link (group L: English Hills only);
-//   - the internal names of group M (storage key, placeholder origins, import namespace);
-//   - the middleware matcher's exemption of public/eh-logo.png, kept until item 3(c).
+//   - the internal names of group M (storage key, placeholder origins, import namespace).
+// The middleware matcher's exemption of public/eh-logo.png left with the file (plan RTP-r1 D8).
 // Each allowed line is pinned by file and exact count, so the list cannot widen silently.
 // Comments are not scanned: they show nothing to anyone.
 import assert from 'node:assert/strict';
@@ -20,13 +20,13 @@ export const MARKERS = [
   /learn today/i, /lead tomorrow/i, // tagline
   /64[\s.-]?23[\s.-]?90[\s.-]?91/, /664239091/, // public phone
   /eh-logo/i, // logo file
-  /\bEH-\d{4}/, // a typed receipt number prefix (plan RTP-r1: the prefix is a setting)
+  /\bEH-(?:\d{4}|[A-Z])/, // a typed receipt number prefix and its year or a letter block (plan RTP-r1: the prefix is a setting)
+  /(['"`])EH\1/, // a string holding only English Hills' prefix, e.g. a fallback « || 'EH' » (review note 2 of RTP-r1 PR 1)
 ];
 
 // file → { pattern of the allowed line: exact number of such lines }
 export const ALLOW = {
   'src/app/(admin)/helpdesk/GuideContent.jsx': { '(de la forme EH-2026-…)': 1 },
-  'src/middleware.js': { '|eh-logo': 1 },
   'src/lib/crm/lifecycle/adapter.mjs': { "lead_event_source: 'English Hills CRM'": 2 },
   'src/components/crm/LeadIntakePanel.jsx': { 'github.com/elforssa/english-hills-admin/blob/main/docs/crm-operations-runbook.md': 1 },
   'src/lib/studentImport.mjs': { "IMPORT_NAMESPACE = 'english-hills/student-import/v1'": 1 },
@@ -102,10 +102,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   assert.ok(!hits.some(h => /^src\/(components|lib|app\/\(admin\)|app\/api)\/online\//.test(h.file)), 'online files hold no identity value');
 
   // The ratchet itself catches each marker.
-  for (const sample of ['English Hills', 'english-hills.com', 'Almaz 2', 'Hills Business Center', 'Bâtiment B', 'Bureau 6', 'Learn Today', '+212 6 64 23 90 91', '/eh-logo.png', 'EH-2026-00471', 'EH-2027-123456']) {
+  for (const sample of ['English Hills', 'english-hills.com', 'Almaz 2', 'Hills Business Center', 'Bâtiment B', 'Bureau 6', 'Learn Today', '+212 6 64 23 90 91', '/eh-logo.png', 'EH-2026-00471', 'EH-2027-123456', 'EH-AAAA-00001', 'EH-HIST-2026-0001', "|| 'EH'", '"EH"', '`EH`']) {
     assert.ok(MARKERS.some(m => m.test(sample)), `marker for « ${sample} »`);
   }
-  assert.ok(!MARKERS.some(m => m.test('EH-AAAA-00001')), 'the card\'s format hint is not a typed year');
+  // A prefix that merely starts with EH, or EH inside a word, is not English Hills' typed prefix.
+  for (const sample of ["'EHX'", 'EHA-2026', 'THE-AAAA', "prefixFormatHint('')"]) assert.ok(!MARKERS.some(m => m.test(sample)), `no marker for « ${sample} »`);
   // The receipt surfaces hold no identity value any more (plan RTP-r1), the e-mail function included.
   for (const file of ['src/lib/receiptPdf.js', 'src/lib/receiptTemplate.mjs', 'src/app/(admin)/receipts/page.jsx', 'src/app/(admin)/receipts/[id]/print/page.jsx',
     'supabase/functions/sendReceiptEmail/index.ts', 'supabase/functions/sendReceiptEmail/receiptTemplate.mjs']) {

@@ -93,12 +93,14 @@ for (const path of ['/_vercel', '/_vercelx', '/_vercel-admin/dashboard', '/stude
 }
 console.log('PASS middleware exempts only the /_vercel/ platform prefix');
 // The Sentry tunnel is anchored and only the real public files skip middleware (plan PRF-r2 D13).
-for (const path of ['/monitoring', '/favicon.ico', '/eh-logo.png', '/helpdesk/q01-annuaire.jpg']) {
+for (const path of ['/monitoring', '/favicon.ico', '/helpdesk/q01-annuaire.jpg']) {
   assert.equal(matched(path), false, 'Public file or tunnel must bypass middleware: ' + path);
   checks++;
 }
 for (const path of ['/monitoringx', '/monitoring-admin', '/students/abc.png', '/students/00000000-0000-4000-8000-000000000001.png',
-  '/dashboard/x.jpg', '/settings.svg', '/helpdesk', '/helpdesk/sub/x.jpg', '/favicon.ico/x', '/x/eh-logo.png']) {
+  '/dashboard/x.jpg', '/settings.svg', '/helpdesk', '/helpdesk/sub/x.jpg', '/favicon.ico/x', '/x/eh-logo.png',
+  // The old fixed logo file is removed (plan RTP-r1 D8): its path is no longer exempt.
+  '/eh-logo.png']) {
   assert.equal(matched(path), true, 'Look-alike path must stay behind middleware: ' + path);
   checks++;
 }

@@ -25,7 +25,7 @@ import { portalNoticeEmail } from '../src/lib/emailSender.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(import.meta.url);
-const LOGO_SHA = createHash('sha256').update(readFileSync(root + 'public/eh-logo.png')).digest('hex');
+const LOGO_SHA = createHash('sha256').update(readFileSync(root + 'scripts/fixtures/eh-logo.png')).digest('hex');
 const seedFields = JSON.parse(readFileSync(root + 'scripts/fixtures/centre-identity-seed.json', 'utf8'));
 const SEED = Object.freeze({ ...seedFields, available: true, status: 'loaded', updated_at: null,
   logo: { sha256: LOGO_SHA, mime: 'image/png', width: 677, height: 369, has_alpha: true, updated_at: null } });
@@ -191,7 +191,7 @@ if (process.env.BASELINE_DIR) {
   const baseline = JSON.parse(readFileSync(fixturePath, 'utf8'));
   const now = await load("export { default as Cert } from './src/components/CertificatePrintView.jsx'; export { ReportCardView } from './src/components/ReportCardPrint.jsx';");
   // The one accepted difference of mechanism: the same picture is served from the logo route
-  // by its digest (equal to public/eh-logo.png's), instead of the file.
+  // by its digest (equal to the old public/eh-logo.png, now scripts/fixtures/eh-logo.png), instead of the file.
   const sameLogo = (lines) => lines.map(line => line.replace(`src=/api/branding/logo/${LOGO_SHA}]`, 'src=/eh-logo.png]'));
   assert.deepEqual(sameLogo(render(now.Cert, { cert: CERT, identity: SEED })), baseline.certificate, 'certificate with the seed = baseline');
   assert.deepEqual(sameLogo(render(now.ReportCardView, { ...REPORT, identity: SEED, onClose() {} })), baseline.reportCard, 'report card with the seed = baseline');

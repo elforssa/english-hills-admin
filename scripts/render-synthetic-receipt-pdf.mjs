@@ -9,7 +9,7 @@ const { jsPDF } = jsPDFPackage;
 const root = resolve(import.meta.dirname, '..');
 const outputDir = resolve(root, 'output/pdf');
 await mkdir(outputDir, { recursive: true });
-const logo = await readFile(resolve(root, 'public/eh-logo.png'));
+const logo = await readFile(resolve(root, 'scripts/fixtures/eh-logo.png'));
 const logoData = `data:image/png;base64,${logo.toString('base64')}`;
 // The seed identity and the starting receipt settings (plan RTP-r1: buildReceiptPDF takes the branding).
 const seedIdentity = JSON.parse(await readFile(new URL('./fixtures/centre-identity-seed.json', import.meta.url), 'utf8'));
