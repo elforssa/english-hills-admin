@@ -371,3 +371,239 @@ A new test scans `src/` and `supabase/functions/` for English Hills' programme c
 | New functions | `get_centre_lists()`; the director's commands; internal helpers in a new schema without any API privilege |
 | Re-created functions (16), each changed only where it names a value | `operational_security.valid_session_level`; `crm_security.valid_enrollment_level`; `crm_start_enrollment`; `crm_reserve_without_payment`; `save_receptionist_enrollment`; `crm_get_marketing_cohort`; `academic_security.course_dates_required`; `academic_security.year_close_rows`; `academic_security.guard_course_group`; `academic_security.main_group_for`; `save_receptionist_student`; `save_receptionist_group`; `academic_security.category_ages`; `academic_security.student_rules`; `portal_security.check_family_selection`; `catalogue_save_programme` |
 | Not touched | Every payment function; receipts, their numbering and their triggers; every function and table of the online module; `get_catalogue()` and the price command; `app_config` (D13); the school-year functions; `create_public_registration` |
+
+# Security review points
+
+1. **Who changes a list.** The director only, through commands that run with fixed rights and a fixed search path, check the role first, check the item's version (`PT409`) and write one activity-log entry. Signed-in roles may call them; `anon` executes none of 149's functions ([anonymous role rules](../../ai/SECURITY_RULES.md#anonymous-role-migration-143-live-since-2026-11-28)). No API role can write a list table directly.
+2. **Who reads a list.** `get_centre_lists()`, for active signed-in accounts and the service role. It returns no price. The lists are not sensitive: they are printed on screens and receipts. No new route.
+3. **History is protected by the database.** The links refuse to delete an item that a row uses; a guard refuses to change a stored code or the name of a used level or term, for every role and path that runs with triggers enabled.
+4. **« Retired » cannot be bypassed** by writing to a table directly: the four triggers apply to every API role and to every function.
+5. **Untrusted text.** Names are limited in length (a programme's name 1 to 80 characters, as today), free of control characters, and a code never contains « · ». A name that prints on a receipt must be printable by the PDF's font (the check of item 3(c)). Names are escaped in the e-mail's HTML and rely on React's escaping on screen. No command builds a database statement from a name.
+6. **Re-created privileged functions** keep their owner, security mode, search path and privileges, restated in the migration. The family-invitation rule changes one condition; the portal suite and a new case with a second « enfant » band cover its refusals. The receptionist function classification, the policy manifest and the anonymous-privileges ratchet are updated only for 149's new objects.
+7. **The e-mail function.** Authentication, secrets and the `verify_jwt` setting unchanged; one more read with the service key it already has; no list value in a log; it fails before sending.
+8. **Module switches.** The lists are core: `get_centre_lists()` answers whatever the switches say.
+9. **Two people at once.** A command refuses a stale version. Deleting an item while someone starts to use it is decided by the link: one of the two is refused. The teacher's list of levels, which has no link, is guarded on both sides and tested with two sessions in both orders. The default programme and the term « en cours » are each unique by an index.
+10. **Locks at the release.** Each new link re-reads its table once under a short lock (a few thousand rows at most, well under a second in total); the wrapper's lock timeout is 5 seconds; the release runs outside teaching and payment peaks.
+11. **Backups restore cleanly.** No check reads a table after 149 (finding 8); a dump of a 149 database restored through the release kit gives the same catalogue.
+
+# Invariants
+
+1. **English Hills identical.** With the starting rows, every recorded picker (values, names, order), every rule's answer and every receipt output equals the recording of the base commit, apart from the [named differences](#english-hills-stays-identical-how-it-is-proven).
+2. **No business row written.** Migration 149 and the application change write no row of learners, groups, enrollments, charges, receipts, placement tests, notes, portfolios, certificates, teachers or prospects; the release's fingerprints are equal before and after.
+3. **Stored values are permanent.** No command, role or path changes a programme's or an age band's code, or the name of a used level or term; an item in use cannot be deleted.
+4. **Unknown values are refused.** Every column that had a typed check refuses a value outside its list.
+5. **Retired means no new use.** A retired item is refused for a new learner file, group, enrollment or charge and for a change to it; a row that already carries it stays editable, closable and payable.
+6. **Same text.** Each of the sixteen re-created functions differs from its current body only in the lines named in the implementation record.
+7. **One default programme and one term « en cours »,** always, each offered.
+8. **The system lines** exist and cannot be deleted; `Legacy` is never offered and is refused for learners, groups, enrollments and new charges; the online programmes are unchanged.
+9. **A second centre shows only itself.** With a synthetic second set of lists (other programmes, with no `Yearly`; other levels, bands and terms), every picker, rule, report, receipt and e-mail shows only that centre's values; enrollment, payment, course dates, the year close and the « enfant » rule work; no English Hills value appears outside the four system lines.
+10. **The lists' boundary.** No API write privilege on any list table; read through `get_centre_lists()`; changed only through the director's commands (`PT409`, one journal entry) or by the operator; `anon` executes nothing of 149.
+11. **Nothing from lists that have not loaded.** No form saves and no document prints while the lists are loading or unreadable; the e-mail function sends nothing when it cannot read them and leaves the e-mail `failed` and retryable.
+12. **The ratchet.** No English Hills programme code, level name, age category or term under `src/` or `supabase/functions/` outside the pinned allow-list.
+13. **Untouched.** The payment functions; receipts, their numbering and triggers; the online module; the identity, the receipt settings and the module switches; the Content-Security-Policy; the school-year functions; `get_catalogue()` and prices.
+14. **Restore-safe.** No check constraint reads a table.
+
+# Test strategy
+
+| Test | Proves |
+| --- | --- |
+| `scripts/record-lists-baseline.mjs` and `scripts/fixtures/lists-baseline.json` | The recordings of the base commit: every picker of the inventory, the helpers' answers, a report on synthetic rows; re-runnable by a reviewer |
+| `scripts/fixtures/english-hills-lists.json` and `scripts/test-lists-seed.mjs` | Invariant 1, lists: the seed of 149 equals the fixture, which equals the base commit's typed lists |
+| `scripts/test-lists-equivalence.sql` | Invariant 1, rules: the base bodies (kept under temporary names) and the new ones give equal answers for every combination; the callers' refusal of an unknown programme |
+| `scripts/test-lists-149.sql` | Invariants 3, 4, 5, 7, 8 and 10: privileges, director only, `PT409`, the journal, add, rename, retire, delete and their refusals, the four triggers (creation, change, untouched row), the teacher's list, the text limits |
+| `scripts/test-lists-149-upgrade.mjs` | Invariants 2, 6 and 14: a 148 database with synthetic rows carrying every stored value (a `Legacy` charge and a `CECRL` receipt included), then 149: fingerprints equal, the seed, the catalogue difference limited to the manifest, the pinned text differences of the sixteen functions; the restore script, both parts; a dump restored through the kit |
+| `scripts/test-lists-second-centre.mjs` | Invariant 9, in the database and in the application's helpers |
+| `scripts/test-lists-concurrency.py` | Security point 9, with two sessions in both orders |
+| `scripts/test-lists-client.mjs` | Invariant 1, screens: the new helpers fed with the seed reproduce the recordings; invariant 11 |
+| `scripts/test-lists-browser.mjs` | The cards as director (add, rename, retire, delete, the refusals in French), hidden from other staff; a new programme reaches the pickers; a retired one leaves them while its group stays editable; the loading and unavailable states |
+| `scripts/test-receipt-email-function.mjs` (extended) and the receipt recordings of item 3(c) | The e-mail with the seed equals its recording; unreadable lists send nothing and record `failed` |
+| `scripts/test-lists-ratchet.mjs` | Invariant 12 |
+| Existing suites, unchanged | Invariant 13 and the rest: finance and receipts, enrollment, course dates and close, placement, portal, CRM, catalogues, module switches, identity, anonymous privileges, middleware |
+
+# Release sequence and owner gates
+
+| Step | Owner gate | Action |
+| --- | --- | --- |
+| L0 | Approval of this plan with D1–D14 answered | — |
+| L1 | (same approval) | Implementation of the first pull request of the [split](#suggested-split-into-pull-requests); CI with the 148 → 149 rehearsal; independent review launched by the owner. Not merged |
+| L2 | « Approve the read-only pre-checks » | On Production, read-only, counts and digests only, no name and no personal data: the ledger exactly 001–148 with the recorded MD5s; no object with a name 149 creates; the sixteen function bodies at their expected digests; the catalogue against a clean build at 148, its known Production-only items explained; `programmes` and `programme_levels` equal to the seed (10 and 78 rows; « proposé aux prospects » may differ and is reported); **the census:** for each column of the inventory, its distinct stored values with their counts, and the number of rows outside the lists (expected 0); the number of `Legacy` charges and receipts and of `CECRL` receipts; the number of learners, groups and enrollments whose level is not a level of their programme (information only, no link depends on it); the stored `current_term` and `current_year` and the names of the `app_config` keys; the delivery results of receipt e-mails since release 148 |
+| L3 | « Approve the backup » as D14 says | D14 = A: full dump proved through `restore_all.sh` ([recipe](../../ai/WORKFLOWS.md#production-backup-and-restore-proof)), the wrapper rehearsed on the restored copy, the copy destroyed the same day. D14 = B: the objects 149 replaces are exported to the owner's private folder |
+| L4 | « Approve release 149 » | [Guarded wrapper](../../ai/WORKFLOWS.md#guarded-release-wrapper), outside teaching and payment peaks and any online test window: fresh read-only re-check; dry run ending in `DRYRUN_OK`; one real run (lock timeout 5 s); post-checks: ledger 001–149; the list tables' privileges; every link present and valid; the sixteen functions at their new expected digests; the starting rows; the business tables' fingerprints equal to those read at the start of the transaction; probes inside a sub-block that always rolls back (an unknown programme refused on each table; a test programme, retired, refused for a new group and accepted on a group that carries it); the catalogue equal to a clean build at 149 |
+| L5 | Same gate as L4 | Merge of the first pull request within minutes after L4, then the deployment. Nothing visible changes |
+| L6 | — (owner's own check) | As director and as reception: a learner's form, a group, an enrollment, a payment with its pre-filled price, a receipt and its PDF: the same choices and names as before |
+| L7 | Owner's merge approval of the second pull request | Merge; deployment; then `sendReceiptEmail` redeployed from the merge commit with `--no-verify-jwt`; checks: the new version active, `verify_jwt` false, a call without the secret and one with a wrong secret answered 401 by the function |
+| L8 | — (owner's own check) | The walk of L6 again, plus a portal and the notes form. The next real receipt with an e-mail: its delivery shows « sent » and the e-mail looks as before; until then it is recorded as not observed |
+| L9 | Owner's merge approval of the third pull request, at least one day after L7 | Merge; deployment. As director, Paramètres › « Catalogue »: the ten programmes with their levels; « Tranches d’âge »; « Termes ». Optionally, at a quiet moment: add a test level to a programme, see it in the group form, remove it; two journal entries |
+| L10 | — | Closeout record in the next pull request that goes to an independent review |
+
+No Supabase project setting, Auth template, secret or deployment variable changes in any step.
+
+# Recovery, and what becomes irreversible when
+
+- **A wrong name, an item added by mistake:** the director corrects it, deletes it while unused, or retires it.
+- **Application.** Reverting the third pull request removes the cards; the lists keep their rows. Reverting the second brings back the typed values, which is exact only while the lists still hold the starting rows: before the third pull request nobody can change a list; after it, the lists are compared with the starting rows first.
+- **E-mail function:** redeploy it from the commit before the second merge with `--no-verify-jwt`; e-mails marked `failed` meanwhile are sent again with « Réessayer l’email ».
+- **Database:** `scripts/rollback/149_editable_lists_restore.sql`, only on the owner's approval, in two parts. **Part A** puts back the sixteen function bodies (digest-checked). **Part B** re-creates the nineteen typed checks, restores the two column defaults and removes the triggers, the links, the new columns, functions and tables and the `Legacy` row, after exporting the lists; it runs only after the application revert and the function's redeployment. Both parts first check that the lists still hold exactly the starting rows and that every stored value is one of English Hills' typed values; otherwise they stop.
+- **Irreversible:** nothing at the release: 149 rewrites and deletes nothing. **Once a centre uses a new item** (a new programme on a learner or a charge), the typed checks can no longer come back, and recovery goes forward only, by correcting the lists. That is the feature itself.
+
+# Stop conditions
+
+- An output with the starting rows differs from its recording in anything other than the named differences.
+- A function's current body is not the expected one (locally at 148, or at L2).
+- The census on a clean local database finds a typed place that this inventory missed and that changes the design.
+- A combination where a caller's answer differs between the base rule and the new one.
+- A link that could only be created « not valid », or that would need a row to be corrected first. A data correction is its own owner approval.
+- At L2: a stored value outside the lists; `programmes` or `programme_levels` different from the seed in anything other than « proposé aux prospects »; an object with a name 149 creates; a catalogue difference that cannot be explained; failed receipt e-mails since release 148 that are not explained.
+- Any need to change: a payment function; the receipts table, its numbering or its triggers; any file, function or table of the online module; the identity, the receipt settings or the module switches; the school-year functions; an existing migration; the Content-Security-Policy or `next.config.mjs`; the middleware; `supabase/config.toml` or `supabase/templates/**`; `scripts/release-kit/**`.
+- An existing suite needs an expectation changed other than the named edits of the contract.
+- Any guard failure or surprise in the wrapper, or a real receipt e-mail failing after the redeployment (then the function is redeployed from the previous commit and the owner is told).
+
+# Suggested split into pull requests
+
+| PR | Tier | Content | Database |
+| --- | --- | --- | --- |
+| **1 — the lists in the database** | 3 (migration, enrollment, portal rule) | Migration 149 and its restore script; the seed fixture; the database tests, the equivalence test, the rehearsal; the fixtures of the receptionist classification, the policy manifest and the anonymous-privileges ratchet. No screen changes | 149, released before the merge |
+| **2 — the application reads the lists** | 3 (payment screens, receipts, the e-mail function) | The baseline recorder and its fixture, first; the provider and the helpers; every reader of the inventory; the e-mail function; the comparison with the recordings; the ratchet with its first allow-list. No editing yet, so English Hills cannot differ | None; the function is redeployed after the merge |
+| **3 — the director edits the lists** | 2 (screens only; the commands and their checks are in the first) | The three cards; the « Terme actuel » tab, the « Programmes & services » block and the default year as D9–D11 say; the ratchet's final allow-list; the product and security rules | None |
+
+Between L4 and L7 English Hills sees no difference: the old screens show the same values the lists hold, and nobody can change a list before the third pull request.
+
+# Relation to the other outcomes
+
+- **Item 4 (« new center » script)** must, before anyone opens the centre's application: replace the lists with the centre's own while the database is empty (nothing is in use yet, so every English Hills item can be deleted); keep the four system lines; choose the default programme and the term « en cours »; retire the two online programmes unless the centre has the online add-on; remove the old `app_config` rows (D13); and refuse to finish while a list still holds an English Hills item the centre did not choose.
+- **Item 3(a)** (module switches): the lists are core, like the catalogue; the « Termes » card stays visible when notes, portfolios and certificates are off, because groups use terms.
+- **Items 3(b) and 3(c):** not touched; the receipt recordings of 3(c) are part of this item's proof. This item closes the two things they left to it: the « Programmes & services » block and the old settings rows.
+- **CRM:** off in client copies; converted here so that a programme English Hills adds also works for prospects.
+- **Online:** not touched. When the online module is next opened for change, its two programmes can join the editable rules; recorded as a follow-up.
+- **Pilot checklist:** a colour per programme; age limits per level; a display name for levels and terms (D3 = B); the school-year start as a setting (D7 = B); the group « Catégorie » (D12); the programme's name frozen on each receipt (D4 = B); the help guide for another centre.
+
+# Documentation to update
+
+At implementation: [PRODUCT_RULES](../../ai/PRODUCT_RULES.md) (« Catalogues »: the rule for every list, retiring and deleting, the system lines, the default programme, the « enfant » band), [SECURITY_RULES](../../ai/SECURITY_RULES.md) (the lists' boundary, the commands, the triggers, the function's read), [ARCHITECTURE](../../ai/ARCHITECTURE.md), the [feature index](../FEATURE_INDEX.md), [ADR-024](../decisions/ADR-024-editable-lists.md) (status), the [SaaS audit](../../saas-audit.md) (a pointer from its typed-values section), and, when they are recorded, [CURRENT_STATE](../../ai/CURRENT_STATE.md) and [OWNER_DECISIONS](../../ai/OWNER_DECISIONS.md).
+
+# Owner decisions required
+
+Each: the question, the options, what follows, the recommendation, what it blocks.
+
+**D1 — One release or two?**
+- **A (recommended): one release, migration 149, for the four lists.** One mechanism, one rehearsal, one backup decision, one release window.
+- **B: two releases:** programmes and levels first (149), age bands and terms later (150). Each migration is smaller, but the pre-checks, the backup, the release and your checks happen twice, and the forms stay half typed in between.
+- Blocks implementation.
+
+**D2 — Who edits the lists?**
+- **A (recommended): the director, in Paramètres.** Other staff do not see the cards, as for the « Catalogue » tab today; the item 4 script sets the lists of a new centre. Same rule as the identity, the receipt settings and the prices.
+- **B: the director and admin.**
+- **C: the operator only, by script, with no cards.** Less to build (no third pull request), but every new programme or level needs an operator step.
+- Blocks implementation.
+
+**D3 — Renaming.**
+- **A (recommended):** the name on screen of a programme or an age band can change at any time (its stored code is fixed); the name of a level or a term is fixed once it has been used, and can be corrected before.
+- **B:** levels and terms also get a separate name on screen. Every screen, certificate, report card and export that shows a level or a term changes. It can be added later without undoing A.
+- **C:** nothing can be renamed once used, programmes included. A typing mistake in a programme's name could then never be corrected.
+- Blocks implementation.
+
+**D4 — An old receipt reprinted after its programme was renamed.**
+- **A (recommended): it shows the programme's current name,** with its stored number, date, amounts, level and school year. Receipts already work this way (finding 2), and so does the letterhead since item 3(c) (D6 there). A rename is for correcting or refreshing a name; a different service is a new programme. The activity log shows what the name was on any date.
+- **B: freeze the name on each receipt when it is issued.** It needs a new stored field and a change to the payment function, and receipts issued before would still follow the current name. Its own finance plan.
+- Blocks implementation.
+
+**D5 — Retiring an item that is still in use.**
+- **A (recommended): allowed.** Nothing new can use it; what already uses it continues until it ends (groups close, balances are paid). The card shows how many groups and learners still use it.
+- **B: refused while an open group or an active enrollment uses it.** Tidier lists, but a programme cannot be closed to new learners while its last group finishes.
+- Blocks implementation.
+
+**D6 — A programme's rules once it is used** (its public, « dates obligatoires », « cours individuel »).
+- **A (recommended): fixed.** Changing them under existing groups and learners would leave rows that break the new rule. A centre creates another programme instead. English Hills' ten programmes keep today's rules.
+- **B: changeable at any time.** Existing rows are not re-checked, and staff meet refusals when they next edit them.
+- Blocks implementation.
+
+**D7 — The school year.**
+- **A (recommended): it stays 1 September to 31 August for every centre,** written in the application. The brief limits version 1 to Morocco.
+- **B: the starting month becomes a centre setting.** It reaches the school year of payments, the year close, prices and reports: its own Tier 3 plan.
+- Does not block; B would be a separate item.
+
+**D8 — The free line « Autre programme » and the other system lines.**
+- **A (recommended): every centre keeps the four system lines with their fixed codes;** the director may rename or retire « Autre programme ». No payment function is touched.
+- **B: « free line » becomes a property any programme can have.** The four payment functions that test `Other` are re-created. A finance change for little gain.
+- Blocks implementation.
+
+**D9 — The « Terme actuel » tab (finding 4).**
+- **A (recommended): it becomes the « Termes » card:** the list, and one term marked « en cours » that the forms use as their default. It starts on « Sept–Déc », so English Hills' forms open as today until the director changes it. The year selector, which nothing reads, disappears; the values saved in the old tab stay ignored, as they are today.
+- **B: the tab is removed;** the forms open on the first term of the list.
+- **C: the tab stays as it is** (it still does nothing) and the list is edited elsewhere.
+- Blocks the third pull request only.
+
+**D10 — The « Programmes & services » block on Paramètres › « Informations » (finding 6).**
+- **A (recommended): removed.** The « Catalogue » tab shows the real programmes.
+- **B: replaced by the names of the offered programmes,** read-only.
+- **C: kept as typed.** A client centre would then see English Hills' five lines.
+- Blocks the third pull request only.
+
+**D11 — The default year of a new portfolio or certificate (finding 5).**
+- **A (recommended): the current school year** (« 2026-2027 » today), computed as everywhere else.
+- **B: « 2025-2026 » stays** until someone changes the code.
+- Blocks the third pull request only.
+
+**D12 — The group form's « Catégorie » (finding 9).**
+- **A (recommended): left as it is:** six plain French words that no rule reads. On the pilot checklist.
+- **B: a fifth editable list in this item** (one more table, link and card).
+- Does not block.
+
+**D13 — The old `app_config` rows (finding 10).**
+- **A (recommended): left in place at English Hills,** unread; the release deletes nothing. The item 4 script removes them from a new centre's database.
+- **B: deleted by migration 149 after an export.** The release then deletes rows.
+- Blocks implementation.
+
+**D14 — The backup before release 149.**
+- **A (recommended): a full backup proved by a restore,** your standing rule since migration 143 for a release that drops objects: 149 drops nineteen checks to replace them by links. The latest proved full backup is of 2026-12-15, before release 148.
+- **B: only the objects 149 replaces are exported** to your private folder. 149 rewrites no row, so a dump would recover nothing the restore script cannot; but it departs from the standing rule.
+- Blocks steps L3 and L4; can still change at release time.
+
+## IMPLEMENTATION CONTRACT
+
+Written for D1–D14 = A. It takes effect only when the owner's approval is recorded in this plan and this plan's pull request is merged; an answer other than A changes the parts that the decision names, and the contract is revised first.
+
+### Scope
+
+The three pull requests of the [split](#suggested-split-into-pull-requests). The second starts from a `main` where 149 is released; the third from a `main` where the second is deployed.
+
+### Prerequisites
+
+1. `origin/main` freshly fetched; latest migration 148 and none unreleased; 149 free.
+2. The approval record names the answers D1–D14.
+3. **Census first.** On a clean local database at 148, list every check, function body, view, policy, index, trigger and column default that names a programme code, a level name, an age category or a term; compare with this plan's [inventory](#what-is-still-typed-in-the-database) and [manifest](#object-manifest-migration-149); record the digests of the sixteen functions. Report any difference in the implementation record before writing the migration; stop if it changes the design.
+4. **Recordings first** (second pull request). In its first commit, before any reader changes, add the recorder and record from the base commit's own code: the options (values, names, order) of every picker of the inventory, for each role that sees it; the helpers' answers; the report rows on a synthetic data set. Confirm that the receipt recordings of item 3(c) are unchanged.
+5. `export HILLS_LOCAL_STACK=<project_id>` before any database suite ([local stack guard](../../ai/WORKFLOWS.md#local-stack-guard-follow-ups-142)); synthetic data only; external e-mail disabled.
+
+### Module manifest
+
+| Kind | Paths |
+| --- | --- |
+| New (PR 1) | `supabase/migrations/149_editable_lists.sql`; `scripts/rollback/149_editable_lists_restore.sql`; `scripts/fixtures/english-hills-lists.json`; the database tests of the test strategy |
+| Changed (PR 1) | `scripts/fixtures/receptionist-function-classification.json`, `scripts/fixtures/receptionist-policy-manifest.json` and `scripts/test-anon-privileges.sql`, for 149's new objects only. Existing suites only for two named edits: a count of programmes that now includes `Legacy`, and the database error expected when a value outside the lists is written directly to a table |
+| New (PR 2) | The recorder and its fixture; the provider and the helpers under `src/lib/lists/`; the client tests and the ratchet |
+| Changed (PR 2) | `src/lib/programCatalog.mjs` and `src/lib/academicPrograms.js` (the typed values leave; `programmeName` keeps its name and its one-argument form, answering the four system codes from a fixed table, because the two online pages import it and are not edited); the other importing files and the typed lists of the [application inventory](#what-is-still-typed-in-the-application); `src/lib/useCatalogue.js`; the signed-in layout (the provider); `supabase/functions/sendReceiptEmail/index.ts` and `programmeLabels.mjs`; `scripts/test-catalogue-labels.mjs` and `scripts/test-receipt-email-function.mjs` |
+| New and changed (PR 3) | `src/components/settings/CatalogueCard.jsx`; two new cards beside it; `src/app/(admin)/settings/page.jsx`; `src/app/(admin)/portfolios/page.jsx` and `src/app/(admin)/certificates/page.jsx` (D11); the browser test; the ratchet's allow-list; the documents of « Documentation to update » |
+| Forbidden | Every online path (`src/app/(admin)/online/**`, `src/app/api/online/**`, `src/components/online/**`, `src/lib/online/**`) and every object of `online_security`; migrations 001–148; `create_charge_payment`, `create_charge_payment_financial`, `crm_enroll_and_collect` and every other payment function; the receipts table, its numbering and triggers; `supabase/functions/sendReceiptEmail/deliveryWorkflow.mjs`, `receiptState.mjs` and `receiptTemplate.mjs`; `src/lib/centre/**` and `src/lib/receiptTemplate.mjs` (import only); `src/app/(admin)/helpdesk/**`; `next.config.mjs`; `src/middleware.js`; `supabase/config.toml` and `supabase/templates/**`; `scripts/release-kit/**` |
+
+### Invariants
+
+The fourteen [invariants](#invariants), each with a test.
+
+### Acceptance
+
+1. All tests of the test strategy pass in CI on the exact head.
+2. Existing suites pass with no expectation edited, apart from the two named edits.
+3. The first pull request shows: the census against the inventory; the equivalence results; the pinned text differences of the sixteen functions; the 148 → 149 rehearsal with equal fingerprints; both parts of the restore script; the dump restored through the kit.
+4. The second pull request shows the comparison with the recordings, screen by screen: equal, or one of the named differences; and the e-mail function's run with the seed and with unreadable lists.
+5. The second-centre run is shown with synthetic values in the database, the helpers and one receipt.
+6. The browser walk-throughs are recorded with synthetic data.
+7. The concurrency test passes in both orders.
+
+### Stop conditions
+
+The [stop conditions](#stop-conditions), plus: any need for a path outside the manifest; any need for a Production read by the implementation task.
+
+### Docs and status reporting
+
+Update the documents listed under « Documentation to update » for the implementation state. Hand off with the fields of [AGENTS](../../../AGENTS.md#implementation-handoff).
