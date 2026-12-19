@@ -181,12 +181,13 @@ On 2026-09-30 the owner approved no uncertain replay: unknown/ambiguous outcomes
 
 Final owner approval on 2026-09-30 for [revision 4](../architecture/plans/crm-meta-funnel-revision-4.md) extends the future event scope to Option B and approves repeated Qualified/closure occurrences, singleton Intake/Converted, Qualified initial target and chronological-attempt ordering. Migrations 101–102 implement those rules around the existing outbox for a separately compliant future cohort. An earlier potentially dispatched unknown stays unreplayable; missing receipt alone does not permanently suppress later genuine independently eligible outcomes. The approved advisory-D2 amendment applies to new prospective policies; existing required policies retain required proof. Actual privacy/stops and D3–D7 prospective/ownership restrictions remain mandatory. [Completed advisory and sharing-stop contract](../architecture/plans/completed/crm-meta-funnel-r4-d2-advisory.md). Current deployment and activation state belongs in [CURRENT_STATE](CURRENT_STATE.md).
 
-## Receipt template and prefix (RTP-r1; PR 1 #262 implemented, not merged)
+## Receipt template and prefix (RTP-r1; PR 1 #262 released 2026-12-19, PR 2 #263 not merged)
 
 - **Who changes what.** In Paramètres › « Reçus », the director changes the two lines under the logo at any time and the number prefix only while the centre has issued no receipt; each change is journalled. Other staff see the card read-only.
 - **The prefix is fixed at the first receipt** (D1 = A), for every role; at English Hills it stays « EH ». The historical series « EH-HIST-2026- » is unchanged.
 - **Reprints** draw the identity and lines of the moment, with the stored number and stored amounts, never recomputed.
 - **Unprintable characters** (outside the PDF's Latin set) are refused in the two lines; the card warns when the centre's name, short name, tagline or city contain any (D10 = A).
+- **Nothing printed without the centre's parts** (with PR 2, #263): while the identity or the receipt settings load or cannot be read, the receipt page shows the French message instead of the receipt, so a browser print cannot produce a receipt without the letterhead; the « Reçus » card's number format uses the centre's own prefix, or a neutral « PRÉFIXE » before one is set.
 
 ## Centre identity (BRC-r3/r4; PR #256 released 2026-12-15, PR 2 #259 not merged)
 
