@@ -1,0 +1,373 @@
+> **Status at proposal: PROPOSED, ARCHITECTURE ONLY** (revision EDL-r1, 2026-12-19; Tier 3; item 3(d) of the SaaS queue). Written from `origin/main` `866eaa9ec0950f8c93949968e59f4d15ab845fd4` by the architecture session; no application code, no migration file and no Production access. **Nothing here is approved:** decisions D1–D14 are open, and the implementation, migration 149, every Production read, the backup, the release, the function's redeployment and every merge each need the owner's own explicit approval.
+
+# Owner summary
+
+**Programmes, levels, age bands and terms become lists that each centre edits.** This is item 3(d) of the SaaS queue, the fourth and last step-1 outcome for the « Essentiel » modules in the [SaaS decisions brief](../../saas-decisions-brief.md). Today English Hills' own vocabulary is written into the code and into the database's rules: ten programmes, thirty-five level names, four age categories and four terms. Half of the work was already done in November (migration 140 put the programmes and their levels in two tables), but those tables are only read for prices and for prospects; every form, every database check and several rules still use the typed values. After this work, the lists in the database are the only source, the director edits them in Paramètres, and a second centre runs with its own catalogue. English Hills keeps exactly today's lists and sees no difference.
+
+## What will change
+
+- **Four lists per centre:** programmes (with their levels), age bands and terms. Each item has a **stored value that never changes** (it is what learners' files, groups, enrollments and receipts keep), a name shown on screen, an order, and a state: offered or retired.
+- **The database checks read the lists.** Nineteen checks that today contain English Hills' values written out (« the programme is one of these ten », « the level is one of these thirty-five ») become links to the lists. A value that is not in a list is still refused, exactly as today.
+- **The rules attached to a programme become properties of the programme.** Today the code says « Mise à niveau, Adults, Summer Camp and One-to-One need course dates », « One-to-One has one seat », « Yearly is the programme of a new file ». These become three properties of each programme, filled for English Hills with today's answers.
+- **Every form reads the lists** instead of its own typed copy: learners, groups, enrollments, payments, placement tests, notes, portfolios, certificates, the timetable, reports, the portals, the CSV import and the receipt e-mail.
+- **Four lines stay the application's own** in every centre: « Autre programme » (the free line of a payment), « Ancien solde » (old balances), and the two online programmes. Their codes are the only programme codes left in the code.
+- **English Hills sees no difference.** Its lists start with exactly today's values, in today's order. Tests compare every picker, every rule and every receipt with recordings made from today's code before anything changes. The only exceptions are the ones you choose (D9, D10, D11).
+
+## What staff/users will be able to do
+
+- **Director:** in Paramètres › « Catalogue », add a programme, change the name shown on screen, choose its levels, reorder, retire or bring back an item, and delete an item that was never used. The same for age bands and terms in two new small cards. Each change is written in the activity log.
+- **Everyone else:** nothing new. The same screens with the same choices, now read from the lists.
+- **A future client centre:** its own programmes, levels, age bands and terms from the first day, once the « new center » script (item 4) has set them.
+
+## What remains restricted
+
+- **Stored values never change.** No learner file, group, enrollment, charge or receipt is rewritten, by the release or by any later edit of a list. An issued receipt keeps its stored programme code, level, school year and amounts.
+- **An item that has been used cannot be deleted,** by anyone, the database refuses it. It can only be retired: it is no longer offered for new choices, and everything that already uses it keeps working.
+- **A level's or a term's name cannot be changed once used** (D3). A typing mistake is corrected while the item is still unused; later, the item is retired and a new one added.
+- **What a programme means cannot change once used** (D6): whether its groups need dates, whether it is an individual course, and its public (children, teens, adults, everyone).
+- **The school year stays 1 September to 31 August** for every centre (D7).
+- **Payments are not rebuilt.** The payment functions are not touched. The free line « Autre », the old balances and the online programmes keep their fixed codes.
+- **The online classroom is not touched.** Its two programmes stay as they are; the new commands refuse to change them.
+- **The help guide keeps English Hills' examples,** as decided for item 3(b) (D8 there).
+
+## UI impact
+
+- Paramètres › « Catalogue »: the existing card (prices, « Proposé aux prospects ») gains, for each programme, its name, its levels, its state and an « Ajouter un programme » button. Two new cards: « Tranches d’âge » and « Termes ». Other staff do not see these cards, as today.
+- The « Terme actuel » tab becomes the « Termes » card (D9). The read-only block « Programmes & services » on the « Informations » tab, which lists five typed lines that are not the real programmes, is removed (D10).
+- Everywhere else: no visible change at English Hills. While the lists are loading, a picker is empty and disabled for a fraction of a second instead of showing typed values; if the lists cannot be read, the form says so in French and saves nothing.
+
+## Database impact
+
+- **One migration (149).** It adds two small list tables (age bands, terms) and one list of level names; adds a few columns to the two existing catalogue tables; replaces nineteen typed checks by links to the lists; and **re-creates sixteen existing functions**, each changed only where it names English Hills' values.
+- **It rewrites no existing row** in learners, groups, enrollments, charges, receipts or any other business table, and deletes nothing. The release proves it by comparing fingerprints of those tables before and after, inside its own transaction.
+- **No payment function is re-created.**
+
+## Important security decisions
+
+- **Only the director changes a list,** through commands that check the role, check that nobody else changed the item in between, and write one activity-log entry. Nobody has direct write access to the list tables. No anonymous access; no new route.
+- **The database itself protects history:** an item in use cannot be deleted, and a stored value cannot be renamed, whatever the screen sends.
+- **« Retired » is enforced by the database for new choices,** not only hidden in the forms: a new group, enrollment, learner file or charge cannot pick a retired item. A row that already carries it stays valid, editable and payable.
+- **What the director types is untrusted text:** limited in length, refused when the receipt PDF cannot print it, escaped in the e-mail, and never used to build a database command.
+- **The receipt e-mail function** reads the programme names from the database when it sends, with the service key it already has. It is redeployed once. If it cannot read them, it sends nothing and marks the e-mail failed, so « Réessayer l’email » works later.
+
+## Risks / owner review points
+
+1. **The migration is wide.** It replaces nineteen checks and re-creates sixteen functions, among them enrollment, placement, the school-year close and one family-invitation rule. Each function changes in one or two lines; a test compares every re-created function with today's text and allows only the named lines to differ; another test asks the old and the new rule the same questions (every programme with every level, valid and invalid) and requires the same answers. A prepared script puts back today's checks and functions.
+2. **The release fails closed if Production holds a value that is not in the lists.** Turning a typed check into a link makes the database re-read every stored value. The read-only pre-checks count the stored values first (counts only, no names); any surprise stops the release before it starts.
+3. **The receipt e-mail function is redeployed** (a Production step) with the same « no JWT check » setting as today, or receipt e-mails stop. A mistake leaves e-mails « failed » (nothing lost, retryable) and is undone by redeploying today's version.
+4. **A reprinted receipt shows the programme's current name** (D4). The receipt stores the programme's code; the name is read when it is printed, as today. If a director renames « Programme annuel », an old receipt reprinted shows the new name, with its original number, date and amounts. The activity log keeps every rename with its date.
+5. **A programme's rules are fixed once it is used** (D6). English Hills' ten programmes are all in use, so their rules stay as they are for good. A centre that wants another rule creates a new programme.
+6. **Retiring is not deleting.** A retired programme keeps its open groups, its learners and its unpaid balances; only new choices are refused (D5). Staff may be surprised that a retired programme still appears on old records: the card says so.
+7. **A new centre's database starts with English Hills' lists** until the item 4 script replaces them, exactly as for the identity and the receipt settings. In an empty database nothing is in use, so the script can replace them freely.
+8. **The backup.** The release drops and replaces checks, so your standing rule asks for a full backup proved by a restore (D14).
+9. **Three small visible changes** are proposed at English Hills, each your choice: the « Termes » card instead of the « Terme actuel » tab (D9), the removal of the typed « Programmes & services » block (D10), and the default year of a new certificate or portfolio, which is still « 2025-2026 » today (D11).
+
+---
+
+# What the brief asks for
+
+The coordinator's brief for item 3(d): programmes, levels, age bands and terms as editable lists, so that another centre runs the application with its own catalogue instead of English Hills' typed values. The plan must inventory every place these values are typed or stored (code, migrations, constraints, functions, CRM, finance, reports, portals, guide, tests) with file and line evidence; say what is already a table and what is typed; propose options and a recommended design (where the lists live, who edits them, how existing rows and history stay exact, what happens when an item is renamed, retired or still in use, how finance and enrollment rules keep working); give the security review points, invariants, test strategy, release sequence with owner gates, stop conditions, a pull-request split and the owner decisions with a recommendation each. English Hills must stay identical after the release, with the proof. One database change at a time (148 is the latest applied migration; 149 is the next free number). The online module is never touched. Plan only.
+
+# Verified current state
+
+## Baseline and evidence limits
+
+- **Code:** `origin/main` at `866eaa9` (PR #263, the second pull request of item 3(c), merged on 2026-12-19). Latest migration **148**; next free number **149**.
+- **How the database side was measured:** from the text of migrations 001–148, with a script that indexes every function definition (664 names, 1,100 definitions) and keeps the latest body of each, and a second scan of every `create view`, `create policy`, `alter policy`, `create index`, `create trigger`, `create type` and `create domain` statement. **No local database could be built in this session** (the local container engine did not answer), so nothing here was read from a live catalogue. The first step of the implementation repeats the census on a clean local database at 148 (contract, prerequisite 3) and reports any difference.
+- **Production, from records only** (this session read nothing in Production): on 2026-11-26 the catalogue held 10 programmes, 78 levels, 0 prices, 11 origins and 14 close reasons ([B2 release record](receptionist-workflow.md#release-record-pr-b2--2026-11-26)). Which stored values exist in Production is not knowable from the repository; step L2 counts them.
+- **Line numbers** are those of the files at the baseline.
+
+## What is already a table
+
+Migration [140](../../../supabase/migrations/140_catalogues.sql) (released 2026-11-26) created the catalogue; [141](../../../supabase/migrations/141_desk_academics.sql) added the ages.
+
+| Object | Content | Who uses it today |
+| --- | --- | --- |
+| `public.programmes` (140:76–87, seed 89–100) | 10 rows: stored code, French label, public (`enfants`, `ados`, `adultes`, `tous`), « proposé aux prospects », enrollable, active, order, version | `crm_leads.session_type` is linked to it (140:190–195); `crm_security.programme_selectable` (140:282); `get_catalogue()`; the « Catalogue » card |
+| `public.programme_levels` (140:102–111, seed 113–125) | 78 rows: 13 levels for Yearly, 17 for Adults, 6 (A1–C2) for each of the eight other programmes; minimum and maximum age (141:77–82) | The age rules of learners and placement tests (141:97–113, 130–158, 434, 533); `get_catalogue()` |
+| `public.programme_prices` (140:128–141) | Optional price per programme and school year, append-only | Both payment screens (pre-fill) |
+| `get_catalogue()` (140:1486), `catalogue_set_price` (140:1513), `catalogue_save_programme` (140:1543) | Read for admin, director and reception; the director sets a price or « proposé aux prospects ». **No command adds, renames or retires a programme or a level.** | `src/lib/useCatalogue.js`, `src/components/settings/CatalogueCard.jsx` |
+
+The product rule since then: stored codes in finance and academic tables never change; every screen, receipt, portal and report shows the French label ([PRODUCT_RULES](../../ai/PRODUCT_RULES.md), « Catalogues »). The catalogue is a core object, visible when the CRM is off ([module switches plan](module-switches.md#relation-to-the-other-essentiel-outcomes)).
+
+## What is still typed in the database
+
+**Checks that list the values (19).** No view, policy, index, trigger condition, type or domain names any of these values; only these checks and the function bodies below do.
+
+| Values | Columns and latest definition |
+| --- | --- |
+| The ten programme codes | `groups.session_type`, `students.session_type` ([117](../../../supabase/migrations/117_online_learning_pilot.sql):26–32); `enrollments.session_type` (117:34–36); `charges.session_type` and `receipts.session_type`, with `Legacy` (117:38–44); `crm_form_mappings.default_session_type`, eight codes ([086](../../../supabase/migrations/086_crm_meta_ingestion.sql):20) |
+| The 35 level names | `groups.niveau`, `students.niveau_cefr`, `teachers.niveaux_autorises` (a list per teacher), `assessments.niveau_actuel`, `assessments.niveau_cible`, `receipts.niveau` (with `CECRL`), `placement_tests.niveau_recommande`, `portfolios.niveau`, `certificates.niveau_complete` ([049](../../../supabase/migrations/049_session_scoped_groups_and_levels.sql):45–154) |
+| The level rule by programme | `programme_levels_valid` (140:109), which calls the typed rule below |
+| The four age categories | `students.age_category` ([001](../../../supabase/migrations/001_initial_schema.sql):104) |
+| The four terms | `groups.terme` (001:81), `portfolios.terme` (001:307). `assessments.terme`, `certificates.terme` and `payments.terme` are free text (001:184, 236, 335) |
+| Six group categories | `groups.categorie` (001:83); the old `receipts.categorie` and `receipts.type_cours` (001:144–149, optional since 055:91–93) |
+
+**Column defaults.** `students.session_type` and `groups.session_type` are required and default to `'Yearly'` (029:8, 049:8). The payment function relies on it: it creates the file of a new payer without naming a programme ([144](../../../supabase/migrations/144_unused_features_removal.sql):924–926).
+
+**Function bodies that name the values** (latest definitions).
+
+| Function | Where | What is typed |
+| --- | --- | --- |
+| `operational_security.valid_session_level` | 117:216–227 | Which levels each programme accepts, as patterns (224–225). Called by `create_enrollment`, `save_enrollment_changes`, `save_receptionist_enrollment`, `save_receptionist_group`, `save_receptionist_student` and the check of `programme_levels` |
+| `crm_security.valid_enrollment_level` | [084](../../../supabase/migrations/084_crm_enrollment_and_conversion.sql):126–131 | The same patterns, for prospects' enrollments |
+| `crm_start_enrollment`, `crm_reserve_without_payment` | [139](../../../supabase/migrations/139_people_identity.sql):2202, 2876 | The list of programmes an enrollment may name (ten codes; nine without `Other`) |
+| `save_receptionist_enrollment` | [127](../../../supabase/migrations/127_enrollment_at_payment.sql):728–729 | The ten codes |
+| `crm_get_marketing_cohort` | 140:1361 | Eight codes accepted as a filter |
+| `academic_security.course_dates_required` | [128](../../../supabase/migrations/128_course_dates_close.sql):75 | The four programmes whose groups need dates |
+| `academic_security.year_close_rows` | 128:173 | The same four plus the two online codes: enrollments that wait for a course across the year close |
+| `academic_security.guard_course_group` | 128:269 | `One-to-One` has one seat |
+| `academic_security.main_group_for` | [120](../../../supabase/migrations/120_enrollment_group_consistency.sql):140 | A `Yearly` group is preferred as a learner's main group |
+| `save_receptionist_student`, `save_receptionist_group` | 144:556–621; 141:727–745 | `'Yearly'` when no programme is sent |
+| `academic_security.category_ages`, `academic_security.student_rules` | 141:85–93, 148–149 | The four age categories and their ages |
+| `portal_security.check_family_selection` | [123](../../../supabase/migrations/123_portal_readiness.sql):761–764 | A learner in « Young Learners (6-12) » has no account of their own: the parent is invited |
+| `create_charge_payment`, `create_charge_payment_financial`, `crm_enroll_and_collect`, `close_school_year_preview` | 139:2485, 2519, 2536, 2714; 144:855, 946, 953; 128:666 | `Other`: the free line of a payment, which needs a description and never becomes an enrollment |
+| `create_charge_payment_financial` | 144:856, 997–998 | `Yearly`: two lines kept for charges created before the Premium formula was retired |
+| `online_security.is_online_type`, `enforce_online_capacity`, `online_save_course`; `save_receptionist_group` (141:727, 766); `crm_security.d7_rows` (141:855); `year_close_rows` (128:159) | 117:485, 894, 923 | The two online codes (the online module, not touched) |
+| `create_public_registration` | 127:967 | `'Yearly'` by default; the public registration path is retired |
+
+**The school year** is a fixed rule, not a list: it starts on 1 September in `public.centre_school_year` ([125](../../../supabase/migrations/125_audit_follow_ups.sql):52–55), `academic_security.school_year_on` (120:97–101) and `crm_security.enrollment_year` (125:1001–1010); its written form `YYYY/YYYY` is checked on charges, receipts, enrollments and prices (057:7, 14; 072:12; 140) and inside three functions (139:2204, 2878; 144:945); groups store it as `YYYY-YYYY` (128:195).
+
+## What is still typed in the application
+
+| Values | Where |
+| --- | --- |
+| Programmes: codes, labels, public, flags | [`src/lib/programCatalog.mjs`](../../../src/lib/programCatalog.mjs):21–31, 37–48, 51–54, imported by 45 files; a second copy of the labels in [`supabase/functions/sendReceiptEmail/programmeLabels.mjs`](../../../supabase/functions/sendReceiptEmail/programmeLabels.mjs):5–17; a test keeps the three equal (`scripts/test-catalogue-labels.mjs`) |
+| Levels | `programCatalog.mjs`:4–16, 92–106; `src/components/teachers/TeacherForm.jsx`:28–30 |
+| Programme rules | `programCatalog.mjs`:76 (course dates), 80 (`Other` has no group); `src/lib/academic/courseClose.mjs`:79–80 and `src/app/(admin)/groups/page.jsx`:64–66 (`One-to-One`); `src/lib/academic/learnerRules.mjs`:8 (ages by public) |
+| `'Yearly'` when nothing is chosen | 48 lines in 20 files, for example `src/components/students/StudentForm.jsx`:91, `src/lib/reportData.mjs`:84–101, `src/lib/enrollmentWorkflow.mjs`:28–31, `src/app/(admin)/groups/page.jsx`:49 |
+| Other typed programme lists | `src/lib/crm/funnel.mjs`:34 and `src/lib/crm/intake/form.mjs`:2 (eight codes); `src/lib/statusColors.js`:49–58 (a colour per programme) |
+| Age categories | `src/lib/academic/learnerRules.mjs`:9–14; `src/lib/ui/presentation.mjs`:15 (French labels); `src/app/(admin)/students/page.jsx`:130; `src/app/(admin)/students/import/page.jsx`:39; `StudentForm.jsx`:39, 50; and four places that test « Young Learners (6-12) » by name: `src/app/(admin)/dismissal/page.jsx`:39, `src/app/(admin)/parent-portal/page.jsx`:187, `src/components/students/FamilyLinksPanel.jsx`:15, `src/lib/portal.js`:99 |
+| Terms | `src/app/(admin)/settings/page.jsx`:391; `assessments/page.jsx`:27, 98, 233; `teacher-portal/page.jsx`:51, 123; `portfolios/page.jsx`:26, 42; `certificates/page.jsx`:20, 29; `groups/page.jsx`:188, 347; `timetable/page.jsx`:85 |
+| School year | `src/lib/centreClock.mjs`:36–40 and `src/lib/receiptPresentation.js`:6–13 (September); a typed list of years in `settings/page.jsx`:392; a typed default « 2025-2026 » in `portfolios/page.jsx`:42 and `certificates/page.jsx`:29 |
+| Group categories | `groups/page.jsx`:49, 78–79, 164 |
+| « Programmes & services » | `settings/page.jsx`:26–32: five typed lines, replaced by the `programs` field of the old `app_config` row `center_info` when it exists (483–495) |
+| The help guide | Examples only (`src/app/(admin)/helpdesk/GuideContent.jsx`:1153, 1836 and the term filter at 1378–1406) |
+| Tests | 145 files under `scripts/` use English Hills' values as their fixtures; they are the regression net of this work and stay as they are |
+
+## Findings
+
+1. **Two sources for the same lists.** The catalogue tables exist, but the forms, the checks and the rules above do not read them. A programme added to the table today would be refused by five checks and unknown to every form.
+2. **A stored service line is read through the label list when it is shown.** Charges and receipts store « `Yearly · 2026/2027` » (the code); `serviceLine()` turns the code into the French label when a screen, a PDF or the e-mail prints it (`programCatalog.mjs`:66–72). An issued receipt therefore already shows the label of the day it is printed.
+3. **The e-mail function has its own typed copy of the labels.** A renamed or new programme would print the old name, or the bare code, in the e-mail until the function is redeployed.
+4. **« Terme actuel » saves a setting nothing reads.** The tab writes `current_term` and `current_year` in `app_config` (`settings/page.jsx`:394–430) and says they are the default of the notes, portfolio and report-card forms; no form reads them. Each form opens on « Sept–Déc » typed in its own code.
+5. **A stale default year.** A new portfolio or certificate proposes « 2025-2026 » (`portfolios/page.jsx`:42, `certificates/page.jsx`:29), although the current school year is 2026/2027.
+6. **« Programmes & services » is not the catalogue.** The block on the « Informations » tab lists « Young Learners (6–12 ans) — A1 à B1 » and four similar lines, which are neither programmes nor levels of the catalogue.
+7. **One age category carries access rules.** « Young Learners (6-12) » decides who appears on the dismissal screen, whether a notice goes to the parent, and that the child gets no account of their own. These rules test the category's name.
+8. **A check that calls a rule reading its own table cannot be kept.** `programme_levels_valid` works today because its rule is a typed pattern. Once the rule reads `programme_levels`, a restored backup would refuse its own rows while loading them. The check is dropped in the same migration.
+9. **The group « Catégorie » is a fifth typed list** (six French words). No rule reads it. It is not in the brief's four lists (D12).
+10. **Old settings rows.** `app_config` still holds `center_info`, the five identity rows of migration 001, `current_term` and `current_year`; nothing reads them after this work, apart from finding 4's tab. Item 3(b) left their removal to this item ([relation section](branding-contacts.md#relation-to-the-other-outcomes)). In a new centre's database the 001 rows would be English Hills' name, e-mail and address (D13).
+11. **A new charge may name `Legacy` today.** The check on `charges` accepts the code, and no function has created such a charge since the old balances were imported (055). The design closes this.
+12. **Lag noted, not fixed here:** [CURRENT_STATE](../../ai/CURRENT_STATE.md) does not yet record the merge of #263; the coordinator's [ledger](../../ai/SAAS_LEDGER.md) does. This plan relies only on the merged code.
+
+# Scope and non-goals
+
+**In scope:** the four lists and their commands; the properties of a programme; the nineteen checks; the sixteen functions of the [manifest](#object-manifest-migration-149); the application's readers of the lists; the receipt e-mail function's labels and its redeployment; the three settings cards; a ratchet that keeps typed values from coming back; the « Terme actuel » tab, the « Programmes & services » block and the stale default year, as D9–D11 say.
+
+**Not in scope:** any change to a stored business row; the payment functions, receipts, numbering, voids, corrections and the delivery rules; the school-year rule (D7); prices (unchanged); a level's age limits per level (they keep following the programme's public); colours per programme (a new programme gets the neutral colour); the group « Catégorie » (D12); the CRM's origins and close reasons (already lists since 140); the online module and its two programmes; the help guide; the public registration path (retired); the « new center » script itself (item 4).
+
+# Options considered
+
+## Where the lists live
+
+- **In each centre's database, edited in Paramètres (chosen).** One database per centre is the SaaS decision; the catalogue tables of migration 140 are already there; the database's own checks can read them.
+- **In the code, one file per centre.** Rejected: the brief asks for the same code everywhere, with settings only.
+- **In a deployment variable or a file per deployment.** Rejected: a director cannot edit it, nothing records a change, and the database's checks cannot read it.
+- **In the key/value table `app_config`.** Rejected: admin can write it directly, it has no version check, and nothing can be linked to a value inside it.
+
+## What a stored value is
+
+- **Keep today's stored codes and names as the keys (chosen).** No business row is rewritten, and English Hills' history stays byte for byte.
+- **Replace them by generated identifiers in every table.** Rejected: it would rewrite learners, groups, enrollments, charges and issued receipts.
+
+## How the database refuses an unknown value
+
+- **Links to the lists (foreign keys) (chosen).** Declared in the database's catalogue; the same link refuses to delete an item that a row uses; a restored backup loads cleanly.
+- **Checks that call a lookup function.** Rejected (finding 8): a backup restored table by table would refuse rows whose list is not loaded yet.
+- **Triggers only.** Rejected as the main mechanism: nothing in the catalogue shows the dependency, and « in use » would have to be re-counted by hand. Kept only where a link is impossible (a teacher's list of levels) and for the rule « a newly chosen value must be offered ».
+
+## How a programme's rules are expressed
+
+- **Properties of the programme row (chosen):** course dates required, individual course, default programme.
+- **Keeping the typed codes and asking each centre to reuse English Hills' codes.** Rejected: it is the situation this item removes.
+- **A general rules engine.** Rejected: three yes/no properties cover every rule the code attaches to a programme today.
+
+## How renaming works (D3)
+
+- **Programmes and age bands have a fixed code and a name that can change; levels and terms are their own name, fixed once used (recommended).** It is exactly today's model: programmes and age categories already have a French label over a stored code; levels and terms are shown as stored.
+- **A separate display name for levels and terms too.** Every screen, certificate, report card and export that prints a level or a term would have to translate it. Possible later; too wide for this item.
+- **Renaming by rewriting history.** Rejected: issued receipts and certificates are never rewritten.
+
+## One release or two (D1)
+
+- **One release, migration 149, for the four lists (recommended).** One mechanism, one rehearsal, one set of owner gates.
+- **Two releases:** programmes and levels first (149), age bands and terms later (150). Each is smaller, but every gate is passed twice.
+
+## How screens get the lists
+
+- **One read function for every signed-in role, read once with the session and refreshed after an edit (chosen),** as the module switches and the receipt settings are read.
+- **Direct table reads from the browser.** Possible today for programmes and levels; rejected for the new tables: one answer, one place for the role check.
+- **Typed values kept in the code as a fallback while loading.** Rejected: another centre would see English Hills' values for a moment, and a stale typed list is what this item removes.
+
+## How the receipt e-mail function gets the programme names
+
+- **It reads them when it sends (chosen),** as it reads the identity and the receipt settings since release 148.
+- **Its typed copy, redeployed at each change.** Rejected: a director's rename would not reach the e-mail.
+- **Names sent by the caller.** Rejected: the function trusts only what it reads itself.
+
+# Design
+
+## One rule for every list
+
+| | Stored value | Name on screen | Order | Offered or retired | What it means | Deleting |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Programme** | Code, fixed for life | Can change at any time | Can change | Can change | Public, « dates obligatoires », « cours individuel »: fixed once used (D6) | Only if never used |
+| **Level** (of a programme) | Its name, fixed once used (D3) | The name itself | Can change | Can change, per programme | — | Only if never used |
+| **Age band** | Code, fixed for life | Can change at any time | Can change | Can change | Ages, « enfant »: fixed once used | Only if never used |
+| **Term** | Its name, fixed once used (D3) | The name itself | Can change | Can change | — | Only if never used |
+
+« Used » means that any row stores the value: a learner's file, a group, an enrollment, a prospect, a charge, a receipt, a placement test, a note, a portfolio, a certificate, a teacher's list of levels, a CRM form mapping or a price.
+
+## Programmes
+
+`public.programmes` keeps its columns and gains four:
+
+| New property | Meaning | English Hills' starting value |
+| --- | --- | --- |
+| Course dates required | A group of this programme must have a start and an end date; an enrollment waiting for such a course is kept across the year close | Yes for `Mise à niveau`, `Adults`, `Summer Camp`, `One-to-One`; no for the others (today's list, 128:75) |
+| Individual course | A group has exactly one seat | Yes for `One-to-One` only (128:269) |
+| Default programme | The programme of a file or a group when none is chosen. Exactly one programme has it; it must be offered and enrollable | `Yearly` (029:8, 049:8 and the typed fallbacks) |
+| System line | Marks the application's own lines | See below; empty for the other programmes |
+
+**The application's own lines (D8).** Four lines exist in every centre and cannot be deleted. Their codes are the only programme codes that stay written in function bodies.
+
+| Code | Name at English Hills | Role | What the director may change |
+| --- | --- | --- | --- |
+| `Other` | Autre programme | The free line of a payment: needs a description, never becomes an enrollment (payment functions, unchanged) | Name, order, offered or retired |
+| `Legacy` | Ancien solde | Old balances carried over in 2026; history only. **New row** in the list (today the code exists only in two checks); never offered; refused for learners, groups and enrollments as today | Nothing |
+| `Online`, `Online One-to-One` | Cours en ligne, Cours individuel en ligne | The online module's programmes | Only what is possible today (price, « proposé aux prospects »); the new commands refuse everything else |
+
+**A new programme's code** is its first name, as typed and trimmed: 2 to 40 characters, without the separator « · » used in service lines, and different (ignoring case and accents) from every existing code and name. It is fixed for life; the name on screen starts equal to it and can change later. A readable code matters because a charge's service line stores it (finding 2).
+
+**The two column defaults** (`students.session_type`, `groups.session_type`) read the default programme instead of the word `'Yearly'`. At English Hills the result is the same; the payment function, which relies on the default, is not touched.
+
+## Levels
+
+- **A list of level names** (`public.levels`), filled with the distinct names of `programme_levels` (35 at English Hills). The eight single-value level columns are linked to it. A teacher's list of levels, which a link cannot cover, is guarded by a trigger with the same rule.
+- **`programme_levels`** stays the list of levels of each programme, with their order and ages, and gains « offered or retired ». Its typed check is dropped (finding 8); its level becomes a link to the list of names.
+- **The level rule reads the table.** `operational_security.valid_session_level` and `crm_security.valid_enrollment_level` answer « is this level one of this programme's levels » from `programme_levels` instead of typed patterns. With the 78 seeded rows the answers are the same as today for every programme and level (the seed is exactly the set the patterns accept: 13 + 17 + 8 × 6); a test asks both versions every combination.
+- **`CECRL`,** an old value that only receipts may carry, is added to the list of names only if a receipt holds it (migration 149 looks); it is never offered.
+- **Ages** keep following the programme's public, as migration 141 set them: a new level of an adults' programme starts at 18, of a children's or teens' programme ends at 17.
+
+## Age bands
+
+A new list `public.age_bands`: code, name on screen, minimum and maximum age, « enfant », order, offered or retired.
+
+| Code (stored today) | Name on screen | Ages | « Enfant » |
+| --- | --- | --- | --- |
+| `Young Learners (6-12)` | Enfants (6-12 ans) | 6–12 | Yes |
+| `Teens (13-17)` | Adolescents (13-17 ans) | 13–17 | No |
+| `Adults (18+)` | Adultes (18 ans et plus) | 18–120 | No |
+| `Corporate` | Entreprise | 18–120 | No |
+
+- `students.age_category` is linked to the list. `academic_security.category_ages` and `academic_security.student_rules` read the ages from it instead of the typed cases.
+- **« Enfant » replaces the tests on the name « Young Learners (6-12) »** (finding 7): the dismissal screen, the notice sent to the parent, the family panel, and the rule that a child has no account of their own (`portal_security.check_family_selection`). The refusal's sentence is built from the band's ages, so English Hills still reads « Un enfant (6–12 ans) n’a pas de compte apprenant : invitez le parent. »
+- A new band's code is its first name, with the same rule as a programme's code.
+
+## Terms
+
+A new list `public.terms`: name, order, offered or retired, and « en cours » on exactly one term (D9).
+
+- Starting rows: « Sept–Déc », « Jan–Mar », « Avr–Juin », « Été », in this order, « Sept–Déc » en cours (today every form opens on it).
+- `groups.terme` and `portfolios.terme` are linked to the list. The free-text columns (`assessments.terme`, `certificates.terme`, `payments.terme`) stay free text, as today; their forms offer the list.
+- The school year is not a list (D7).
+
+## A newly chosen value must be offered
+
+Hiding a retired item in the forms is not enough. Four small triggers apply one rule on `students`, `groups`, `enrollments` and `charges`: when a row is created, or when one of its list values changes, the new value must be offered (for a level: offered in that programme). A value that the row already carries is never re-checked, so a learner, a group or an enrollment of a retired programme can still be edited, moved, closed and paid. Receipts are not checked this way: a receipt copies its charge. This also closes finding 11.
+
+For notes, portfolios, certificates and placement tests, the forms offer only what is offered and the link refuses what is not in the list.
+
+## Reading the lists
+
+One new function, `get_centre_lists()`, returns the programmes with their properties and levels, the age bands and the terms, for every signed-in person whose account is active, and for the service role (the e-mail function). It returns no price. `get_catalogue()` is unchanged and stays the staff's read for prices, origins and close reasons.
+
+## Changing the lists
+
+Director only. Each command checks the role, takes the item's version (a change made by someone else in between is refused with the usual « modifié entre-temps » message, `PT409`), and writes one activity-log entry with the old and the new value.
+
+| Command | What it does |
+| --- | --- |
+| Add a programme | Name, public, the two rules, « proposé aux prospects », enrollable; the code is derived |
+| Change a programme (`catalogue_save_programme`, extended) | Name, order, offered or retired, default, « proposé aux prospects »; the public and the two rules only while unused; refuses the default programme's retirement, and any change to `Legacy` and to the online programmes beyond today's |
+| Delete a programme | Only if never used; otherwise refused, saying what uses it (counts by kind, no names) |
+| Add, order, retire, bring back, remove a level of a programme | Removing only if no row uses that level for that programme's learners, groups or enrollments, else retire |
+| Add, change, retire, delete an age band or a term | Same rules; choose the term « en cours » |
+
+The price command is unchanged.
+
+## What happens when an item is renamed, retired, deleted or still in use
+
+| Action | What happens |
+| --- | --- |
+| **Rename a programme or an age band** | The name changes at once on every screen, report, portal, PDF and e-mail, including reprints of old receipts (D4). The stored code, every stored row and every issued receipt are untouched. The activity log keeps the old and the new name with the date |
+| **Rename a level or a term** | Possible only while nothing uses it. Otherwise: retire it and add a new one; old records keep the old name |
+| **Retire** | The item leaves every picker for new choices and the database refuses it for a new learner file, group, enrollment or charge. Everything that already carries it continues: groups run, learners stay, balances are paid, reports and filters still show it, marked « retiré ». It can be brought back at any time |
+| **Delete** | Only an item that no row has ever used. The database itself refuses otherwise, whatever the screen sends |
+| **Change what a programme means** | Refused once the programme is used (D6): create another programme |
+| **Retire the default programme, delete a system line** | Refused. Another programme must be made the default first |
+
+## How finance and enrollment rules keep working
+
+- **Payments.** No payment function is re-created. A new charge's programme must be in the list and offered (the link and the trigger replace the typed check). The free line `Other` keeps its rule. The price pre-fill reads the price by code, as today. A retired programme's balances stay payable: a payment on an existing charge creates a receipt, not a charge.
+- **Receipts.** Stored codes, levels, school years, amounts and numbers never change. The service line is still translated when printed (finding 2), from the live names.
+- **Enrollment.** The same functions, with their typed list of programmes replaced by « the programme is in the list », and the level rule read from `programme_levels`. An existing enrollment of a retired programme can still be changed.
+- **Groups and courses.** « Dates obligatoires » and « cours individuel » are read from the programme. The school-year close keeps waiting enrollments for programmes with course dates and for the online ones, as today.
+- **Learners.** The age rule is unchanged; it reads the bands and the levels' ages from the lists.
+- **CRM** (English Hills only for now). « Proposé aux prospects » is unchanged. The marketing filter and the Meta form mapping accept any programme of the list instead of eight typed codes, so a programme English Hills adds works for prospects too.
+- **Reports.** They group by stored value and show the name; retired items stay in history.
+
+## The application
+
+- **One provider** in the signed-in layout reads `get_centre_lists()` once, keeps the answer for the session and refreshes it after a director's change. Small pure helpers (a programme's name, a service line, the levels of a programme, the default programme, a band's ages, the terms) take the lists as an argument and contain no value.
+- **Every reader of the inventory uses it:** the 45 files that import the typed catalogue, the typed term and age lists, the `'Yearly'` fallbacks (the default programme), the CSV import (which accepts a stored value or a name on screen), reports and the three portals.
+- **English Hills' values leave the code.** They move to one fixture under `scripts/fixtures/`, equal to the seed of migration 149 (a test), and used only by tests.
+- **While the lists load,** pickers are disabled; no document that prints a programme name (receipt, report card, certificate) is produced, with the same kind of French message as for the identity. **If the lists cannot be read,** the form says so and saves nothing.
+- **Colours.** The existing colour table by programme code stays, allow-listed; a code it does not know gets the neutral colour.
+
+## The receipt e-mail function
+
+`sendReceiptEmail` reads the programme names with `get_centre_lists()` when it sends, next to the identity and the receipt settings. Its typed copy of the labels is removed; its two pure helpers stay. If the read fails, it raises before contacting the provider, the e-mail is recorded `failed` and « Réessayer l’email » sends it later. Its authentication, its secrets and its « no JWT check » setting are unchanged. It is redeployed once, after the application's pull request is merged (step L7).
+
+## The three cards
+
+- **« Catalogue »** (existing card): per programme, the name, the state, the levels (add, order, retire), the properties (read-only once used, with a sentence saying why) and, as today, the price and « proposé aux prospects »; « Ajouter un programme »; retired programmes folded under « Retirés ».
+- **« Tranches d’âge »** and **« Termes »:** the list, add, order, retire, delete when unused; the term « en cours ».
+- Director only, as the « Catalogue » tab today. A refusal shows the server's reason in French.
+
+## English Hills stays identical: how it is proven
+
+1. **Same lists.** The starting rows of migration 149 equal today's typed lists, value by value and in order (a test compares the seed with the fixture recorded from the base commit's code; the release re-checks the rows in Production).
+2. **Same answers.** For each rule that moves from typed values to a list, a test asks the base version and the new version every combination (each programme, including the system lines and an unknown code, with each level, valid and invalid, and with none) and requires equal answers; where a helper's answer for an unknown programme changes, the test shows that every caller refuses that programme first.
+3. **Same text.** Each re-created function is compared with its current body: only the lines named in the manifest may differ.
+4. **Same screens.** Before any reader changes, the options of every picker (values, names, order) on every screen of the inventory are recorded from the base commit's code; the new code fed with the seed must reproduce them. The receipt recordings of item 3(c) (PDF, page, e-mail) must stay equal.
+5. **Same rows.** Migration 149 writes no business row. The release computes, inside its transaction, a fingerprint of learners, groups, enrollments, charges, receipts, placement tests, notes, portfolios, certificates, teachers and prospects before and after: they must be equal.
+6. **The existing tests, unchanged.** The 145 test files that use English Hills' values keep passing with no expectation edited, apart from the named edits of the contract.
+7. **Named differences, and only these:** the refusal of a `Legacy` programme on a new charge (finding 11); the database's error for a value outside the lists sent directly to a table (a link's refusal instead of a check's; no screen sends such a value); and D9, D10 and D11 as you answer them.
+
+## The ratchet
+
+A new test scans `src/` and `supabase/functions/` for English Hills' programme codes, level names, age categories and terms. Its allow-list is pinned: the four system codes, the colour table, the help guide and the online module's files. It ships with the application's pull request and reaches its final state with the cards.
+
+## Object manifest (migration 149)
+
+| Kind | Objects |
+| --- | --- |
+| New tables | `levels`, `age_bands`, `terms`: row security on; no privilege for `PUBLIC`, `anon` or `service_role`; read through `get_centre_lists()` |
+| Changed tables | `programmes` (four properties; the `Legacy` row); `programme_levels` (offered or retired, version; its typed check dropped; its level linked) |
+| Checks replaced by links | Programme: `groups`, `students`, `enrollments`, `charges`, `receipts`, `crm_form_mappings`. Level: `groups`, `students`, `assessments` (two), `receipts`, `placement_tests`, `portfolios`, `certificates`. Age band: `students`. Term: `groups`, `portfolios`. A teacher's list of levels: a trigger |
+| New triggers | « A newly chosen value must be offered » on `students`, `groups`, `enrollments`, `charges`; the guard of a teacher's list of levels; a guard that a stored code never changes |
+| Column defaults | `students.session_type`, `groups.session_type` |
+| New functions | `get_centre_lists()`; the director's commands; internal helpers in a new schema without any API privilege |
+| Re-created functions (16), each changed only where it names a value | `operational_security.valid_session_level`; `crm_security.valid_enrollment_level`; `crm_start_enrollment`; `crm_reserve_without_payment`; `save_receptionist_enrollment`; `crm_get_marketing_cohort`; `academic_security.course_dates_required`; `academic_security.year_close_rows`; `academic_security.guard_course_group`; `academic_security.main_group_for`; `save_receptionist_student`; `save_receptionist_group`; `academic_security.category_ages`; `academic_security.student_rules`; `portal_security.check_family_selection`; `catalogue_save_programme` |
+| Not touched | Every payment function; receipts, their numbering and their triggers; every function and table of the online module; `get_catalogue()` and the price command; `app_config` (D13); the school-year functions; `create_public_registration` |
