@@ -7,8 +7,9 @@
 //    conflict message; an administrator sees the card read-only;
 //  - the receipt page: the identity's logo, the two lines, the national-form phone; « PDF A5 »
 //    downloads recu-<slug>-<number>.pdf;
-//  - receipt settings loading (read held back) or unreadable (read refused): no letterhead, the
-//    stored receipt still shown, and « PDF A5 » toasts the French message and builds nothing;
+//  - receipt settings loading (read held back) or unreadable (read refused): no receipt sheet at
+//    all, on screen or in print, the French message in its place (review note 1 of PR 1), and
+//    « PDF A5 » toasts the French message and builds nothing;
 //  - review note 4: one PDF download from a family portal (the parent's « Paiements »).
 // Restores the settings row it found and removes its users, learner and receipt.
 import assert from 'node:assert/strict';
@@ -131,7 +132,7 @@ try {
   assert.match(await download(page, () => page.getByRole('button', { name: 'PDF A5', exact: true }).click()), pdfName, 'PDF file name from the identity');
   console.log('PASS receipt page: identity logo, settings lines, national phone; PDF A5 downloads ' + pdfName.source);
 
-  // ── 3. Settings loading or unreadable: no letterhead, nothing built ──────────
+  // ── 3. Settings loading or unreadable: no receipt sheet, nothing built ───────
   for (const [state, message, handler] of [
     ['loading', IDENTITY_LOADING_MESSAGE, () => new Promise(() => {})],
     ['unavailable', IDENTITY_UNAVAILABLE_MESSAGE, route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"held"}' })],
@@ -140,18 +141,27 @@ try {
     await held.route('**/rest/v1/rpc/get_receipt_settings*', handler);
     let downloads = 0; held.on('download', () => { downloads += 1; });
     await held.goto(app + `/receipts/${receiptId}/print`);
-    await held.getByText(number, { exact: false }).first().waitFor();
     await held.getByRole('button', { name: 'PDF A5', exact: true }).waitFor();
-    if (state === 'unavailable') await held.waitForTimeout(8000); // the query gives up after its retries
-    assert.equal(await held.locator('#main-content img[data-centre-logo]').count(), 0, `${state}: no logo on the receipt`);
-    assert.ok(!(await held.locator('#main-content').innerText()).includes(line1), `${state}: no settings line`);
+    // Review note 1: the page shows the PDF button's French message instead of the receipt sheet
+    // (the unreadable state appears once the query gives up after its retries).
+    const refusal = held.getByTestId('receipt-refusal');
+    await refusal.filter({ hasText: message }).waitFor({ timeout: 20000 });
+    for (const media of ['screen', 'print']) {
+      await held.emulateMedia({ media });
+      assert.ok(await refusal.isVisible(), `${state} (${media}): the French message is visible`);
+      assert.equal(await held.locator('#main-content article').count(), 0, `${state} (${media}): no receipt sheet`);
+      assert.equal(await held.locator('#main-content img[data-centre-logo]').count(), 0, `${state} (${media}): no logo on the receipt`);
+      const text = await held.locator('#main-content').innerText();
+      assert.ok(!text.includes(line1) && !text.includes(number), `${state} (${media}): no settings line, no receipt drawn`);
+    }
+    await held.emulateMedia({ media: 'screen' });
     await held.getByRole('button', { name: 'PDF A5', exact: true }).click();
     await toast(held).filter({ hasText: message }).first().waitFor({ timeout: 20000 });
     await held.waitForTimeout(800);
     assert.equal(downloads, 0, `${state}: no PDF`);
     await context.close();
   }
-  console.log('PASS settings loading or unreadable: stored receipt shown, no letterhead, French message, no PDF');
+  console.log('PASS settings loading or unreadable: no receipt sheet on screen or in print, the French message instead, PDF A5 refused, no PDF');
 
   // ── 4. An administrator: the card read-only ─────────────────────────────────
   const admin = await signIn('admin');

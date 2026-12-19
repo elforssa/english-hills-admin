@@ -11,6 +11,7 @@ import { receiptPhone, receiptSchoolYear, receiptServiceDescription } from '@/li
 import { RECEIPT_WORDING } from '@/lib/receiptTemplate.mjs';
 import { receiptSettingsQuery } from '@/lib/receiptSettings.mjs';
 import { useCentre } from '@/lib/centre/CentreProvider';
+import { IDENTITY_UNAVAILABLE_MESSAGE } from '@/lib/centre/documents.mjs';
 import CentreLogo from '@/lib/centre/CentreLogo';
 import { programmeName } from '@/lib/programCatalog.mjs';
 import { useAuth } from '@/context/AuthContext';
@@ -36,11 +37,13 @@ export default function ReceiptPrint() {
   const [loadError, setLoadError] = useState('');
   const [retryingEmail, setRetryingEmail] = useState(false);
   const [discountReason, setDiscountReason] = useState('');
-  // The centre's parts come from the identity and the receipt settings (plan RTP-r1): nothing of
-  // the centre is drawn, and no PDF is built, while either is loading or cannot be read.
+  // The centre's parts come from the identity and the receipt settings (plan RTP-r1): while either
+  // is loading or cannot be read, no PDF is built and the receipt sheet is not drawn at all — the
+  // page shows the PDF button's French message instead, so a browser print in that state cannot
+  // produce a receipt without the centre's parts (invariant 6; review note 1 of PR 1).
   const identity = useCentre();
   const settingsQuery = useQuery(receiptSettingsQuery(getBrowserClient()));
-  const { branding, downloadReceiptPDF, printReceiptPDF } = receiptPdfActions(identity, settingsQuery);
+  const { refusal, branding, downloadReceiptPDF, printReceiptPDF } = receiptPdfActions(identity, settingsQuery);
   useEffect(() => {
     getBrowserClient().from('receipts').select('*').eq('id', id).single().then(({ data, error }) => {
       setReceipt(data || null); setLoadError(error?.message || '');
@@ -101,13 +104,13 @@ export default function ReceiptPrint() {
       {showNote && <p className="whitespace-pre-wrap break-words"><b>Note :</b> {receipt.payment_note || receipt.observation}</p>}
       {showVoidReason && <p className="mt-2 whitespace-pre-wrap break-words"><b>Motif d’annulation :</b> {receipt.void_reason}</p>}
     </aside>}
-    <article className="receipt-sheet relative mx-auto flex min-h-[210mm] w-full max-w-[148mm] flex-col overflow-hidden bg-white text-slate-800 shadow-2xl print:shadow-none">
+    {branding ? <article className="receipt-sheet relative mx-auto flex min-h-[210mm] w-full max-w-[148mm] flex-col overflow-hidden bg-white text-slate-800 shadow-2xl print:shadow-none">
       <div className="flex h-2 shrink-0"><div className="w-[72%] bg-[#1E4D8B]" /><div className="flex-1 bg-[#B91C2E]" /></div>
       {receipt.voided_at && <div className="absolute right-[-42px] top-9 z-10 rotate-45 bg-[#B91C2E] px-14 py-2 text-xs font-black uppercase tracking-[0.22em] text-white shadow">{W.voided}</div>}
       <header className="receipt-header shrink-0 px-7 pb-3 pt-4 sm:px-9">
         <div className="flex items-start justify-between gap-5">
-          <div className="flex min-w-0 items-center gap-4">{branding ? <CentreLogo identity={identity} className="h-16" /> : <span className="inline-block h-16" style={{ minWidth: '6rem' }} aria-hidden="true" />}<p className="text-[10px] leading-relaxed text-slate-500">{branding && stacked(branding.headerLines)}</p></div>
-          <p className="pt-1 text-right text-[9px] font-black uppercase tracking-[0.16em] text-[#B91C2E]">{branding && stacked(branding.pageTagline)}</p>
+          <div className="flex min-w-0 items-center gap-4"><CentreLogo identity={identity} className="h-16" /><p className="text-[10px] leading-relaxed text-slate-500">{stacked(branding.headerLines)}</p></div>
+          <p className="pt-1 text-right text-[9px] font-black uppercase tracking-[0.16em] text-[#B91C2E]">{stacked(branding.pageTagline)}</p>
         </div>
         <div className="mt-5 h-px bg-[#1E4D8B]" />
         <div className="mt-4 flex items-end justify-between gap-4"><div><p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">{W.title}</p><h1 className="mt-1 text-xl font-black text-slate-900">{receiptNumberLabel(receipt)}</h1></div><div className="text-right"><p className="text-[10px] uppercase tracking-wide text-slate-400">{W.date}</p><p className="text-sm font-black">{receipt.date}</p><p className="mt-1 text-[10px] font-semibold text-[#1E4D8B]">{status}</p></div></div>
@@ -119,8 +122,8 @@ export default function ReceiptPrint() {
         <ReceiptSection title={W.payment}><div className="overflow-hidden rounded-xl border border-slate-200"><Row label={W.gross} value={`${money(amounts.gross)} MAD`} />{amounts.discount > 0 && <Row label={C.discount} value={`${W.discountSign}${money(amounts.discount)} MAD`} />}<Row label={C.net} value={`${money(amounts.net)} MAD`} strong /><Row label={W.paidBefore} value={`${money(amounts.paidBefore)} MAD`} /><Row label={C.paidToday} value={`${money(amounts.payment)} MAD`} emphasis="paid" /><Row label={C.balance} value={`${money(amounts.balance)} MAD`} emphasis={amounts.balance > 0 ? 'due' : 'settled'} /></div><div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-600">{receipt.mode_paiement && <span><b>{W.method}</b> {receipt.mode_paiement}</span>}{receipt.transaction_reference && <span className="break-all"><b>{W.reference}</b> {receipt.transaction_reference}</span>}</div></ReceiptSection>
         <div className="grid break-inside-avoid grid-cols-2 gap-10 pt-3 text-[9px] font-bold uppercase tracking-wide text-slate-400"><div><p>{W.signature}</p><div className="mt-7 border-b border-slate-300" /></div><div className="text-right"><p>{W.stamp}</p><div className="mt-7 border-b border-slate-300" /></div></div>
       </div>
-      <footer className="mt-auto flex h-10 shrink-0 items-center bg-[#1E4D8B] px-7 text-[9px] text-white sm:px-9"><span>{branding?.footer}</span><span className="ml-auto h-full w-12 translate-x-9 bg-[#B91C2E]" /></footer>
-    </article>
+      <footer className="mt-auto flex h-10 shrink-0 items-center bg-[#1E4D8B] px-7 text-[9px] text-white sm:px-9"><span>{branding.footer}</span><span className="ml-auto h-full w-12 translate-x-9 bg-[#B91C2E]" /></footer>
+    </article> : <p role="status" data-testid="receipt-refusal" className="mx-auto max-w-[148mm] rounded-xl border bg-white p-6 text-sm text-slate-600">{refusal || IDENTITY_UNAVAILABLE_MESSAGE}</p>}
     <style>{`@media print { html, body { margin:0 !important; padding:0 !important; background:white !important; print-color-adjust:exact; -webkit-print-color-adjust:exact } .receipt-sheet { width:138mm !important; min-height:200mm !important; max-width:none !important; box-shadow:none !important; } .receipt-sheet { overflow:visible !important; display:block !important; }
       .receipt-header { padding:5mm 5mm 3mm !important; }
       .receipt-body { padding:0 5mm 4mm !important; }

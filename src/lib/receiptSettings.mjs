@@ -8,7 +8,10 @@ import { RECEIPT_LINE_MAX, pdfPrintable, receiptBranding } from './receiptTempla
 export const RECEIPT_SETTINGS_QUERY_KEY = Object.freeze(['receipt-settings']);
 export const PREFIX_PATTERN = /^[A-Z][A-Z0-9]{1,5}$/;
 export const PREFIX_LOCKED_MESSAGE = 'Le préfixe ne change plus après le premier reçu.';
-export const PREFIX_FORMAT_HINT = 'EH-AAAA-00001';
+// The card's format hint is built from the centre's own prefix; with no prefix yet it shows a
+// neutral placeholder, never English Hills' prefix (review note 2 of PR 1).
+export const PREFIX_PLACEHOLDER = 'PRÉFIXE';
+export const prefixFormatHint = (prefix) => `${String(prefix ?? '').trim() || PREFIX_PLACEHOLDER}-AAAA-00001`;
 
 /** The row of get_receipt_settings() → the settings object, or null. */
 export function settingsFromRows(data) {

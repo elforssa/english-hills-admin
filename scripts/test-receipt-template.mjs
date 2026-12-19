@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BULK, BULK_DATE, FIXTURE, ROOT, SHAPES, installBrowserGlobals, installRecordingPDF, loadBundle, logoBytes, renderPage, sha256 } from './record-receipt-template-baseline.mjs';
 import { RECEIPT_WORDING, bulkFileName, fitText, logoBox, pdfPrintable, receiptBranding, receiptEmail, receiptFileName, receiptSlug } from '../src/lib/receiptTemplate.mjs';
-import { PREFIX_PATTERN, receiptRefusal, settingsChanges, settingsFieldError, settingsFromRows, settingsStatus, unprintableIdentityFields } from '../src/lib/receiptSettings.mjs';
+import { PREFIX_PATTERN, PREFIX_PLACEHOLDER, prefixFormatHint, receiptRefusal, settingsChanges, settingsFieldError, settingsFromRows, settingsStatus, unprintableIdentityFields } from '../src/lib/receiptSettings.mjs';
 import { IDENTITY_LOADING_MESSAGE, IDENTITY_UNAVAILABLE_MESSAGE } from '../src/lib/centre/documents.mjs';
 import { compareReceiptNumbers, receiptNumberSortKey } from '../src/lib/receiptFinance.js';
 
@@ -88,7 +88,12 @@ assert.equal(receiptRefusal({ ...SEED_IDENTITY, status: 'loading' }, { data: SEE
 assert.equal(receiptRefusal(SEED_IDENTITY, { isLoading: true }), IDENTITY_LOADING_MESSAGE);
 assert.equal(receiptRefusal(SEED_IDENTITY, { isError: true }), IDENTITY_UNAVAILABLE_MESSAGE);
 assert.equal(receiptRefusal({ status: 'unavailable', available: false }, { data: SEED_SETTINGS }), IDENTITY_UNAVAILABLE_MESSAGE);
-console.log('PASS pdfPrintable (the Windows Latin-1 set), prefix form, line rules, changes, refusals');
+// Review note 2 of PR 1: the card's format hint is the centre's own prefix, or a neutral placeholder.
+assert.equal(prefixFormatHint('EH'), 'EH-AAAA-00001');
+assert.equal(prefixFormatHint('ATL'), 'ATL-AAAA-00001');
+for (const empty of ['', '  ', null, undefined]) assert.equal(prefixFormatHint(empty), `${PREFIX_PLACEHOLDER}-AAAA-00001`, 'an empty prefix shows no centre\'s prefix');
+assert.ok(!/EH/.test(prefixFormatHint('')), 'never English Hills\' prefix by default');
+console.log('PASS pdfPrintable (the Windows Latin-1 set), prefix form and its hint, line rules, changes, refusals');
 
 // ── 3. The PDF with the seed: byte for byte the recordings (invariant 1) ──────────
 async function newPdfs({ identity = SEED_IDENTITY, settings = SEED_SETTINGS, withLogo = true, logoFile = null } = {}) {
@@ -192,9 +197,13 @@ for (const [centre, query, label] of [[{ ...SEED_IDENTITY, status: 'loading' }, 
   [{ status: 'unavailable', available: false, name: 'Espace en ligne', short_name: 'Espace en ligne', logo: null }, settingsQuery, 'identity unavailable'], [SEED_IDENTITY, { isError: true }, 'settings unavailable']]) {
   const html = await renderPage(ROOT, SHAPES.full, { centre, settingsQuery: query });
   assert.ok(!/English Hills|Language Center|Centre Almaz|Learn Today/.test(html), `${label}: no centre text drawn`);
-  assert.ok(html.includes('EH-2026-00471'), `${label}: the stored number is still shown`);
+  // Review note 1 of PR 1: no receipt sheet at all (a browser print cannot produce a receipt
+  // without the centre's parts); the PDF button's French message is shown in its place.
+  assert.ok(!html.includes('<article') && !html.includes('EH-2026-00471'), `${label}: no receipt sheet, no stored number drawn`);
+  const message = label.endsWith('loading') ? IDENTITY_LOADING_MESSAGE : IDENTITY_UNAVAILABLE_MESSAGE;
+  assert.ok(html.includes('data-testid="receipt-refusal"') && html.includes(`>${message}</p>`), `${label}: the French message « ${message} »`);
 }
-console.log('PASS receipt page while the identity or the settings load or cannot be read: no letterhead, the stored receipt still shown');
+console.log('PASS receipt page while the identity or the settings load or cannot be read: no receipt sheet, the French message instead');
 
 // ── 7. A second centre shows only itself (invariant 7), with long values and a JPEG logo ──
 {
