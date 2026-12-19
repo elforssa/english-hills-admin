@@ -12,7 +12,7 @@
 //      up to 147 only;
 //   5. after 147: ledger 147; every pre-existing object unchanged except the four functions,
 //      whose new body digests are pinned; every pre-existing table's rows unchanged; the new
-//      objects with the reviewed privileges; the seeded logo is public/eh-logo.png; a second
+//      objects with the reviewed privileges; the seeded logo is the old public/eh-logo.png (fixture copy); a second
 //      apply refuses and changes nothing;
 //   6. the restore script returns the four functions to their 123 digests and drops the new
 //      objects (catalogue equal to the 146 picture), a second restore refuses, 147 applies again;
@@ -194,8 +194,8 @@ const rowsAfter = json(ROWS);
 const changedTables = Object.keys(rowsAfter).filter(t => rowsAfter[t] !== rowsBefore[t]).sort();
 assert.deepEqual(changedTables, ['centre_identity', 'centre_logo'], 'only the new tables have rows that differ (app_config and every other row unchanged)');
 assert.equal(sql(`select sha256 || ':' || has_alpha || ':' || mime || ':' || width || 'x' || height from public.centre_logo`),
-  createHash('sha256').update(readFileSync(join(ROOT, 'public/eh-logo.png'))).digest('hex') + ':true:image/png:677x369',
-  'the seeded logo is public/eh-logo.png, transparent');
+  createHash('sha256').update(readFileSync(join(ROOT, 'scripts/fixtures/eh-logo.png'))).digest('hex') + ':true:image/png:677x369',
+  'the seeded logo is the old public/eh-logo.png (fixture copy), transparent');
 assert.equal(sql(`select (has_table_privilege('authenticated','public.centre_identity','select') or has_table_privilege('anon','public.centre_identity','select')
   or has_table_privilege('service_role','public.centre_logo','select') or has_function_privilege('anon','public.get_centre_identity()','execute')
   or has_function_privilege('authenticated','public.get_centre_identity()','execute') or has_function_privilege('anon','public.set_centre_identity(jsonb,timestamptz)','execute'))::text`),

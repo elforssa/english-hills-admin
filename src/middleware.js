@@ -228,9 +228,10 @@ export const config = {
     // `_vercel/` is Vercel's platform prefix (Speed Insights script and vitals
     // beacon). No application route can live there: `_`-prefixed app folders
     // are private and never routable. `monitoring` is anchored and the image
-    // exemption covers only the real files in public/ (the logo and the staff
-    // guide screenshots), so look-alikes such as /monitoringx or
-    // /students/abc.png stay gated (plan PRF-r2 D13).
-    '/((?!_next/static|_next/image|_vercel/|monitoring(?:/|$)|favicon\\.ico$|eh-logo\\.png$|helpdesk/[^/]+\\.(?:jpg|png)$).*)',
+    // exemption covers only the real files in public/ (the staff guide
+    // screenshots), so look-alikes such as /monitoringx or /students/abc.png
+    // stay gated (plan PRF-r2 D13). The centre's logo is served by
+    // /api/branding/logo/<digest>; the old fixed logo file is gone (plan RTP-r1 D8).
+    '/((?!_next/static|_next/image|_vercel/|monitoring(?:/|$)|favicon\\.ico$|helpdesk/[^/]+\\.(?:jpg|png)$).*)',
   ],
 };

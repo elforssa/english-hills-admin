@@ -2,6 +2,7 @@
 // the row mapping, link building and the logo inspection (PNG with and without alpha, JPEG,
 // SVG, renamed text, oversized and out-of-range images). No database, no network.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import {
@@ -97,7 +98,10 @@ function jpeg(width, height) {
   const sof = [0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
   return Buffer.from([0xff, 0xd8, ...app0, ...sof, 0xff, 0xd9]);
 }
-const real = inspectLogo(readFileSync(new URL('../public/eh-logo.png', import.meta.url)));
+// The old public/eh-logo.png now lives only as this fixture (plan RTP-r1 D8); it must stay the logo 147 seeds.
+assert.equal(createHash('sha256').update(readFileSync(new URL('./fixtures/eh-logo.png', import.meta.url))).digest('hex'),
+  '8cc7c060ec187a5f4b401280db12a59ec544d1e95ed82fe05f9275422e6c1619', 'the fixture logo is the one migration 147 seeds');
+const real = inspectLogo(readFileSync(new URL('./fixtures/eh-logo.png', import.meta.url)));
 assert.deepEqual(real, { ok: true, mime: 'image/png', width: 677, height: 369, hasAlpha: true }, 'the current logo');
 assert.deepEqual(inspectLogo(png(200, 100, 6)), { ok: true, mime: 'image/png', width: 200, height: 100, hasAlpha: true });
 assert.deepEqual(inspectLogo(png(200, 100, 2)), { ok: true, mime: 'image/png', width: 200, height: 100, hasAlpha: false });

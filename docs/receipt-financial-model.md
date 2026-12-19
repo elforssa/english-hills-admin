@@ -229,10 +229,10 @@ with `127_enrollment_at_payment.sql` (PR #182, merge `3788132…`):
 - **Unchanged:** numbering, discounts and their reasons, payment dates, voids and corrections, idempotency, the request
   fingerprint, events, balances and `create_charge_payment_financial` (125).
 
-### Receipt template and prefix (RTP-r1 PR 1, #262; implemented, not merged)
+### Receipt template and prefix (RTP-r1 PR 1, #262; released 2026-12-19)
 
 [Plan](architecture/plans/receipt-template.md), [ADR-023](architecture/decisions/ADR-023-receipt-template-and-prefix.md).
-Migration 148 (local only so far) adds the one-row `receipt_settings` (prefix `EH`, two lines) and makes
+Migration 148 (applied to Production on 2026-12-19) adds the one-row `receipt_settings` (prefix `EH`, two lines) and makes
 `set_receipt_number()` read the prefix; the text differs from the 122 body only in the prefix lines, so for the same
 counter, clock and prefix the number is the same. The counter, the year rule, the five digits, the historical series
 and every issued receipt are unchanged; the prefix is fixed once a receipt exists. The page, the PDF and the e-mail draw

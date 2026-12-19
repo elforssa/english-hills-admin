@@ -13,7 +13,7 @@ import { getBrowserClient } from '@/lib/supabase';
 import { useCentre } from '@/lib/centre/CentreProvider';
 import { isRecordConflict, recordConflictMessage } from '@/lib/conflictErrors.mjs';
 import {
-  PREFIX_FORMAT_HINT, PREFIX_LOCKED_MESSAGE, RECEIPT_SETTINGS_QUERY_KEY, receiptSettingsQuery, settingsChanges, unprintableIdentityFields,
+  PREFIX_LOCKED_MESSAGE, prefixFormatHint, RECEIPT_SETTINGS_QUERY_KEY, receiptSettingsQuery, settingsChanges, unprintableIdentityFields,
 } from '@/lib/receiptSettings.mjs';
 
 const inputClass = 'w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary';
@@ -101,7 +101,7 @@ export default function ReceiptSettingsCard({ isDirector }) {
                 onChange={(e) => setDraft(d => ({ ...d, [key]: key === 'number_prefix' ? e.target.value.toUpperCase() : e.target.value }))} />
               {key === 'number_prefix' && (
                 <p className="mt-1 text-xs text-muted-foreground" data-testid={locked ? 'prefix-locked' : 'prefix-format'}>
-                  {locked ? PREFIX_LOCKED_MESSAGE : `Forme des numéros : ${(data.number_prefix || 'EH')}${PREFIX_FORMAT_HINT.slice(2)}`}
+                  {locked ? PREFIX_LOCKED_MESSAGE : `Forme des numéros : ${prefixFormatHint(data.number_prefix)}`}
                 </p>
               )}
               {errors[key] && <p className="mt-1 text-xs text-destructive" role="alert">{errors[key]}</p>}

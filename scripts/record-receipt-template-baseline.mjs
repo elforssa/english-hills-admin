@@ -101,7 +101,8 @@ export function extractTree(ref) {
   return { sha, dir };
 }
 
-export const logoBytes = () => readFileSync(join(ROOT, 'public/eh-logo.png'));
+// The seed logo: a copy of the old public/eh-logo.png kept as a test fixture (plan RTP-r1 D8).
+export const logoBytes = () => readFileSync(join(ROOT, 'scripts/fixtures/eh-logo.png'));
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
 // ── Bundling with stubs ────────────────────────────────────────────────────────
