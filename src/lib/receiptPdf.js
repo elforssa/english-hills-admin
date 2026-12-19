@@ -5,6 +5,9 @@ import { money, receiptAmounts, receiptNumberLabel, receiptStatus } from './rece
 import { RECEIPT_PAPER_FORMAT, receiptPhone, receiptSchoolYear, receiptServiceDescription } from './receiptPresentation.js';
 import { programmeName } from './programCatalog.mjs';
 import { retryingImport } from './retryingImport.mjs';
+import { RECEIPT_WORDING, bulkFileName, fitText, receiptFileName } from './receiptTemplate.mjs';
+import { IDENTITY_UNAVAILABLE_MESSAGE } from './centre/documents.mjs';
+import { brandingFrom, receiptRefusal } from './receiptSettings.mjs';
 
 const BLUE = [30, 77, 139];
 const RED = [185, 28, 46];
@@ -23,13 +26,19 @@ export async function loadJsPDF() {
     throw new Error(RECEIPT_PDF_ERROR, { cause });
   }
 }
-// One toast however many clicks failed: sonner replaces a toast that has the same id.
-export const showReceiptPdfError = () => toast.error(RECEIPT_PDF_ERROR, { id: 'receipt-pdf-error' });
+// One toast however many clicks failed: sonner replaces a toast that has the same id. A refusal
+// because the centre's identity or the receipt settings are not loaded shows its own French
+// message (plan RTP-r1, invariant 6); every other failure the one PDF message.
+const REFUSALS = new Set();
+export const showReceiptPdfError = (error) => toast.error(REFUSALS.has(error?.message) ? error.message : RECEIPT_PDF_ERROR, { id: 'receipt-pdf-error' });
 
-let logoPromise;
-export async function loadReceiptLogo() {
-  if (!logoPromise) {
-    logoPromise = fetch('/eh-logo.png').then(async (response) => {
+// The centre's logo, from the identity's own logo address, kept per digest for the session.
+const logoPromises = new Map();
+export async function loadReceiptLogo(branding) {
+  const logo = branding?.logo;
+  if (!logo) return null;
+  if (!logoPromises.has(logo.sha256)) {
+    logoPromises.set(logo.sha256, fetch(logo.url).then(async (response) => {
       if (!response.ok) throw new Error('Logo unavailable');
       const blob = await response.blob();
       return new Promise((resolve, reject) => {
@@ -38,12 +47,24 @@ export async function loadReceiptLogo() {
         reader.onerror = reject;
         reader.readAsDataURL(blob);
       });
-    }).catch(() => null);
+    }).catch(() => null));
   }
-  return logoPromise;
+  return logoPromises.get(logo.sha256);
 }
 
-export function buildReceiptPDF(doc, receipt, { logoData = null } = {}) {
+// Width of a text in mm at a size, in the current font (no drawing, nothing recorded).
+const measurer = (doc) => (value, size) => (doc.getStringUnitWidth(String(value)) * size) / doc.internal.scaleFactor;
+// Sets a fitted size only when it differs from the size just set (English Hills' texts fit: no extra call).
+const fitted = (doc, value, size, maxWidth, floor) => {
+  const fit = fitText(value, { maxWidth, size, floor, measure: measurer(doc) });
+  if (fit.size !== size) doc.setFontSize(fit.size);
+  return fit.text;
+};
+
+/** Draws one receipt. `branding` is the template's receiptBranding(); without it nothing is drawn. */
+export function buildReceiptPDF(doc, receipt, { logoData = null, branding = null } = {}) {
+  if (!branding) throw new Error(IDENTITY_UNAVAILABLE_MESSAGE);
+  const W = RECEIPT_WORDING.pdf;
   const amounts = receiptAmounts(receipt);
   const width = doc.internal.pageSize.getWidth();
   const height = doc.internal.pageSize.getHeight();
@@ -92,52 +113,60 @@ export function buildReceiptPDF(doc, receipt, { logoData = null } = {}) {
 
   doc.setFillColor(...BLUE); doc.rect(0, 0, width * 0.72, 3, 'F');
   doc.setFillColor(...RED); doc.rect(width * 0.72, 0, width * 0.28, 3, 'F');
+  // A logo is drawn only from the identity's own logo (loadReceiptLogo(branding)).
+  if (!branding.logo) logoData = null;
+  const logoWidth = logoData ? branding.logo.width : 0;
   if (logoData) {
-    try { doc.addImage(logoData, 'PNG', margin, y, 31, 16.9, undefined, 'FAST'); } catch { /* text fallback below */ }
+    try { doc.addImage(logoData, branding.logo.format, margin, y, branding.logo.width, branding.logo.height, undefined, 'FAST'); } catch { /* text fallback below */ }
   }
+  // The tagline on the right of the title row, then the title (no logo) in what is left of the row.
+  const taglineWidth = (value) => (doc.getStringUnitWidth(value) * 8) / doc.internal.scaleFactor;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...BLUE);
-  if (!logoData) doc.text('ENGLISH HILLS', margin, y + 5);
+  const taglineRoom = Math.min(contentWidth / 2, contentWidth - logoWidth - 4);
+  const taglineDrawn = Math.min(taglineWidth(branding.pdfTagline), taglineRoom);
+  if (!logoData) doc.text(fitted(doc, branding.pdfTitle, 13, contentWidth - taglineDrawn - 4, 9), margin, y + 5);
+  const headerX = logoData ? margin + logoWidth + 4 : margin;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
-  doc.text('Language Center · Centre Almaz, Casablanca', logoData ? margin + 35 : margin, y + 11);
+  if (branding.pdfHeaderLine) doc.text(fitted(doc, branding.pdfHeaderLine, 7.5, width - margin - headerX, 5.5), headerX, y + 11);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...RED);
-  doc.text('LEARN TODAY, LEAD TOMORROW', width - margin, y + 5, { align: 'right' });
+  if (branding.pdfTagline) doc.text(fitted(doc, branding.pdfTagline, 8, taglineRoom, 5.5), width - margin, y + 5, { align: 'right' });
   y += 18;
   doc.setDrawColor(...BLUE); doc.setLineWidth(0.7); doc.line(margin, y, width - margin, y); y += 7;
 
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...INK);
-  doc.text('REÇU DE PAIEMENT', margin, y);
+  doc.text(W.title, margin, y);
   y += 5;
   doc.setFontSize(9); doc.setTextColor(...BLUE); doc.text(receiptNumberLabel(receipt), margin, y); y += 5;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...MUTED);
-  doc.text(`Date du paiement : ${receipt.date || ''}`, margin, y);
-  doc.text(`Statut : ${receiptStatus(receipt)}`, width - margin, y, { align: 'right' }); y += 4;
-  sectionTitle('Apprenant');
-  detailRow('Nom', receipt.nom_prenom);
-  detailRow('Téléphone', receiptPhone(receipt));
-  detailRow('Email', receipt.email);
+  doc.text(`${W.datePrefix}${receipt.date || ''}`, margin, y);
+  doc.text(`${W.statusPrefix}${receiptStatus(receipt)}`, width - margin, y, { align: 'right' }); y += 4;
+  sectionTitle(W.learner);
+  detailRow(W.name, receipt.nom_prenom);
+  detailRow(W.phone, receiptPhone(receipt));
+  detailRow(W.email, receipt.email);
 
-  sectionTitle('Session');
+  sectionTitle(W.sessionSection);
   // The family projection carries is_legacy and no contact snapshot (plan PRF-r2 D1).
   const legacy = receipt.legacy || receipt.is_legacy;
-  detailRow('Session', programmeName(receipt.session_type) || (legacy ? 'Historique' : ''));
+  detailRow('Session', programmeName(receipt.session_type) || (legacy ? W.legacySession : ''));
   detailRow('Année scolaire', receiptSchoolYear(receipt));
   detailRow('Niveau', receipt.niveau);
-  detailRow('Service', receiptServiceDescription(receipt) || (legacy ? 'Reçu historique' : ''));
+  detailRow('Service', receiptServiceDescription(receipt) || (legacy ? W.legacyService : ''));
 
-  sectionTitle('Paiement');
-  amountRow('Prix brut convenu', `${money(amounts.gross)} MAD`);
-  if (amounts.discount > 0) amountRow('Remise', `-${money(amounts.discount)} MAD`);
+  sectionTitle(W.payment);
+  amountRow(W.gross, `${money(amounts.gross)} MAD`);
+  if (amounts.discount > 0) amountRow('Remise', `${W.discountSign}${money(amounts.discount)} MAD`);
   amountRow('Prix net', `${money(amounts.net)} MAD`);
-  amountRow('Payé avant ce reçu', `${money(amounts.paidBefore)} MAD`);
+  amountRow(W.paidBefore, `${money(amounts.paidBefore)} MAD`);
   amountRow('Montant payé aujourd’hui', `${money(amounts.payment)} MAD`, { emphasis: true });
   amountRow('Solde restant', `${money(amounts.balance)} MAD`, { balance: true });
-  detailRow('Mode de paiement', receipt.mode_paiement);
-  detailRow('Référence', receipt.transaction_reference);
+  detailRow(W.method, receipt.mode_paiement);
+  detailRow(W.reference, receipt.transaction_reference);
 
   y += 4;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
-  doc.text('SIGNATURE DU RESPONSABLE', margin, y);
-  doc.text('CACHET DU CENTRE', width - margin, y, { align: 'right' });
+  doc.text(W.signature, margin, y);
+  doc.text(W.stamp, width - margin, y, { align: 'right' });
   doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.25);
   doc.line(margin, y + 15, margin + 48, y + 15); doc.line(width - margin - 48, y + 15, width - margin, y + 15);
 
@@ -147,29 +176,34 @@ export function buildReceiptPDF(doc, receipt, { logoData = null } = {}) {
     doc.setFillColor(...BLUE); doc.rect(0, height - 10, width * 0.72, 10, 'F');
     doc.setFillColor(...RED); doc.rect(width * 0.72, height - 10, width * 0.28, 10, 'F');
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(255, 255, 255);
-    doc.text('English Hills Language Center · Learn Today, Lead Tomorrow', margin, height - 4);
+    doc.text(fitted(doc, branding.footer, 7, width * 0.72 - margin - 2, 5), margin, height - 4);
   }
   doc.setPage(lastPage);
   return lastPage;
 }
 
-export async function downloadReceiptPDF(receipt) {
-  const [jsPDF, logoData] = await Promise.all([loadJsPDF(), loadReceiptLogo()]);
-  const doc = new jsPDF({ unit: 'mm', format: RECEIPT_PAPER_FORMAT, orientation: 'portrait' });
-  buildReceiptPDF(doc, receipt, { logoData });
-  doc.save(`recu-english-hills-${receipt.receipt_number || receipt.date}.pdf`);
+async function newReceiptDoc(branding, options = { unit: 'mm', format: RECEIPT_PAPER_FORMAT, orientation: 'portrait' }) {
+  const [jsPDF, logoData] = await Promise.all([loadJsPDF(), loadReceiptLogo(branding)]);
+  return { doc: new jsPDF(options), logoData };
+}
+
+export async function downloadReceiptPDF(receipt, branding) {
+  if (!branding) throw new Error(IDENTITY_UNAVAILABLE_MESSAGE);
+  const { doc, logoData } = await newReceiptDoc(branding);
+  buildReceiptPDF(doc, receipt, { logoData, branding });
+  doc.save(receiptFileName(branding, receipt));
 }
 
 // Open the exact A5 download in the browser's native PDF viewer. PDF viewers
 // isolate their frames, so calling frame.contentWindow.print() is not portable.
-export async function printReceiptPDF(receipt) {
+export async function printReceiptPDF(receipt, branding) {
+  if (!branding) throw new Error(IDENTITY_UNAVAILABLE_MESSAGE);
   const preview = window.open('about:blank', '_blank');
   if (!preview) throw new Error('Autorisez l’ouverture du PDF ou utilisez le bouton PDF A5.');
   preview.opener = null;
   try {
-    const [jsPDF, logoData] = await Promise.all([loadJsPDF(), loadReceiptLogo()]);
-    const doc = new jsPDF({ unit: 'mm', format: RECEIPT_PAPER_FORMAT, orientation: 'portrait' });
-    buildReceiptPDF(doc, receipt, { logoData });
+    const { doc, logoData } = await newReceiptDoc(branding);
+    buildReceiptPDF(doc, receipt, { logoData, branding });
     const url = URL.createObjectURL(doc.output('blob'));
     preview.location.replace(url);
     window.addEventListener('pagehide', () => URL.revokeObjectURL(url), { once: true });
@@ -177,4 +211,30 @@ export async function printReceiptPDF(receipt) {
     preview.close();
     throw error;
   }
+}
+
+/** Several receipts in one file, one A5 page each (the receipts list's selection). */
+export async function downloadReceiptsPDF(rows, branding, isoDate = new Date().toISOString().slice(0, 10)) {
+  if (!branding) throw new Error(IDENTITY_UNAVAILABLE_MESSAGE);
+  const { doc, logoData } = await newReceiptDoc(branding, { unit: 'mm', format: RECEIPT_PAPER_FORMAT });
+  rows.forEach((receipt, index) => { if (index) doc.addPage(RECEIPT_PAPER_FORMAT, 'portrait'); buildReceiptPDF(doc, receipt, { logoData, branding }); });
+  doc.save(bulkFileName(branding, isoDate));
+}
+
+/**
+ * The PDF actions of a page, bound to the centre's identity (useCentre()) and the receipt
+ * settings' query: while either is loading or unreadable they build nothing and reject with the
+ * French message, before any window is opened (invariant 6; showReceiptPdfError shows it).
+ */
+export function receiptPdfActions(identity, settingsQuery) {
+  const refusal = receiptRefusal(identity, settingsQuery);
+  const branding = refusal ? null : brandingFrom(identity, settingsQuery);
+  const refuse = () => { const message = refusal || IDENTITY_UNAVAILABLE_MESSAGE; REFUSALS.add(message); return Promise.reject(new Error(message)); };
+  return {
+    refusal,
+    branding,
+    downloadReceiptPDF: (receipt) => (branding ? downloadReceiptPDF(receipt, branding) : refuse()),
+    printReceiptPDF: (receipt) => (branding ? printReceiptPDF(receipt, branding) : refuse()),
+    downloadReceiptsPDF: (rows) => (branding ? downloadReceiptsPDF(rows, branding) : refuse()),
+  };
 }

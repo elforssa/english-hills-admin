@@ -457,6 +457,11 @@
     "gate": "capability:manage_finance_operations",
     "receptionist": "open"
   },
+  "get_receipt_settings()": {
+    "gate": "manual",
+    "receptionist": "open",
+    "md5": "9e749228163990c5c27b13756fe916ab"
+  },
   "get_referral_breakdown()": {
     "gate": "invoker",
     "receptionist": "rls"
@@ -817,6 +822,10 @@
     "receptionist": "locked"
   },
   "set_module_switch(p_key text, p_enabled boolean, p_expected_updated_at timestamp with time zone)": {
+    "gate": "roles:director",
+    "receptionist": "locked"
+  },
+  "set_receipt_settings(p_data jsonb, p_expected_updated_at timestamp with time zone)": {
     "gate": "roles:director",
     "receptionist": "locked"
   },

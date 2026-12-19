@@ -58,13 +58,14 @@ export function businessMonthStart(now = new Date()) {
   return centreMonthStart(now);
 }
 
-// Export order: main EH-YYYY- series, then EH-HIST-, then other numbers, then
-// unnumbered rows; within a series by numeric suffix as a number, never as text.
+// Export order: the main series (<prefix>-YYYY-N), then the historical one (<prefix>-HIST-YYYY-N),
+// then other numbers, then unnumbered rows; within a series by numeric suffix as a number, never
+// as text. The prefix is any of the receipt settings' form (migration 148, plan RTP-r1).
 export function receiptNumberSortKey(number) {
   const text = String(number || '');
-  const main = /^EH-\d{4}-(\d+)$/.exec(text);
+  const main = /^[A-Z][A-Z0-9]{1,5}-\d{4}-(\d+)$/.exec(text);
   if (main) return [0, Number(main[1]), text];
-  const historical = /^EH-HIST-\d{4}-(\d+)$/.exec(text);
+  const historical = /^[A-Z][A-Z0-9]{1,5}-HIST-\d{4}-(\d+)$/.exec(text);
   if (historical) return [1, Number(historical[1]), text];
   return text ? [2, 0, text] : [3, 0, ''];
 }

@@ -3,6 +3,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import jsPDFPackage from 'jspdf';
 import { buildReceiptPDF } from '../src/lib/receiptPdf.js';
+import { receiptBranding } from '../src/lib/receiptTemplate.mjs';
 
 const { jsPDF } = jsPDFPackage;
 const root = resolve(import.meta.dirname, '..');
@@ -10,6 +11,11 @@ const outputDir = resolve(root, 'output/pdf');
 await mkdir(outputDir, { recursive: true });
 const logo = await readFile(resolve(root, 'public/eh-logo.png'));
 const logoData = `data:image/png;base64,${logo.toString('base64')}`;
+// The seed identity and the starting receipt settings (plan RTP-r1: buildReceiptPDF takes the branding).
+const seedIdentity = JSON.parse(await readFile(new URL('./fixtures/centre-identity-seed.json', import.meta.url), 'utf8'));
+const seedLogoSha = (await import('node:crypto')).createHash('sha256').update(logo).digest('hex');
+const branding = receiptBranding({ available: true, status: 'loaded', ...seedIdentity, logo: { sha256: seedLogoSha, mime: 'image/png', width: 677, height: 369, has_alpha: true } },
+  { number_prefix: 'EH', header_line1: 'Language Center', header_line2: 'Centre Almaz, Casablanca' });
 const doc = new jsPDF({ unit: 'mm', format: 'a5', orientation: 'portrait' });
 
 const receipt = {
@@ -35,7 +41,7 @@ const receipt = {
   void_reason: 'Annulation synthétique pour contrôler la conservation des montants historiques et la visibilité de la mention ANNULÉ.',
   statut_paiement: 'Acompte versé',
 };
-buildReceiptPDF(doc, receipt, { logoData });
+buildReceiptPDF(doc, receipt, { logoData, branding });
 assert.equal(doc.getNumberOfPages(), 1, 'Even long internal notes and cancellation reasons must never add a client page');
 
 const outputPath = resolve(outputDir, 'receipt-a5-synthetic-qa.pdf');

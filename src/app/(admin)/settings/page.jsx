@@ -7,6 +7,7 @@ import CentreHoursCard from '@/components/crm/CentreHoursCard';
 import CatalogueCard from '@/components/settings/CatalogueCard';
 import ModulesCard from '@/components/settings/ModulesCard';
 import CentreIdentityCard from '@/components/settings/CentreIdentityCard';
+import ReceiptSettingsCard from '@/components/settings/ReceiptSettingsCard';
 import { isRoleClosed } from '@/lib/modules.mjs';
 
 import { useEffect, useState } from 'react';
@@ -526,6 +527,7 @@ function Settings() {
       {tab === 'center' && (
         <div className="space-y-6">
           <CentreIdentityCard isDirector={isDirectorRole} />
+          <ReceiptSettingsCard isDirector={isDirectorRole} />
           <div className="bg-card border border-border rounded-xl p-6">
             <h2 className="font-semibold mb-4">Programmes & services</h2>
             <ul className="space-y-2">
