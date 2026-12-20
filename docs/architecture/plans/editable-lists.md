@@ -707,3 +707,150 @@ The [stop conditions](#stop-conditions), plus: any need for a path outside the m
 ### Docs and status reporting
 
 Update the documents listed under « Documentation to update » for the implementation state. Hand off with the fields of [AGENTS](../../../AGENTS.md#implementation-handoff).
+
+## Implementation record — pull request 1 (#265)
+
+Branch `claude/feat-editable-lists-149-0054c9`, from `origin/main` `e215aa3` (the merge of this plan). Local only: no Production access of any kind; migration 149 applied only to a private local stack (its own project id and ports). Not merged, not released. The independent review is launched by the owner.
+
+**Census at 148 (prerequisite 3), on a clean local database at 148.** It matches the [inventory](#what-is-still-typed-in-the-database) and the [manifest](#object-manifest-migration-149); no difference changes the design.
+- **Checks: 20 name a value.** Eighteen are typed checks of the inventory. The two others, `charges_other_description_check` and `portfolios_project_type_check`, name only « Other » of other vocabularies (a charge's description, a portfolio's project type) and stay. `programme_levels_valid` names no value but calls `valid_session_level`. With the eighteen, that makes the nineteen checks 149 replaces.
+- **Column defaults: 2.** `students.session_type` and `groups.session_type` (« Yearly »).
+- **Function bodies: 29.**
+  - The sixteen 149 re-creates. Their 148 digests are pinned by the migration's guard and by `scripts/test-lists-149-upgrade.mjs`.
+  - Thirteen that are not changed:
+    - one-off data steps that name codes as text: `egc_cleanup_c1`, `c2`, `c3`, `c5`, `egc_revert_cleanup` and `crm_security.d7_rows`;
+    - the payment functions, forbidden, which name system codes: `create_charge_payment`, `create_charge_payment_financial` and `crm_enroll_and_collect`;
+    - the retired public registration;
+    - `close_school_year_preview`, which reads `year_close_rows`;
+    - the online module, forbidden: `online_save_course`, `online_security.is_online_type` and `enforce_online_capacity`.
+- **Writers of a list column of `students`, `groups`, `enrollments` or `charges`: 18 functions.** Each one continues for a retired item where the plan says, or is refused, and none can carry `Legacy` or `CECRL` to a learner, a group or an enrollment. `scripts/test-lists-follows.sql` shows this through the real functions:
+  - payment, placement, the CRM's « Inscrire et encaisser » and reservation, reception's forms and the portal re-enrollment;
+  - `sync_student_from_enrollments`, which follows the learner's own enrollments;
+  - the one-off data steps, which are not run again;
+  - `create_public_registration`, which answers 410.
+- **The receipts table.** Its triggers, policies and privileges are identical after 149: the rehearsal's catalogue difference holds no receipts item except its two checks, now links.
+
+**Built.**
+- **Migration 149** (`149_editable_lists.sql`):
+  - The guard: 149's names absent, the sixteen 148 digests, the 140 catalogue seed.
+  - The schema `lists_security`, with no API privilege.
+  - `programmes`: four properties and the `Legacy` history line. `levels`, with the history level `CECRL`. `programme_levels.active` and `version`. `age_bands` and `terms`, seeded as English Hills.
+  - The nineteen typed checks replaced by links, and the plain checks that name only system values.
+  - The guards; the one-default and one-current deferred checks; the teacher's list guard.
+  - The four « offered » triggers.
+  - The sixteen re-created functions.
+  - `get_centre_lists()`, `get_centre_list_usage()`, `centre_default_programme()` and the eleven director commands.
+  - Privileges restated.
+- **Restore script** `scripts/rollback/149_editable_lists_restore.sql`.
+  - **Part A** puts back the sixteen 148 bodies, verbatim and digest-checked.
+  - **Part B** (`english_hills.restore_149_part = AB`) prints the lists, removes every 149 object and re-creates the nineteen checks and the two defaults exactly as at 148.
+  - Both parts first check two things, and otherwise stop and change nothing:
+    - the lists hold their starting items: codes, names, rules and ages;
+    - every stored value is one the 148 checks accept, teachers' lists and prospects included.
+- **Seed fixture** `scripts/fixtures/english-hills-lists.json`, and the test suites below.
+- **Fixtures and the ratchet, for 149's new objects only:**
+  - the receptionist classification gains 14 entries: `get_centre_lists()` and `centre_default_programme()` open, the others locked;
+  - the policy manifest is unchanged;
+  - the anonymous-privileges ratchet gains section F.
+
+**Function texts (invariant 6).** Each re-created body differs from its 148 body only in the lines below: unified diff line counts, added and removed. The 149 digests are pinned in the rehearsal.
+
+| Function | + / − | What changed |
+| --- | --- | --- |
+| `operational_security.valid_session_level` | 2 / 5 | the typed programme and level lists → active pair in `programme_levels` (no programme: false) |
+| `crm_security.valid_enrollment_level` | 2 / 3 | the same, for the CRM (its callers refuse an unlisted programme first) |
+| `crm_start_enrollment` | 2 / 1 | the programme test reads `programmes` (offered, not `Legacy`); a link refusal answers as before |
+| `crm_reserve_without_payment` | 5 / 1 | the same, plus « Autre » excluded as before |
+| `save_receptionist_enrollment` | 2 / 2 | the programme and level tests read the lists |
+| `crm_get_marketing_cohort` | 1 / 1 | the level filter reads `levels` |
+| `academic_security.course_dates_required` | 1 / 1 | the typed list → `programmes.dates_required` |
+| `academic_security.year_close_rows` | 1 / 1 | the online codes kept, the dates rule read |
+| `academic_security.guard_course_group` | 2 / 2 | « One-to-One » → `programmes.individual` (message names the programme) |
+| `academic_security.main_group_for` | 1 / 1 | « Yearly » → the default programme |
+| `save_receptionist_student` | 5 / 5 | typed defaults and lists → the default programme and the lists |
+| `save_receptionist_group` | 4 / 4 | the same, for groups |
+| `academic_security.category_ages` | 1 / 5 | the typed bands → `age_bands` |
+| `academic_security.student_rules` | 1 / 3 | the bands' ages read from `age_bands` |
+| `portal_security.check_family_selection` | 5 / 4 | « Young Learners (6-12) » → the bands marked « enfant », the message with their ages |
+| `catalogue_save_programme` | 78 / 8 | extended as « Changing the lists » says; « proposé aux prospects » still changed alone, as at 140 |
+
+**Results (local, synthetic data).**
+- **`scripts/test-lists-seed.mjs`.** The fixture equals the base commit's typed lists: programmes, levels by programme, course dates, bands and their labels, the terms of the three pages. The seed of 149 equals the fixture, and `get_centre_lists()` returns it with no price.
+- **`scripts/test-lists-equivalence.sql`.** The four value helpers' 148 bodies are embedded verbatim, their digests checked, and asked every combination: 13 programmes × at least 40 levels.
+  - `valid_session_level` gives the same truth everywhere. Its value changes only from NULL to false for « no programme » with A1–C2. Its five callers read it only with `is not true` or `case when`, as the test counts.
+  - `valid_enrollment_level` is equal for every listed programme. It differs only for Legacy, an unknown code and none, which both callers refuse before asking it.
+  - `course_dates_required`, `category_ages`, the year-close rule, the course of one, the default and the « enfant » band give the 148 answers.
+- **`scripts/test-lists-149.sql`** covers:
+  - the boundary;
+  - each of the 19 columns accepting exactly its 148 list;
+  - reads by role, and 42501 for every non-director role on the 12 commands;
+  - add, rename, labels, default, delete, `PT409`, the journal and the owner-side guards;
+  - retired items, terms and bands.
+- **`scripts/test-lists-follows.sql`** covers review notes 1 and 2:
+  - payments on balances in a retired programme, dated and undated, record the enrollment for the current year;
+  - placements; a direct placement refused for director, admin and reception, and accepted once the programme is back;
+  - new uses refused on every path (payment, reception form, direct writes, CRM « Inscrire et encaisser » and reservation, portal);
+  - `Legacy` and `CECRL` refused by every path for a learner whose only charges are the two kinds of old balance, which stay payable.
+- **`scripts/test-lists-149-upgrade.mjs`** (148 → 149):
+  - Synthetic rows carry every value each 148 check accepts, 20 columns in all (the census counts), with a Legacy/CECRL charge and a CECRL receipt.
+  - A charge level outside the list stops the migration with nothing changed.
+  - After 149, no business row is written: only the five list tables' rows differ. The catalogue difference is exactly the manifest: 119 added, 19 removed, 20 changed (the sixteen functions and four relations).
+  - The pinned 149 bodies keep their owner, security mode, search path and privileges.
+  - No check constraint calls a function that names a table; the functions checks call are 148's minus `valid_session_level`.
+  - The seed equals the fixture, and a second apply is refused.
+  - Restore part A alone keeps the lists. Both parts stop on a changed list and on a stored value outside 148. Part B gives back the 148 catalogue and rows. 149 applies again.
+  - **A dump restored through the release kit's `restore_all.sh`:**
+    - no check refused a row while loading;
+    - the kit's privilege comparison shows 0 differences;
+    - rows are equal, and the ledger is restored;
+    - the catalogue is equal apart from dump wording and the four pinned kit differences below.
+  - A clean reset to 149 equals the upgraded database.
+- **`scripts/test-lists-second-centre.mjs`** (database side; the helpers join in PR 2). It is described under the second-centre deviation below.
+- **`scripts/test-lists-concurrency.py`.** Two sessions, both orders:
+  - A programme, a band, a term and a level name, each deleted while first used (learner file, group, teacher's list). The second session waits, then is refused. For a level name used first, the programme's level goes and the name stays, held by the row.
+  - A pair removed while first used: no wait, both pass, and the group keeps a known level that is no longer its programme's. This is the named outcome of security point 9.
+  - No deadlock in any race.
+- **Existing suites.**
+  - Locally, the receptionist classification, the locked items, the anonymous privileges, the catalogues, online learning and teacher pay pass. So do the suites an early draft had broken (desk payments, receptionist security, enrollment workflow and group consistency, CRM RCC-A2), plus attendance and phone.
+  - `npm test`, lint and the build pass.
+  - GitHub Verify is the reference for the six shards.
+
+**Deviations from the plan.**
+1. **Named test edit (coordinator-approved): `scripts/test-teacher-pay-fields-removal.sql`.** The exact list of teacher triggers now has six: `teachers_levels_guard` added, the check still exact. This follows from the design: the teacher's list has no link, so a guard trigger replaces its check.
+2. **Named test edit (coordinator-approved): `scripts/test-online-learning.sql`, the D1 block.**
+   - The old block asserted that each column's 148 check « lists both online values ». That assertion only proved membership, and with links there is no check left to read.
+   - It is replaced, inside a rolled-back block, by:
+     - both online values accepted in each of the five columns;
+     - an unknown code refused;
+     - each column's accepted set equal to its 148 list (`Legacy` on charges and receipts only);
+     - NULL behaving as at 148 for each column.
+   - The direct-write lines for groups and students now expect 23503 (the link): the second named edit of the manifest. The enrollments « Online Plus » line still expects 23514, because since 127 a statusless direct enrollment is refused by `eap.status_retired` before the link. The block above proves the link's refusal of that column.
+3. **Named count edit, `scripts/test-catalogues.sql`.** 11 programmes, `Legacy` included, in the table and in `get_catalogue()`, where it is inactive.
+4. **Four helpers are `STABLE`, not `IMMUTABLE`:** `valid_session_level`, `valid_enrollment_level`, `course_dates_required` and `category_ages`. They now read tables.
+5. **`SELECT` on `age_bands` for `authenticated`, with a read policy.** The learner trigger runs with the writer's rights (plan « Age bands »).
+6. **`crm_start_enrollment` and `crm_reserve_without_payment` turn a link refusal into their previous 22023 answer.** The CRM suites stay unchanged.
+7. **The charges « offered » trigger skips `legacy = true` rows.** Imported old balances carry history values by design, and existing suites insert them.
+8. **`public.centre_default_programme()`**, executable by `authenticated` and `service_role`, because a column default runs with the writer's rights. **`get_centre_list_usage()`** is added for the cards (director only, counts and no names).
+9. **`catalogue_save_programme`.** « Proposé aux prospects » is still changed alone, as at 140; `guard_course_group`'s course-of-one message names the programme.
+10. **The restore script's starting-items check leaves out labels and « proposé aux prospects ».** Labels were editable before 149 (140). Comparing them would block a restore for a legitimate earlier edit. Codes, names, rules, ages and stored values are compared.
+11. **Second centre.** This pull request runs the database side: the director's commands build the lists, English Hills' items are deleted where unused and otherwise retired, and the database part of the « one receipt » is checked. On those lists the test checks:
+    - only that centre's values and the four system lines are offered;
+    - the default programme;
+    - the learner rule;
+    - the « enfant » rule with the new band's ages;
+    - a payment that records the enrollment, with its receipt carrying the new programme and level;
+    - course dates, the course of one and the year close.
+
+    The application's helpers and an actual receipt document are part of PR 2.
+12. **`.github/workflows/verify.yml`** wires the new suites (upgrade lane after 148; SQL-and-concurrency lane). The manifest does not list the workflow file. **`docs/ai/SAAS_LEDGER.md`** is copied unchanged from `origin/docs/saas-ledger-catch-up` on the coordinator's instruction.
+
+**Not verified.**
+- Anything in Production: L2–L7 are not done.
+- The screens, the e-mail function and the helpers: PR 2 and PR 3.
+- The six Verify shards were not replayed locally; GitHub Verify on the exact head is the reference.
+
+**Found, not changed (release tooling, outside this plan).** The kit restore proof of `scripts/test-lists-149-upgrade.mjs` shows four differences, all independent of 149:
+- The storage policy « reserved asset insert » (`storage.objects`, migration 046) is **not restored** by `restore_all.sh`: the CLI schema dump does not carry the storage schema's policies.
+- The three storage `receptionist_no_truncate` triggers that `restore_post.sql` adds are absent from a stack built by migrations locally.
+
+The first is a gap in the backup recipe for D14 (step L3). It is reported to the coordinator as a follow-up; `scripts/release-kit/**` is forbidden here.
