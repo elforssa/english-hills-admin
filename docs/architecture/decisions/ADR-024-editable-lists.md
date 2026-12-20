@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-19) with the [editable lists plan](../plans/editable-lists.md), revision EDL-r1 (item 3(d) of the SaaS queue). Not approved; not implemented. This record assumes the plan's recommended answers (D1–D14 = A) and is revised if the owner answers otherwise.
+**Proposed** (2026-12-19) with the [editable lists plan](../plans/editable-lists.md), revision EDL-r2 of 2026-12-20 (item 3(d) of the SaaS queue; EDL-r1 corrected after its independent review). Not approved; not implemented. This record assumes the plan's recommended answers (D1–D14 = A) and is revised if the owner answers otherwise.
 
 ## Date
 
@@ -19,10 +19,10 @@
 
 1. **Four lists per centre database:** programmes with their levels, age bands and terms. The lists are the only source for the database's checks, the rules and every screen.
 2. **A stored value never changes.** A programme and an age band have a fixed code and a name on screen that can change; a level and a term are their own name, fixed once used. No business row is ever rewritten by an edit of a list.
-3. **The database refuses unknown values through links to the lists,** never through checks that call a lookup; the same links refuse to delete an item that any row uses.
-4. **Retire instead of delete.** A used item can only be retired: it is refused for new choices, by the forms and by the database, and stays valid on every row that already carries it.
+3. **The database refuses unknown values through links to the lists,** never through checks that call a lookup; the same links refuse to delete an item that any row uses, which is why the two level fields that have no rule today (an enrollment's and a charge's) are linked too. Where a link would accept more than today's typed check (the history values, the online codes on a CRM form mapping), a plain check naming only system values keeps today's refusal.
+4. **Retire instead of delete.** A used item can only be retired: it is refused for new choices, by the forms and by the database, and stays valid on every row that already carries it. A row may take a retired value only from a row that already exists for the same learner: an existing enrollment from its group or from a charge, and a new enrollment from a charge of the same school year (a payment on an existing balance). A learner with neither cannot be placed in a retired programme's group.
 5. **A programme's rules are properties of its row** (course dates required, individual course, default programme, its public), fixed once the programme is used.
-6. **Four system lines exist in every centre** with fixed codes: the free line of a payment, the old balances, and the two online programmes. They are the only programme codes that remain in function bodies; the payment functions and the online module are not changed.
+6. **Four system lines exist in every centre** with fixed codes: the free line of a payment, the old balances, and the two online programmes, plus one history level name (`CECRL`) that only old receipts and old balances carry. They are the only values that remain in function bodies and checks; the history values are never newly chosen, on any path; the payment functions and the online module are not changed.
 7. **The director alone edits the lists,** through commands with a version check and a journal entry; no API role writes a list table; every signed-in account reads the lists through one function, and so does the receipt e-mail function when it sends.
 8. **The school year is not a list:** it stays 1 September to 31 August for every centre.
 
