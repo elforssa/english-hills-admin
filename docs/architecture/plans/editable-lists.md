@@ -2,12 +2,12 @@
 
 # Owner summary
 
-**Programmes, levels, age bands and terms become lists that each centre edits.** This is item 3(d) of the SaaS queue, the fourth and last step-1 outcome for the « Essentiel » modules in the [SaaS decisions brief](../../saas-decisions-brief.md). Today English Hills' own vocabulary is written into the code and into the database's rules: ten programmes, thirty-five level names, four age categories and four terms. Half of the work was already done in November (migration 140 put the programmes and their levels in two tables), but those tables are only read for prices and for prospects; every form, every database check and several rules still use the typed values. After this work, the lists in the database are the only source, the director edits them in Paramètres, and a second centre runs with its own catalogue. English Hills keeps exactly today's lists and sees no difference.
+**Programmes, levels, age bands and terms become lists that each centre edits.** This is item 3(d) of the SaaS queue, the fourth and last step-1 outcome for the « Essentiel » modules in the [SaaS decisions brief](../../saas-decisions-brief.md). Today English Hills' own vocabulary is written into the code and into the database's rules: ten programmes, thirty-six level names, four age categories and four terms. Half of the work was already done in November (migration 140 put the programmes and their levels in two tables), but those tables are only read for prices and for prospects; every form, every database check and several rules still use the typed values. After this work, the lists in the database are the only source, the director edits them in Paramètres, and a second centre runs with its own catalogue. English Hills keeps exactly today's lists and sees no difference.
 
 ## What will change
 
 - **Four lists per centre:** programmes (with their levels), age bands and terms. Each item has a **stored value that never changes** (it is what learners' files, groups, enrollments and receipts keep), a name shown on screen, an order, and a state: offered or retired.
-- **The database checks read the lists.** Nineteen checks that today contain English Hills' values written out (« the programme is one of these ten », « the level is one of these thirty-five ») become links to the lists. A value that is not in a list is still refused, exactly as today.
+- **The database checks read the lists.** Nineteen checks that today contain English Hills' values written out (« the programme is one of these ten », « the level is one of these thirty-six ») become links to the lists. A value that is not in a list is still refused, exactly as today.
 - **The rules attached to a programme become properties of the programme.** Today the code says « Mise à niveau, Adults, Summer Camp and One-to-One need course dates », « One-to-One has one seat », « Yearly is the programme of a new file ». These become three properties of each programme, filled for English Hills with today's answers.
 - **Every form reads the lists** instead of its own typed copy: learners, groups, enrollments, payments, placement tests, notes, portfolios, certificates, the timetable, reports, the portals, the CSV import and the receipt e-mail.
 - **Four lines stay the application's own** in every centre: « Autre programme » (the free line of a payment), « Ancien solde » (old balances), and the two online programmes. Their codes are the only programme codes left in the code.
@@ -85,7 +85,7 @@ Migration [140](../../../supabase/migrations/140_catalogues.sql) (released 2026-
 | --- | --- | --- |
 | `public.programmes` (140:76–87, seed 89–100) | 10 rows: stored code, French label, public (`enfants`, `ados`, `adultes`, `tous`), « proposé aux prospects », enrollable, active, order, version | `crm_leads.session_type` is linked to it (140:190–195); `crm_security.programme_selectable` (140:282); `get_catalogue()`; the « Catalogue » card |
 | `public.programme_levels` (140:102–111, seed 113–125) | 78 rows: 13 levels for Yearly, 17 for Adults, 6 (A1–C2) for each of the eight other programmes; minimum and maximum age (141:77–82) | The age rules of learners and placement tests (141:97–113, 130–158, 434, 533); `get_catalogue()` |
-| `public.programme_prices` (140:128–141) | Optional price per programme and school year, append-only | Both payment screens (pre-fill) |
+| `public.programme_prices` (140:129–139) | Optional price per programme and school year, append-only | Both payment screens (pre-fill) |
 | `get_catalogue()` (140:1486), `catalogue_set_price` (140:1513), `catalogue_save_programme` (140:1543) | Read for admin, director and reception; the director sets a price or « proposé aux prospects ». **No command adds, renames or retires a programme or a level.** | `src/lib/useCatalogue.js`, `src/components/settings/CatalogueCard.jsx` |
 
 The product rule since then: stored codes in finance and academic tables never change; every screen, receipt, portal and report shows the French label ([PRODUCT_RULES](../../ai/PRODUCT_RULES.md), « Catalogues »). The catalogue is a core object, visible when the CRM is off ([module switches plan](module-switches.md#relation-to-the-other-essentiel-outcomes)).
@@ -97,7 +97,7 @@ The product rule since then: stored codes in finance and academic tables never c
 | Values | Columns and latest definition |
 | --- | --- |
 | The ten programme codes | `groups.session_type`, `students.session_type` ([117](../../../supabase/migrations/117_online_learning_pilot.sql):26–32); `enrollments.session_type` (117:34–36); `charges.session_type` and `receipts.session_type`, with `Legacy` (117:38–44); `crm_form_mappings.default_session_type`, eight codes ([086](../../../supabase/migrations/086_crm_meta_ingestion.sql):20) |
-| The 35 level names | `groups.niveau`, `students.niveau_cefr`, `teachers.niveaux_autorises` (a list per teacher), `assessments.niveau_actuel`, `assessments.niveau_cible`, `receipts.niveau` (with `CECRL`), `placement_tests.niveau_recommande`, `portfolios.niveau`, `certificates.niveau_complete` ([049](../../../supabase/migrations/049_session_scoped_groups_and_levels.sql):45–154) |
+| The 36 level names | `groups.niveau`, `students.niveau_cefr`, `teachers.niveaux_autorises` (a list per teacher), `assessments.niveau_actuel`, `assessments.niveau_cible`, `receipts.niveau` (with `CECRL`), `placement_tests.niveau_recommande`, `portfolios.niveau`, `certificates.niveau_complete` ([049](../../../supabase/migrations/049_session_scoped_groups_and_levels.sql):45–154) |
 | The level rule by programme | `programme_levels_valid` (140:109), which calls the typed rule below |
 | The four age categories | `students.age_category` ([001](../../../supabase/migrations/001_initial_schema.sql):104) |
 | The four terms | `groups.terme` (001:81), `portfolios.terme` (001:307). `assessments.terme`, `certificates.terme` and `payments.terme` are free text (001:184, 236, 335) |
@@ -123,7 +123,7 @@ The product rule since then: stored codes in finance and academic tables never c
 | `portal_security.check_family_selection` | [123](../../../supabase/migrations/123_portal_readiness.sql):761–764 | A learner in « Young Learners (6-12) » has no account of their own: the parent is invited |
 | `create_charge_payment`, `create_charge_payment_financial`, `crm_enroll_and_collect`, `close_school_year_preview` | 139:2485, 2519, 2536, 2714; 144:855, 946, 953; 128:666 | `Other`: the free line of a payment, which needs a description and never becomes an enrollment |
 | `create_charge_payment_financial` | 144:856, 997–998 | `Yearly`: two lines kept for charges created before the Premium formula was retired |
-| `online_security.is_online_type`, `enforce_online_capacity`, `online_save_course`; `save_receptionist_group` (141:727, 766); `crm_security.d7_rows` (141:855); `year_close_rows` (128:159) | 117:485, 894, 923 | The two online codes (the online module, not touched) |
+| `online_security.is_online_type`, `enforce_online_capacity`, `online_save_course`; `save_receptionist_group` (141:727, 766); `crm_security.d7_rows` (141:855); `year_close_rows` (128:160) | 117:485, 894, 923 | The two online codes (the online module, not touched) |
 | `create_public_registration` | 127:967 | `'Yearly'` by default; the public registration path is retired |
 
 **The school year** is a fixed rule, not a list: it starts on 1 September in `public.centre_school_year` ([125](../../../supabase/migrations/125_audit_follow_ups.sql):52–55), `academic_security.school_year_on` (120:97–101) and `crm_security.enrollment_year` (125:1001–1010); its written form `YYYY/YYYY` is checked on charges, receipts, enrollments and prices (057:7, 14; 072:12; 140) and inside three functions (139:2204, 2878; 144:945); groups store it as `YYYY-YYYY` (128:195).
@@ -244,7 +244,7 @@ The product rule since then: stored codes in finance and academic tables never c
 | Code | Name at English Hills | Role | What the director may change |
 | --- | --- | --- | --- |
 | `Other` | Autre programme | The free line of a payment: needs a description, never becomes an enrollment (payment functions, unchanged) | Name, order, offered or retired |
-| `Legacy` | Ancien solde | Old balances carried over in 2026; history only. **New row** in the list (today the code exists only in two checks); never offered; refused for learners, groups and enrollments as today | Nothing |
+| `Legacy` | Ancien solde | Balances carried over from the old system; history only. **New row** in the list (today the code exists only in two checks); never offered; refused for learners, groups and enrollments as today | Nothing |
 | `Online`, `Online One-to-One` | Cours en ligne, Cours individuel en ligne | The online module's programmes | Only what is possible today (price, « proposé aux prospects »); the new commands refuse everything else |
 
 **A new programme's code** is its first name, as typed and trimmed: 2 to 40 characters, without the separator « · » used in service lines, and different (ignoring case and accents) from every existing code and name. It is fixed for life; the name on screen starts equal to it and can change later. A readable code matters because a charge's service line stores it (finding 2).
@@ -253,9 +253,9 @@ The product rule since then: stored codes in finance and academic tables never c
 
 ## Levels
 
-- **A list of level names** (`public.levels`), filled with the distinct names of `programme_levels` (35 at English Hills). The eight single-value level columns are linked to it. A teacher's list of levels, which a link cannot cover, is guarded by a trigger with the same rule.
+- **A list of level names** (`public.levels`), filled with the distinct names of `programme_levels` (36 at English Hills). The eight single-value level columns are linked to it. A teacher's list of levels, which a link cannot cover, is guarded by a trigger with the same rule.
 - **`programme_levels`** stays the list of levels of each programme, with their order and ages, and gains « offered or retired ». Its typed check is dropped (finding 8); its level becomes a link to the list of names.
-- **The level rule reads the table.** `operational_security.valid_session_level` and `crm_security.valid_enrollment_level` answer « is this level one of this programme's levels » from `programme_levels` instead of typed patterns. With the 78 seeded rows the answers are the same as today for every programme and level (the seed is exactly the set the patterns accept: 13 + 17 + 8 × 6); a test asks both versions every combination.
+- **The level rule reads the table.** `operational_security.valid_session_level` and `crm_security.valid_enrollment_level` answer « is this level one of this programme's levels » from `programme_levels` instead of typed patterns. With the 78 seeded rows the answers are the same as today for every programme and level (the seed is exactly the set the patterns accept: 13 + 17 + 8 × 6); a test asks both versions every combination. `Legacy` has no level and the rule answers no for it, as today.
 - **`CECRL`,** an old value that only receipts may carry, is added to the list of names only if a receipt holds it (migration 149 looks); it is never offered.
 - **Ages** keep following the programme's public, as migration 141 set them: a new level of an adults' programme starts at 18, of a children's or teens' programme ends at 17.
 
@@ -284,7 +284,13 @@ A new list `public.terms`: name, order, offered or retired, and « en cours » o
 
 ## A newly chosen value must be offered
 
-Hiding a retired item in the forms is not enough. Four small triggers apply one rule on `students`, `groups`, `enrollments` and `charges`: when a row is created, or when one of its list values changes, the new value must be offered (for a level: offered in that programme). A value that the row already carries is never re-checked, so a learner, a group or an enrollment of a retired programme can still be edited, moved, closed and paid. Receipts are not checked this way: a receipt copies its charge. This also closes finding 11.
+Hiding a retired item in the forms is not enough. Four small triggers apply one rule on `students`, `groups`, `enrollments` and `charges`: when a row is created, or when one of its list values changes, the new value must not be retired (for a level: not retired in that programme). A value that the row already carries is never re-checked, so a learner, a group or an enrollment of a retired programme can still be edited, moved, closed and paid. Receipts are not checked this way: a receipt copies its charge. This also closes finding 11.
+
+Three precisions, each checked against the current functions:
+
+- **The triggers refuse retired values only.** Whether a level belongs to a programme stays the functions' rule, as today (a new charge, for instance, checks only that its level is a known name, 144:137–140; the enrollment commands tolerate the pair a learner already has, 139:2263). The two level rules read `programme_levels` whether a level is retired or not, so a row of a retired level stays valid. With English Hills' starting rows nothing is retired except `Legacy`, so the triggers never refuse anything there.
+- **A row that follows another row takes its value.** Paying an existing balance can create or complete the learner's enrollment from the charge (139:2613–2617), and a placement gives an enrollment its group's programme and level (132:221–226). So an enrollment accepts a retired value that a charge of the same learner, or the group it is placed in, already carries; a learner's file accepts one that the learner's own enrollment or charge carries. A new charge and a new group never have this exception, so nothing new starts: reception can only place a paid enrollment, and a new charge of a retired programme is refused.
+- **A re-enrollment request from the portal** for a retired programme is refused with the trigger's French sentence; the portal shows it.
 
 For notes, portfolios, certificates and placement tests, the forms offer only what is offered and the link refuses what is not in the list.
 
@@ -452,6 +458,7 @@ No Supabase project setting, Auth template, secret or deployment variable change
 - A function's current body is not the expected one (locally at 148, or at L2).
 - The census on a clean local database finds a typed place that this inventory missed and that changes the design.
 - A combination where a caller's answer differs between the base rule and the new one.
+- A function that writes a list column and that the four triggers would stop for a row that must continue (a payment on an existing balance, a placement, the year close).
 - A link that could only be created « not valid », or that would need a row to be corrected first. A data correction is its own owner approval.
 - At L2: a stored value outside the lists; `programmes` or `programme_levels` different from the seed in anything other than « proposé aux prospects »; an object with a name 149 creates; a catalogue difference that cannot be explained; failed receipt e-mails since release 148 that are not explained.
 - Any need to change: a payment function; the receipts table, its numbering or its triggers; any file, function or table of the online module; the identity, the receipt settings or the module switches; the school-year functions; an existing migration; the Content-Security-Policy or `next.config.mjs`; the middleware; `supabase/config.toml` or `supabase/templates/**`; `scripts/release-kit/**`.
@@ -524,7 +531,7 @@ Each: the question, the options, what follows, the recommendation, what it block
 
 **D8 — The free line « Autre programme » and the other system lines.**
 - **A (recommended): every centre keeps the four system lines with their fixed codes;** the director may rename or retire « Autre programme ». No payment function is touched.
-- **B: « free line » becomes a property any programme can have.** The four payment functions that test `Other` are re-created. A finance change for little gain.
+- **B: « free line » becomes a property any programme can have.** The functions that test `Other` (three payment functions and the year-close preview) are re-created. A finance change for little gain.
 - Blocks implementation.
 
 **D9 — The « Terme actuel » tab (finding 4).**
@@ -571,7 +578,7 @@ The three pull requests of the [split](#suggested-split-into-pull-requests). The
 
 1. `origin/main` freshly fetched; latest migration 148 and none unreleased; 149 free.
 2. The approval record names the answers D1–D14.
-3. **Census first.** On a clean local database at 148, list every check, function body, view, policy, index, trigger and column default that names a programme code, a level name, an age category or a term; compare with this plan's [inventory](#what-is-still-typed-in-the-database) and [manifest](#object-manifest-migration-149); record the digests of the sixteen functions. Report any difference in the implementation record before writing the migration; stop if it changes the design.
+3. **Census first.** On a clean local database at 148, list every check, function body, view, policy, index, trigger and column default that names a programme code, a level name, an age category or a term; compare with this plan's [inventory](#what-is-still-typed-in-the-database) and [manifest](#object-manifest-migration-149); record the digests of the sixteen functions; list every function that writes a list column of `students`, `groups`, `enrollments` or `charges` (payment, placement, year close, portal re-enrollment, CRM) and show for each that the four triggers let it continue for a retired item, or refuse it as this plan says. Report any difference in the implementation record before writing the migration; stop if it changes the design.
 4. **Recordings first** (second pull request). In its first commit, before any reader changes, add the recorder and record from the base commit's own code: the options (values, names, order) of every picker of the inventory, for each role that sees it; the helpers' answers; the report rows on a synthetic data set. Confirm that the receipt recordings of item 3(c) are unchanged.
 5. `export HILLS_LOCAL_STACK=<project_id>` before any database suite ([local stack guard](../../ai/WORKFLOWS.md#local-stack-guard-follow-ups-142)); synthetic data only; external e-mail disabled.
 

@@ -10,7 +10,7 @@
 
 ## Context
 
-- English Hills' vocabulary is typed in the code and in the database's rules: ten programme codes, thirty-five level names, four age categories and four terms, in nineteen check constraints, in about twenty function bodies and in the application's own lists ([inventory](../plans/editable-lists.md#verified-current-state)).
+- English Hills' vocabulary is typed in the code and in the database's rules: ten programme codes, thirty-six level names, four age categories and four terms, in nineteen check constraints, in about twenty function bodies and in the application's own lists ([inventory](../plans/editable-lists.md#verified-current-state)).
 - Migration 140 already put the programmes and their levels in two tables, with the product rule that a stored code never changes and every screen shows the French label; those tables are read only for prices and prospects.
 - The SaaS decision is one database per centre, the same code for all, settings only. Another centre must run with its own catalogue; English Hills must stay identical.
 - Learners' files, groups, enrollments, charges and issued receipts store these values. Issued receipts are never rewritten.
