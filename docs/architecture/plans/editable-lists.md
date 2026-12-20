@@ -1,3 +1,5 @@
+> **Status: APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-12-20, at head `f9fbe16a4dee26395f7d97e1de0148ae1f8f11bd`, in the owner's words « Approve as recommended », D1–D14 = A, with D5 = A and not A′; see the [approval record](#approval-record)). Revision EDL-r2, re-reviewed READY FOR FINAL REVIEW on that head; two review notes are bound to the implementation ([review notes](#review-notes-carried-into-the-contract)). **Not implemented;** no merge, Production read, backup, release or redeployment is approved.
+>
 > **Status at proposal: PROPOSED, ARCHITECTURE ONLY** (revision EDL-r2, 2026-12-20; Tier 3; item 3(d) of the SaaS queue; EDL-r1 of 2026-12-19 corrected after its independent review, see [what changed](#what-changed-in-edl-r2)). Written from `origin/main` `866eaa9ec0950f8c93949968e59f4d15ab845fd4` by the architecture session; no application code, no migration file and no Production access. **Nothing here is approved:** decisions D1–D14 are open, and the implementation, migration 149, every Production read, the backup, the release, the function's redeployment and every merge each need the owner's own explicit approval.
 
 # Owner summary
@@ -637,9 +639,29 @@ Each: the question, the options, what follows, the recommendation, what it block
 - **B: only the objects 149 replaces are exported** to your private folder. 149 rewrites no row, so a dump would recover nothing the restore script cannot; but it departs from the standing rule.
 - Blocks steps L3 and L4; can still change at release time.
 
+# Approval record
+
+**APPROVED, ARCHITECTURE ONLY.** Written by the plan's author on the coordinator's instruction; the owner's words and the review verdicts are as the coordinator recorded and relayed them ([ledger](../../ai/SAAS_LEDGER.md)). This commit adds the record, the bound review notes and the status lines only; the design, the invariants, the manifest and the release steps are the reviewed text.
+
+- **Approver and date:** Maroine (owner), 2026-12-20.
+- **Revision and exact head:** EDL-r2 at `f9fbe16a4dee26395f7d97e1de0148ae1f8f11bd` (Verify run 50611191409 green).
+- **Independent review:** launched by the owner. EDL-r1 at `f120a0d3f5d20ed17a3eb4f7f5de144cedd9936b`: CHANGES REQUIRED, no blocking finding, three important ones ([what changed](#what-changed-in-edl-r2)). EDL-r2 at the approved head: READY FOR FINAL REVIEW, notes only.
+- **Owner's words:** « Approve as recommended ».
+- **Answers: D1–D14 = A**, each the recommended option: **D1** one release, migration 149, for the four lists; **D2** the director edits the lists in Paramètres; **D3** the name on screen of a programme or an age band can change at any time, the name of a level or a term is fixed once used; **D4** a reprinted receipt shows the programme's current name; **D5** retiring an item still in use is allowed, **option A and not A′:** a learner with neither an enrollment nor a balance in a retired programme cannot be placed in one of its groups, by any role; **D6** a programme's rules are fixed once it is used; **D7** the school year stays 1 September to 31 August; **D8** the four system lines keep their fixed codes and no payment function is touched; **D9** the « Terme actuel » tab becomes the « Termes » card with one term « en cours »; **D10** the typed « Programmes & services » block is removed; **D11** the default year of a new portfolio or certificate is the current school year; **D12** the group form's « Catégorie » is left as it is; **D13** the old `app_config` rows stay in place at English Hills; **D14** a full backup proved by a restore before release 149.
+- **D14 can still change:** the backup is step L3, with its own gate; the owner may answer differently at release time, and the release record then says so.
+- **Bound to the implementation:** the two [review notes](#review-notes-carried-into-the-contract) below, carried into the contract without changing the design.
+- **Scope of the approval:** architecture only, at the reviewed head. Implementation may start from this plan once this pull request is merged. **Not approved:** the merge of this pull request, any implementation before that merge, the merge of any implementation pull request, the read-only pre-checks (L2), the backup (L3), the release of migration 149 (L4), the redeployment of `sendReceiptEmail` (L7), any other Production read or step; each still needs the owner's own explicit approval.
+
+## Review notes carried into the contract
+
+From the re-review of EDL-r2 at the approved head. They bind the implementation and do not redesign the plan.
+
+1. **A charge with no school year.** The rule « a new enrollment may carry a retired programme only when a charge of the same learner already carries it for the same school year » must say what « the same school year » is when the charge has none. Only charges created before migration 057 have no school year; for such a charge the payment function gives the new enrollment the current school year (139:2573). The implementation writes the rule down for that case, so that a payment on such a balance in a retired programme still succeeds, and `scripts/test-lists-follows.sql` tests it.
+2. **Both kinds of old balance.** An imported old balance keeps its real programme code when the old receipt had one of the eight codes of the time, and takes `Legacy` otherwise (055:127–131); either may carry the level `CECRL`. `scripts/test-lists-follows.sql` covers both: an old balance with a real programme code and the level `CECRL`, and one with `Legacy`.
+
 ## IMPLEMENTATION CONTRACT
 
-Written for D1–D14 = A. It takes effect only when the owner's approval is recorded in this plan and this plan's pull request is merged; an answer other than A changes the parts that the decision names, and the contract is revised first.
+Written for D1–D14 = A, the answers of the [approval record](#approval-record). The two [review notes](#review-notes-carried-into-the-contract) are part of this contract: prerequisites, invariants, acceptance and stop conditions below are read with them. Implementation starts only after the approval is recorded above and this plan's pull request is merged.
 
 ### Scope
 
@@ -648,7 +670,7 @@ The three pull requests of the [split](#suggested-split-into-pull-requests). The
 ### Prerequisites
 
 1. `origin/main` freshly fetched; latest migration 148 and none unreleased; 149 free.
-2. The approval record names the answers D1–D14.
+2. The approval record names the answers D1–D14 (done: all A).
 3. **Census first.** On a clean local database at 148, list every check, function body, view, policy, index, trigger and column default that names a programme code, a level name, an age category or a term; compare with this plan's [inventory](#what-is-still-typed-in-the-database) and [manifest](#object-manifest-migration-149); record the digests of the sixteen functions; list every function that writes a list column of `students`, `groups`, `enrollments` or `charges` (payment, placement, year close, portal re-enrollment, CRM), `enrollments.level` and `charges.level` included, and show for each that the four triggers let it continue for a retired item, or refuse it as this plan says, and that none can carry a history value to a learner, a group or an enrollment; list the triggers, policies and privileges of the receipts table, to prove after the migration that they are identical. Report any difference in the implementation record before writing the migration; stop if it changes the design.
 4. **Recordings first** (second pull request). In its first commit, before any reader changes, add the recorder and record from the base commit's own code: the options (values, names, order) of every picker of the inventory, for each role that sees it; the helpers' answers; the report rows on a synthetic data set. Confirm that the receipt recordings of item 3(c) are unchanged.
 5. `export HILLS_LOCAL_STACK=<project_id>` before any database suite ([local stack guard](../../ai/WORKFLOWS.md#local-stack-guard-follow-ups-142)); synthetic data only; external e-mail disabled.

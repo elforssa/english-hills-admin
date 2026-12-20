@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-19) with the [editable lists plan](../plans/editable-lists.md), revision EDL-r2 of 2026-12-20 (item 3(d) of the SaaS queue; EDL-r1 corrected after its independent review). Not approved; not implemented. This record assumes the plan's recommended answers (D1–D14 = A) and is revised if the owner answers otherwise.
+**Proposed** (2026-12-19) with the [editable lists plan](../plans/editable-lists.md), revision EDL-r2 of 2026-12-20 (item 3(d) of the SaaS queue; EDL-r1 corrected after its independent review). **Approved by the owner for architecture only on 2026-12-20** at head `f9fbe16a4dee26395f7d97e1de0148ae1f8f11bd` ([approval record](../plans/editable-lists.md#approval-record)), with D1–D14 = A, as this record assumes. Not implemented; it becomes « Accepted » at the release.
 
 ## Date
 
