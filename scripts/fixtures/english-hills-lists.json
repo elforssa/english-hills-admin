@@ -1,0 +1,314 @@
+{
+  "description": "English Hills lists: the seed of migration 149 (plan EDL-r2), equal to the typed lists of the base commit e215aa3 (scripts/test-lists-seed.mjs). Used only by tests.",
+  "programmes": [
+    {
+      "code": "Yearly",
+      "label": "Programme annuel",
+      "audience": "enfants",
+      "crm_selectable": true,
+      "enrollable": true,
+      "active": true,
+      "sort_order": 10,
+      "dates_required": false,
+      "individual": false,
+      "is_default": true,
+      "system_line": null,
+      "levels": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ]
+    },
+    {
+      "code": "Adults",
+      "label": "Adultes",
+      "audience": "adultes",
+      "crm_selectable": true,
+      "enrollable": true,
+      "active": true,
+      "sort_order": 20,
+      "dates_required": true,
+      "individual": false,
+      "is_default": false,
+      "system_line": null,
+      "levels": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ]
+    },
+    {
+      "code": "Summer Camp",
+      "label": "Stage d’été",
+      "audience": "enfants",
+      "crm_selectable": true,
+      "enrollable": true,
+      "active": true,
+      "sort_order": 30,
+      "dates_required": true,
+      "individual": false,
+      "is_default": false,
+      "system_line": null,
+      "levels": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "Communication Junior",
+      "label": "Communication junior",
+      "audience": "ados",
+      "crm_selectable": true,
+      "enrollable": true,
+      "active": true,
+      "sort_order": 40,
+      "dates_required": false,
+      "individual": false,
+      "is_default": false,
+      "system_line": null,
+      "levels": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "Communication Adult",
+      "label": "Communication adultes",
+      "audience": "adultes",
+      "crm_selectable": true,
+      "enrollable": true,
+      "active": true,
+      "sort_order": 50,
+      "dates_required": false,
+      "individual": false,
+      "is_default": false,
+      "system_line": null,
+      "levels": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "One-to-One",
+      "label": "Cours individuel",
+      "audience": "tous",
+      "crm_selectable": true,
+      "enrollable": true,
+      "active": true,
+      "sort_order": 60,
+      "dates_required": true,
+      "individual": true,
+      "is_default": false,
+      "system_line": null,
+      "levels": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "Mise à niveau",
+      "label": "Mise à niveau",
+      "audience": "tous",
+      "crm_selectable": true,
+      "enrollable": true,
+      "active": true,
+      "sort_order": 70,
+      "dates_required": true,
+      "individual": false,
+      "is_default": false,
+      "system_line": null,
+      "levels": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "Online",
+      "label": "Cours en ligne",
+      "audience": "tous",
+      "crm_selectable": true,
+      "enrollable": true,
+      "active": true,
+      "sort_order": 80,
+      "dates_required": false,
+      "individual": false,
+      "is_default": false,
+      "system_line": "online",
+      "levels": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "Online One-to-One",
+      "label": "Cours individuel en ligne",
+      "audience": "tous",
+      "crm_selectable": true,
+      "enrollable": true,
+      "active": true,
+      "sort_order": 90,
+      "dates_required": false,
+      "individual": false,
+      "is_default": false,
+      "system_line": "online",
+      "levels": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "Other",
+      "label": "Autre programme",
+      "audience": "tous",
+      "crm_selectable": true,
+      "enrollable": false,
+      "active": true,
+      "sort_order": 100,
+      "dates_required": false,
+      "individual": false,
+      "is_default": false,
+      "system_line": "free",
+      "levels": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "Legacy",
+      "label": "Ancien solde",
+      "audience": "tous",
+      "crm_selectable": false,
+      "enrollable": false,
+      "active": false,
+      "sort_order": 110,
+      "dates_required": false,
+      "individual": false,
+      "is_default": false,
+      "system_line": "history",
+      "levels": []
+    }
+  ],
+  "history_levels": [
+    "CECRL"
+  ],
+  "age_bands": [
+    {
+      "code": "Young Learners (6-12)",
+      "label": "Enfants (6-12 ans)",
+      "min_age": 6,
+      "max_age": 12,
+      "is_child": true,
+      "active": true,
+      "sort_order": 10
+    },
+    {
+      "code": "Teens (13-17)",
+      "label": "Adolescents (13-17 ans)",
+      "min_age": 13,
+      "max_age": 17,
+      "is_child": false,
+      "active": true,
+      "sort_order": 20
+    },
+    {
+      "code": "Adults (18+)",
+      "label": "Adultes (18 ans et plus)",
+      "min_age": 18,
+      "max_age": 120,
+      "is_child": false,
+      "active": true,
+      "sort_order": 30
+    },
+    {
+      "code": "Corporate",
+      "label": "Entreprise",
+      "min_age": 18,
+      "max_age": 120,
+      "is_child": false,
+      "active": true,
+      "sort_order": 40
+    }
+  ],
+  "terms": [
+    {
+      "name": "Sept–Déc",
+      "active": true,
+      "is_current": true,
+      "sort_order": 10
+    },
+    {
+      "name": "Jan–Mar",
+      "active": true,
+      "is_current": false,
+      "sort_order": 20
+    },
+    {
+      "name": "Avr–Juin",
+      "active": true,
+      "is_current": false,
+      "sort_order": 30
+    },
+    {
+      "name": "Été",
+      "active": true,
+      "is_current": false,
+      "sort_order": 40
+    }
+  ]
+}
