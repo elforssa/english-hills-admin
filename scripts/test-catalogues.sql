@@ -71,8 +71,8 @@ do $$ declare fn text; begin
 end $$;
 \echo PASS grants
 
--- ===== Seed: 10 programmes, their levels (the session-level rule), no price (owner decision).
-select pg_temp.ok((select count(*)=10 from public.programmes) and (select count(*)=1 from public.programmes where not enrollable and code='Other'),'10 programmes, Other not enrollable');
+-- ===== Seed: 11 programmes (10 + Legacy since 149), their levels (the session-level rule), no price (owner decision).
+select pg_temp.ok((select count(*)=11 from public.programmes) and (select count(*)=1 from public.programmes where not enrollable and code='Other'),'11 programmes (Legacy since 149), Other not enrollable');
 select pg_temp.ok((select count(*)=78 from public.programme_levels) and (select bool_and(operational_security.valid_session_level(programme_code,level)) from public.programme_levels),
  'every catalogue level is a valid level of its programme');
 select pg_temp.ok((select count(*)=0 from public.programme_prices),'B2 ships with no programme prices (owner decision replacing OD-16)');
@@ -94,7 +94,7 @@ do $$ declare c jsonb; p jsonb; first uuid; begin
  perform pg_temp.denied('select public.get_catalogue()','42501');
  perform pg_temp.actor(3);
  c:=public.get_catalogue();
- perform pg_temp.ok(jsonb_array_length(c->'programmes')=10 and (select count(*)=9 from jsonb_array_elements(c->'origins') x where (x->>'selectable')::boolean)
+ perform pg_temp.ok(jsonb_array_length(c->'programmes')=11 and (select count(*)=9 from jsonb_array_elements(c->'origins') x where (x->>'selectable')::boolean)
   and (select count(*)=13 from jsonb_array_elements(c->'close_reasons') x where (x->>'selectable')::boolean),'catalogue read for reception (offered origins and reasons)');
  perform pg_temp.ok((select jsonb_array_length(x->'levels')=13 and x->>'label'='Programme annuel' and jsonb_array_length(x->'prices')=0 from jsonb_array_elements(c->'programmes') x where x->>'code'='Yearly'),
   'Yearly: French label, 13 levels, no price');

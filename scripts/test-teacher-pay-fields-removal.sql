@@ -98,8 +98,8 @@ select pg_temp.ok((select string_agg(polname, ',' order by polname) from pg_poli
   = 'receptionist_deny,teachers HR staff only,teachers admin insert,teachers admin select,teachers admin update,teachers soft delete filter',
   'the six teacher policies');
 select pg_temp.ok((select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.teachers'::regclass and not tgisinternal)
-  = 'log_activity_t,portal_normalize_emails,receptionist_no_truncate,set_teachers_updated_at,storage_teacher_binding',
-  'the five teacher triggers');
+  = 'log_activity_t,portal_normalize_emails,receptionist_no_truncate,set_teachers_updated_at,storage_teacher_binding,teachers_levels_guard',
+  'the six teacher triggers (teachers_levels_guard since 149)');
 
 -- ── 5. The compensation capability is unchanged ────────────────────────────────
 select pg_temp.ok((select roles from operational_security.capability_roles() where capability = 'view_teacher_compensation')
