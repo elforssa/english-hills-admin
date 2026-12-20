@@ -531,6 +531,12 @@ jobs:
           node scripts/lib/local-stack.mjs db-reset --version 147 --no-seed
           node scripts/test-receipt-settings-148-upgrade.mjs
           node scripts/lib/local-stack.mjs db-reset --no-seed
+      - name: Editable lists 148 to 149 upgrade, every stored value, no business row written, catalogue manifest and pinned bodies, stopped run, restore parts A and B, dump restored through the release kit, clean-reset equality (EDL-r2)
+        if: matrix.shard == 'upgrades-from-129-to-141'
+        run: |
+          node scripts/lib/local-stack.mjs db-reset --version 148 --no-seed
+          node scripts/test-lists-149-upgrade.mjs
+          node scripts/lib/local-stack.mjs db-reset --no-seed
 
       # Shard sql-and-concurrency: rollback-only SQL suites and database races.
       - name: Receptionist capability list parity, function classification, policy manifest and online pin (RPW-r2)
@@ -596,6 +602,13 @@ jobs:
           # Receipt settings (148): privileges, reads by role, director-only set, prefix guard (insert, update, delete, truncate, delete-and-reinsert), lock order, numbering with the prefix.
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-receipt-settings-148.sql
           python3 scripts/test-receipt-prefix-concurrency.py
+          # Editable lists (149): the seed against the fixture; boundary, accepted sets against the 148 checks, reads, commands, retired items; the follows rules through the real functions; equivalence of the rules; a second centre; two-session races.
+          node scripts/test-lists-seed.mjs
+          psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-lists-149.sql
+          psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-lists-follows.sql
+          psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-lists-equivalence.sql
+          node scripts/test-lists-second-centre.mjs
+          python3 scripts/test-lists-concurrency.py
           node scripts/test-crm-next-action-enforced-suites.mjs
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-crm-phase11.sql
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-crm-dgi-b.sql
