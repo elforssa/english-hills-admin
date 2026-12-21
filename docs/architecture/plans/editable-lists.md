@@ -816,7 +816,7 @@ Branch `claude/feat-editable-lists-149-0054c9`, from `origin/main` `e215aa3` (th
   - GitHub Verify is the reference for the six shards.
 
 **Deviations from the plan.**
-1. **Named test edit (coordinator-approved): `scripts/test-teacher-pay-fields-removal.sql`.** The exact list of teacher triggers now has six: `teachers_levels_guard` added, the check still exact. This follows from the design: the teacher's list has no link, so a guard trigger replaces its check.
+1. **Named test edit (coordinator-approved): `scripts/test-teacher-pay-fields-removal.sql`.** The exact list of teacher triggers gains `teachers_levels_guard` once 149 is in the ledger. The check stays exact: five triggers before 149, six from 149. It depends on the ledger because the 145 upgrade rehearsal (`test-teacher-pay-fields-145-upgrade.mjs`) runs the same suite on a database at 145; Verify's first run caught this. This follows from the design: the teacher's list has no link, so a guard trigger replaces its check.
 2. **Named test edit (coordinator-approved): `scripts/test-online-learning.sql`, the D1 block.**
    - The old block asserted that each column's 148 check « lists both online values ». That assertion only proved membership, and with links there is no check left to read.
    - It is replaced, inside a rolled-back block, by:
