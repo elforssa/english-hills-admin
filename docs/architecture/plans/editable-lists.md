@@ -803,7 +803,7 @@ Branch `claude/feat-editable-lists-149-0054c9`, from `origin/main` `e215aa3` (th
     - no check refused a row while loading;
     - the kit's privilege comparison shows 0 differences;
     - rows are equal, and the ledger is restored;
-    - the catalogue is equal apart from dump wording and the four pinned kit differences below.
+    - the catalogue is equal apart from dump wording and the pinned kit difference below.
   - A clean reset to 149 equals the upgraded database.
 - **`scripts/test-lists-second-centre.mjs`** (database side; the helpers join in PR 2). It is described under the second-centre deviation below.
 - **`scripts/test-lists-concurrency.py`.** Two sessions, both orders:
@@ -849,8 +849,6 @@ Branch `claude/feat-editable-lists-149-0054c9`, from `origin/main` `e215aa3` (th
 - The screens, the e-mail function and the helpers: PR 2 and PR 3.
 - The six Verify shards were not replayed locally; GitHub Verify on the exact head is the reference.
 
-**Found, not changed (release tooling, outside this plan).** The kit restore proof of `scripts/test-lists-149-upgrade.mjs` shows four differences, all independent of 149:
-- The storage policy « reserved asset insert » (`storage.objects`, migration 046) is **not restored** by `restore_all.sh`: the CLI schema dump does not carry the storage schema's policies.
-- The three storage `receptionist_no_truncate` triggers that `restore_post.sql` adds are absent from a stack built by migrations locally.
+**Found, not changed (release tooling, outside this plan).** The kit restore proof of `scripts/test-lists-149-upgrade.mjs` shows one difference on a full local stack, independent of 149: the storage policy « reserved asset insert » (`storage.objects`, migration 046) is **not restored** by `restore_all.sh`, because the CLI schema dump does not carry the storage schema's policies. This is a gap in the backup recipe for D14 (step L3). It is reported to the coordinator as a follow-up; `scripts/release-kit/**` is forbidden here.
 
-The first is a gap in the backup recipe for D14 (step L3). It is reported to the coordinator as a follow-up; `scripts/release-kit/**` is forbidden here.
+On a database-only stack the three storage `receptionist_no_truncate` triggers also differ. This comes from the stack, not the kit: the migration adds them only where `authenticated` already holds TRUNCATE, which the storage service grants, while `restore_post.sql` always adds them. Verify's second run showed this; the test now expects them exactly according to what the stack held before the dump.

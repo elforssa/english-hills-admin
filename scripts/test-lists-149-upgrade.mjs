@@ -303,27 +303,27 @@ try {
   //  - realtime's dated partitions (Supabase's own, re-added NOT VALID by restore.sql);
   //  - a check written with BETWEEN is reprinted by the dump with its AND groups flattened (same rule):
   //    compared without parentheses;
-  //  - the platform-table items the CLI schema dump does not carry or restore_post.sql adds: the storage
-  //    policy « reserved asset insert » (migration 046) is not restored (a kit gap, reported, not changed
-  //    here: scripts/release-kit is outside this plan), and the three storage receptionist_no_truncate
-  //    triggers that restore_post.sql adds are absent from a stack built by migrations locally.
+  //  - the storage policy « reserved asset insert » (migration 046) is not restored (a kit gap, reported,
+  //    not changed here: scripts/release-kit is outside this plan);
+  //  - on a database-only stack, the three storage receptionist_no_truncate triggers. The migrations add them
+  //    only where authenticated already holds TRUNCATE, which the storage service grants; restore_post.sql
+  //    always adds them. With the storage service (Verify) they are there before and after: no difference.
   const restoredClear = json(KIT_STRUCT);
   const comparable = picture => Object.fromEntries(Object.entries(picture)
     .filter(([k]) => !/^(schema|relation|constraint|function|trigger|policy|type) (supabase_migrations|realtime)[._ ]/.test(k)
       && k !== 'schema supabase_migrations' && k !== 'schema realtime')
     .map(([k, v]) => [k, k.startsWith('constraint ') ? String(v).replace(/[()\s]/g, '') : v]));
-  const KIT_DIFFERENCES = {
-    'policy storage.objects.reserved asset insert': 'missing after the restore',
-    'trigger storage.buckets.receptionist_no_truncate': 'added by restore_post.sql',
-    'trigger storage.buckets_analytics.receptionist_no_truncate': 'added by restore_post.sql',
-    'trigger storage.objects.receptionist_no_truncate': 'added by restore_post.sql',
-  };
   const u = comparable(upgradedClear), r = comparable(restoredClear);
+  const LOST = 'policy storage.objects.reserved asset insert';
+  const STORAGE_TRIGGERS = ['buckets', 'buckets_analytics', 'objects'].map(t => `trigger storage.${t}.receptionist_no_truncate`);
+  const present = STORAGE_TRIGGERS.filter(k => k in u);
+  assert.ok(present.length === 0 || present.length === 3, `the storage triggers before the dump, all or none: ${present}`);
+  const KIT_DIFFERENCES = [LOST, ...STORAGE_TRIGGERS.filter(k => !(k in u))].sort();
   const keys = diffKeys(u, r);
-  if (keys.some(k => !(k in KIT_DIFFERENCES))) console.log(JSON.stringify(Object.fromEntries(keys.filter(k => !(k in KIT_DIFFERENCES))
+  if (keys.some(k => !KIT_DIFFERENCES.includes(k))) console.log(JSON.stringify(Object.fromEntries(keys.filter(k => !KIT_DIFFERENCES.includes(k))
     .map(k => [k, [u[k] ?? null, r[k] ?? null].map(v => v && String(v).slice(0, 700))])), null, 1));
-  assert.deepEqual(keys, Object.keys(KIT_DIFFERENCES).sort(), 'the dump restored through the kit: the same catalogue apart from the pinned kit differences');
-  assert.ok(Object.keys(KIT_DIFFERENCES).every(k => (k.startsWith('policy') ? (k in u && !(k in r)) : (!(k in u) && k in r))), 'the pinned kit differences, each in its direction');
+  assert.deepEqual(keys, KIT_DIFFERENCES, 'the dump restored through the kit: the same catalogue apart from the pinned kit differences');
+  assert.ok(LOST in u && !(LOST in r) && STORAGE_TRIGGERS.every(k => k in r), 'the pinned kit differences, each in its direction');
   assert.equal(sql(`select string_agg(conname, ',' order by conname) from pg_constraint where contype = 'c' and not convalidated and connamespace = 'public'::regnamespace`),
     'messages_emails_normalized,notifications_recipient_email_normalized,students_email_normalized,students_parent_email_normalized,teachers_email_normalized',
     'after the restore the only NOT VALID checks are the five e-mail checks that are NOT VALID before it (none of 149)');
@@ -331,7 +331,7 @@ try {
 } finally {
   for (const dir of [kit, scratch, empty]) rmSync(dir, { recursive: true, force: true });
 }
-console.log('PASS a dump of the upgraded database restored through the release kit gives the same catalogue (apart from the four pinned kit differences, none of 149) and rows; no check refused a row while loading');
+console.log('PASS a dump of the upgraded database restored through the release kit gives the same catalogue (apart from the pinned kit differences, none of 149) and rows; no check refused a row while loading');
 
 // ── 8. A clean reset to 149 has the same catalogue ────────────────────────────
 resetLocalDatabase(['--no-seed', '--version', '149'], { env, stdio: ['ignore', 'pipe', 'ignore'] });
