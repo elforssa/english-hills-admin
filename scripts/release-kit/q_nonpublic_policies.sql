@@ -1,0 +1,2 @@
+set transaction read only;
+select current_setting('transaction_read_only') as ro, (select coalesce(jsonb_agg(jsonb_build_array(schemaname, tablename, policyname, permissive, roles::text[], cmd, qual, with_check, md5(concat_ws('|', schemaname, tablename, policyname, permissive, roles::text, cmd, qual, with_check))) order by schemaname, tablename, policyname), '[]') from pg_policies where schemaname in ('auth','storage','realtime','supabase_migrations','cron','vault','net')) as r;
