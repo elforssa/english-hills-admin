@@ -181,6 +181,11 @@ On 2026-09-30 the owner approved no uncertain replay: unknown/ambiguous outcomes
 
 Final owner approval on 2026-09-30 for [revision 4](../architecture/plans/crm-meta-funnel-revision-4.md) extends the future event scope to Option B and approves repeated Qualified/closure occurrences, singleton Intake/Converted, Qualified initial target and chronological-attempt ordering. Migrations 101–102 implement those rules around the existing outbox for a separately compliant future cohort. An earlier potentially dispatched unknown stays unreplayable; missing receipt alone does not permanently suppress later genuine independently eligible outcomes. The approved advisory-D2 amendment applies to new prospective policies; existing required policies retain required proof. Actual privacy/stops and D3–D7 prospective/ownership restrictions remain mandatory. [Completed advisory and sharing-stop contract](../architecture/plans/completed/crm-meta-funnel-r4-d2-advisory.md). Current deployment and activation state belongs in [CURRENT_STATE](CURRENT_STATE.md).
 
+## Programmes, levels, age bands and terms (EDL-r2; PR 1 #265 released 2026-12-23, PR 2 not merged, PR 3 not built)
+
+- **One source.** The database's checks and rules read the centre's four lists (migration 149, seeded with English Hills' values); stored values never change. A retired item gets no new use; rows that carry it stay editable, closable and payable.
+- **On screen.** Unchanged for English Hills. With PR 2 (not merged) the pickers, defaults, receipts and the receipt e-mail read the lists; while they load or cannot be read, the forms show a French message and save nothing. The director's cards to edit the lists in Paramètres are PR 3, not built; until then « Terme actuel » and « Programmes & services » stay as they are (D9, D10).
+
 ## Receipt template and prefix (RTP-r1; PR 1 #262 released 2026-12-19, PR 2 #263 not merged)
 
 - **Who changes what.** In Paramètres › « Reçus », the director changes the two lines under the logo at any time and the number prefix only while the centre has issued no receipt; each change is journalled. Other staff see the card read-only.

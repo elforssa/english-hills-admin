@@ -757,12 +757,12 @@ Branch `claude/feat-editable-lists-149-0054c9`, from `origin/main` `e215aa3` (th
 
 | Function | + / − | What changed |
 | --- | --- | --- |
-| `operational_security.valid_session_level` | 2 / 5 | the typed programme and level lists → active pair in `programme_levels` (no programme: false) |
+| `operational_security.valid_session_level` | 2 / 5 | the typed programme and level lists → the pair in `programme_levels`, retired or not (no programme: false) |
 | `crm_security.valid_enrollment_level` | 2 / 3 | the same, for the CRM (its callers refuse an unlisted programme first) |
 | `crm_start_enrollment` | 2 / 1 | the programme test reads `programmes` (offered, not `Legacy`); a link refusal answers as before |
 | `crm_reserve_without_payment` | 5 / 1 | the same, plus « Autre » excluded as before |
 | `save_receptionist_enrollment` | 2 / 2 | the programme and level tests read the lists |
-| `crm_get_marketing_cohort` | 1 / 1 | the level filter reads `levels` |
+| `crm_get_marketing_cohort` | 1 / 1 | the programme filter reads `programmes` |
 | `academic_security.course_dates_required` | 1 / 1 | the typed list → `programmes.dates_required` |
 | `academic_security.year_close_rows` | 1 / 1 | the online codes kept, the dates rule read |
 | `academic_security.guard_course_group` | 2 / 2 | « One-to-One » → `programmes.individual` (message names the programme) |
@@ -832,7 +832,7 @@ Branch `claude/feat-editable-lists-149-0054c9`, from `origin/main` `e215aa3` (th
 7. **The charges « offered » trigger skips `legacy = true` rows.** Imported old balances carry history values by design, and existing suites insert them.
 8. **`public.centre_default_programme()`**, executable by `authenticated` and `service_role`, because a column default runs with the writer's rights. **`get_centre_list_usage()`** is added for the cards (director only, counts and no names).
 9. **`catalogue_save_programme`.** « Proposé aux prospects » is still changed alone, as at 140; `guard_course_group`'s course-of-one message names the programme.
-10. **The restore script's starting-items check leaves out labels and « proposé aux prospects ».** Labels were editable before 149 (140). Comparing them would block a restore for a legitimate earlier edit. Codes, names, rules, ages and stored values are compared.
+10. **The restore script's starting-items check leaves out labels and « proposé aux prospects ».** Labels were not editable before 149; the 148 command changes only « proposé aux prospects ». Codes, names, rules, ages and stored values are compared.
 11. **Second centre.** This pull request runs the database side: the director's commands build the lists, English Hills' items are deleted where unused and otherwise retired, and the database part of the « one receipt » is checked. On those lists the test checks:
     - only that centre's values and the four system lines are offered;
     - the default programme;
@@ -852,3 +852,40 @@ Branch `claude/feat-editable-lists-149-0054c9`, from `origin/main` `e215aa3` (th
 **Found during this pull request, fixed outside it (release tooling).** The kit restore proof of `scripts/test-lists-149-upgrade.mjs` first showed one difference on a full local stack, independent of 149: the storage policy « reserved asset insert » (`storage.objects`, migration 046) was not restored by `restore_all.sh`, because the CLI schema dump does not carry the storage schema's policies. It was reported as a gap in the backup recipe for D14 (step L3) and fixed in the release kit by #266 (main `eff70f6`), merged into this branch. **Owner-approved test edit (2026-12-22, « Yes, fix both »):** the test no longer pins that policy as missing. It asserts the policy is present before the dump and after the restore, with the same definition, so the gap cannot come back silently.
 
 On a database-only stack the three storage `receptionist_no_truncate` triggers also differ. This comes from the stack, not the kit: the migration adds them only where `authenticated` already holds TRUNCATE, which the storage service grants, while `restore_post.sql` always adds them. Verify's second run showed this; the test now expects them exactly according to what the stack held before the dump.
+
+## Implementation record — pull request 2
+
+Branch `claude/feat-editable-lists-app-reads-b7880c`, from `origin/main` `0430f79f684b65ef3087a786ec7eb50dacdde45f` (the merge of PR 1, released 2026-12-23). Local only: no Production access of any kind, no migration, no database object change, no Edge Function deployment, no online path touched. Not merged. Synthetic data only.
+
+**Recordings first.** The first commit (`66338285`) holds `scripts/record-lists-baseline.mjs` and `scripts/fixtures/lists-baseline.json`, made from the base commit's own code before any reader changed: 14 screens and the role that sees each picker, 32 pickers, 4 defaults, 25 helpers, 6 receipt and finance lines, and the academic report on a synthetic set (4 filters). The recorder refuses to run once the typed lists are gone (exit 2). The item 3(c) receipt recordings are unchanged: `scripts/record-receipt-template-baseline.mjs` rebuilt `scripts/fixtures/receipt-template-baseline.json` from its base `b1028afa` byte for byte, and `scripts/test-receipt-template.mjs` passes on this branch with the seed lists.
+
+**What the application reads.** One provider in the signed-in layout (`src/lib/lists/CentreListsProvider.jsx`) reads `get_centre_lists()` once per session; pure helpers (`src/lib/lists/centreLists.mjs`) take the lists as an argument and hold no value of English Hills; the screens, the receipt PDF, the finance export, the reports, the CRM and the intake read them. While the lists load or cannot be read, pickers are empty, the forms show a French notice and refuse to save, and the receipt PDF actions refuse before any window opens (invariant 11). `sendReceiptEmail` reads `get_centre_lists` with the service key before the provider is contacted; its typed label copy is removed.
+
+**Comparison with the recordings (screen by screen).** `scripts/test-lists-client.mjs` rebuilds every recorded entry from the new code fed with the seed (`scripts/fixtures/english-hills-lists.json`): **71 of 71 equal, 0 differences.** The recordings are the pickers each screen builds (the recorder's `screens` table names them per screen and role), so a screen's comparison is the comparison of its entries. One entry is compared as a set: `courseDatePrograms`, the programmes that need course dates, which the base code only read with `includes()` and no screen shows (same four codes, order from the lists). The term screens are checked to read `termNames(lists)` and `currentTerm(lists)` and to type no term. The plan's named differences (database refusals, D9–D11) are not outputs of these screens, so none appears. The browser suites (`test-french-labels-browser`, `test-course-close-browser` and the others) run in Verify; they were not replayed locally.
+
+**E-mail function.** `scripts/test-receipt-email-function.mjs` (Node; Production runs Deno):
+- with the seed: every recorded e-mail equal, with the three reads (identity, receipt settings, lists) for each shape;
+- with unreadable lists, five cases (answers 500 and 401, a null answer, an answer without programmes, an array): nothing sent, the delivery `failed` and retryable, the error naming the centre lists;
+- a renamed programme shows its new name; no typed programme name remains in the function;
+- a second centre's lists: its own programme name (« Anglais général Atlas »).
+
+**Second centre.** `scripts/test-lists-client.mjs` section 3, on synthetic lists with no English Hills value: the pickers, levels, bands, terms, defaults, teacher sections, the import example, the CRM and intake lists, the course-dates rule, a form mapping naming another centre's programme refused, and an actual receipt PDF showing only that centre's programme name and service line. The database side is PR 1's `scripts/test-lists-second-centre.mjs`.
+
+**Retired level.** `scripts/test-lists-retired-level.sql`, beside `scripts/test-lists-follows.sql`, on a private local stack at 149: « Advanced 5 » of « Adults » retired by the director (the programme stays offered). A payment on a balance at that level records the enrollment at that level; a payment completes an existing enrollment that had no level (no second enrollment); a new charge with the level is refused by `create_charge_payment` and by a direct write (`23514`, `lists.retired`), with a control at an offered level; `save_enrollment_changes` (director and reception) and direct writes to an enrollment and a learner file are refused; rows at the level stay editable. **PASS** (4 groups).
+
+**Ratchet.** `scripts/test-lists-ratchet.mjs`: 326 files of `src/` and `supabase/functions/` carry none of English Hills' 49 list values (programme codes other than the four system lines, level names other than A1–C2, age band codes and names, term names) as a whole string literal. Pinned allow-list: `src/lib/statusColors.js` (colours by code), the help guide, the online module, and `src/app/(admin)/settings/page.jsx` until PR 3 (its « Terme actuel » tab and « Programmes & services » block, D9/D10). The test fails if the settings entry stops being needed.
+
+**Local runs.** The 64 commands of `npm test`, `test:crm-intake`, `test:crm-lifecycle`, `test:crm-insights`, `test:navigation`, `test:crm-opportunities` and `test:crm-work-calendar`: all pass. `test:lists`, `test-receipt-template`, `test-receipt-email-function`, `test-catalogue-labels`, `test-online-room-unit`, `test-lists-follows.sql` and the retired-level suite pass. `npm run build` passes (Sentry DSN empty). ESLint with `no-undef` and `rules-of-hooks` on the changed files: 0 errors. The six Verify shards were not replayed locally; GitHub Verify on the exact head is the reference.
+
+**Deviations.**
+1. **Existing tests edited, owner-approved (« Allow fixture-only edits »).** Each change only passes the seed lists to the code; every expected value and check is unchanged: `test-academic-rules`, `test-conflict-errors`, `test-course-close`, `test-crm-intake-admin`, `test-crm-opportunities`, `test-crm-phase11`, `test-crm-rcc-a2`, `test-payment-panel`, `test-public-programs`, `test-receipt-client-regressions`, `test-receipt-template`, `test-ui-foundation`, `test-receipt-email-function` and `test-catalogue-labels` (the last two are in the manifest); `record-receipt-template-baseline.mjs` stubs the lists provider with the seed, and `render-synthetic-receipt-pdf.mjs` passes the seed to the PDF. Source-text patterns that now name the lists: `financeExportRows(data, undefined, lists)`, `form.session_type !== FREE_LINE`, `levelsFor(lists, next)`, `programmeBreakdown(…, lists)`. `test-course-close` compares the four course-date programmes as a set.
+2. **Wiring.** `package.json` gains `test:lists`; `.github/workflows/verify.yml` gains its step and the retired-level suite in the SQL lane. Those lines only.
+3. **Rules written for the lists' properties, reproducing the base answers.** Online programmes last in the session pickers; TeacherForm's level sections group programmes with the same level list (one programme keeps its code as heading, several share « Autres programmes »); the group category proposal follows the individual and adult properties (« Particulier », « Adultes »); the import example is derived from the default programme and the first adult programme; an empty, unknown or history programme offers the free line's levels (the base `getLevelsForSession`); the course of one's name takes the programme's name (« Cours individuel » for English Hills); the import accepts a programme or band by its code or its name.
+4. **The intake worker** reads the lists once per run and only for a mapping that maps a form question to the programme; a failed read fails the job as `storage_unavailable`, so it is retried.
+5. **The provider wraps `ProtectedRoute`** in the admin layout, so the boxes the online room harness copies are unchanged; it reads nothing until the profile has a role.
+6. **Paramètres** (`settings/page.jsx`): only the invite form's age-band label reads the lists; the rest stays for PR 3.
+7. **Certificates and portfolios:** a new record's level starts at the default programme's first level (typed « Pre-Child » before, the same value for English Hills).
+
+**Not verified.** Anything in Production; the browser suites locally; the e-mail function on Deno; the screens by hand.
+
+**Found, not fixed here.** `scripts/test-receipt-a5-layout.mjs` (not run in Verify) already failed at the base commit: it expects the programme code on the receipt, which prints the programme's name. It now also imports a removed export. Left unchanged.

@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-19) with the [editable lists plan](../plans/editable-lists.md), revision EDL-r2 of 2026-12-20 (item 3(d) of the SaaS queue; EDL-r1 corrected after its independent review). **Approved by the owner for architecture only on 2026-12-20** at head `f9fbe16a4dee26395f7d97e1de0148ae1f8f11bd` ([approval record](../plans/editable-lists.md#approval-record)), with D1–D14 = A, as this record assumes. Not implemented; it becomes « Accepted » at the release.
+**Proposed** (2026-12-19) with the [editable lists plan](../plans/editable-lists.md), revision EDL-r2 of 2026-12-20 (item 3(d) of the SaaS queue; EDL-r1 corrected after its independent review). **Approved by the owner for architecture only on 2026-12-20** at head `f9fbe16a4dee26395f7d97e1de0148ae1f8f11bd` ([approval record](../plans/editable-lists.md#approval-record)), with D1–D14 = A, as this record assumes. **Accepted** (2026-12-23): migration 149 released with PR 1 (#265, merge `0430f79`). The application's reads (PR 2) are not merged and the editing cards (PR 3) are not built.
 
 ## Date
 
