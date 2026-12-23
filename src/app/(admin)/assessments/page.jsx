@@ -31,8 +31,9 @@ function AssessmentModal({ assessment, students, groups, enrollments = [], onSav
     poids_oral: 40, poids_ecrit: 30, poids_devoirs: 30, niveau_actuel: 'A1', niveau_cible: 'A2', commentaire: '',
   });
   const [saving, setSaving] = useState(false);
-  // Opened before the lists arrived: the current term once they are read (plan EDL-r2).
-  useEffect(() => { if (currentTerm(lists)) setForm(f => (f.terme ? f : { ...f, terme: currentTerm(lists) })); }, [lists]);
+  // A new assessment opened before the lists arrived: the current term once they are read (plan
+  // EDL-r2). An existing assessment keeps its stored term, empty included, as at the base.
+  useEffect(() => { if (!assessment && currentTerm(lists)) setForm(f => (f.terme ? f : { ...f, terme: currentTerm(lists) })); }, [assessment, lists]);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const selectedGroup = groups.find(group => group.id === form.group_id);
   const availableLevels = levelsFor(lists, selectedGroup?.session_type || defaultProgramme(lists), form.niveau_actuel);
