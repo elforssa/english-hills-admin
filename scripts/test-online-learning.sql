@@ -96,18 +96,80 @@ update public.profiles p set linked_teacher_id = t.id from public.teachers t
   where p.id in (pg_temp.id(4), pg_temp.id(5), pg_temp.id(6)) and t.email = p.email;
 
 -- ---------------------------------------------------------------------------
--- D1 vocabulary: five constraints accept both online values and refuse others.
+-- D1 vocabulary: the five session_type columns accept both online values and refuse others.
+-- Since 149 (EDL-r2) the typed checks are a foreign key to programmes plus « not Legacy »
+-- on groups, students and enrollments. The accepted set of each column is evaluated from
+-- those constraints and must equal its 148 list; NULL behaves as in 148.
 -- ---------------------------------------------------------------------------
-do $$ declare t text; begin
-  foreach t in array array['groups_session_type_check','students_session_type_check','enrollments_session_type_check',
-    'charges_session_type_check','receipts_session_type_check'] loop
-    perform pg_temp.ok((select pg_get_constraintdef(oid) like '%''Other''::text, %''Online''::text, ''Online One-to-One''::text]%'
-      or pg_get_constraintdef(oid) like '%''Legacy''::text, ''Online''::text, ''Online One-to-One''::text]%'
-      from pg_constraint where conname = t), t || ' lists both online values');
+do $$
+declare
+  t text; x text; expr text; ok boolean; fk_ok boolean; got text[]; want text[];
+  base text[] := array['Adults','Communication Adult','Communication Junior','Mise à niveau','One-to-One',
+    'Online','Online One-to-One','Other','Summer Camp','Yearly'];
+  nullable_148 jsonb := '{"groups":true,"students":true,"enrollments":false,"charges":true,"receipts":false}';
+begin
+  perform pg_temp.ok((select count(*) from public.programmes
+    where code in ('Online', 'Online One-to-One') and system_line = 'online') = 2, 'both online lines seeded as online');
+  foreach t in array array['groups','students','enrollments','charges','receipts'] loop
+    select exists (select 1 from pg_constraint c where c.conname = t || '_session_type_fkey' and c.contype = 'f'
+        and c.conrelid = ('public.' || t)::regclass and c.confrelid = 'public.programmes'::regclass
+        and c.conkey = array[(select attnum from pg_attribute where attrelid = c.conrelid and attname = 'session_type')]
+        and c.confkey = array[(select attnum from pg_attribute where attrelid = c.confrelid and attname = 'code')])
+      into fk_ok;
+    perform pg_temp.ok(fk_ok, t || '_session_type_fkey references programmes(code)');
+    perform pg_temp.ok((select attnotnull from pg_attribute where attrelid = ('public.' || t)::regclass
+      and attname = 'session_type') = (nullable_148->>t)::boolean, t || '.session_type nullability as in 148');
+    got := array[]::text[];
+    foreach x in array (select array_agg(code) from public.programmes) || array['Online Plus', null] loop
+      ok := x is null or exists (select 1 from public.programmes where code = x);
+      for expr in select pg_get_expr(c.conbin, c.conrelid) from pg_constraint c
+          where c.conrelid = ('public.' || t)::regclass and c.contype = 'c'
+            and c.conkey = array[(select attnum from pg_attribute where attrelid = c.conrelid and attname = 'session_type')] loop
+        execute format('select coalesce((%s), true) from (select $1::text as session_type) s', expr) into strict fk_ok using x;
+        ok := ok and fk_ok;
+      end loop;
+      if x is null then
+        perform pg_temp.ok(ok, t || ' accepts NULL in its constraints, as in 148');
+      elsif ok then got := got || x;
+      end if;
+    end loop;
+    want := base || case when t in ('charges', 'receipts') then array['Legacy'] else array[]::text[] end;
+    perform pg_temp.ok((select array_agg(v order by v) from unnest(got) v) = (select array_agg(v order by v) from unnest(want) v),
+      t || '.session_type accepts exactly its 148 list');
   end loop;
 end $$;
-select pg_temp.fails($$insert into public.groups(name, session_type, niveau) values ('Bogus', 'Online Plus', 'A1')$$, '23514');
-select pg_temp.fails($$insert into public.students(full_name, session_type) values ('Bogus', 'Online Plus')$$, '23514');
+-- Writes: both online values pass and an unknown one is refused by the column's own key.
+create function pg_temp.accepts(statement text) returns void language plpgsql as $$ begin
+  begin execute statement; raise exception using errcode = 'P0099';
+  exception when sqlstate 'P0099' then return;
+    when others then raise exception 'FAIL: % refused: %', statement, sqlerrm;
+  end;
+end $$;
+create function pg_temp.refused_by(statement text, constraint_name text) returns void language plpgsql as $$
+declare c text; begin
+  begin execute statement;
+  exception when others then
+    get stacked diagnostics c = constraint_name;
+    if c is distinct from refused_by.constraint_name then
+      raise exception 'FAIL: % refused by %, expected %', statement, c, refused_by.constraint_name;
+    end if;
+    return;
+  end;
+  raise exception 'FAIL: % was accepted', statement;
+end $$;
+do $$ declare v text; begin
+  foreach v in array array['Online', 'Online One-to-One', 'Online Plus'] loop
+    perform (case when v = 'Online Plus' then pg_temp.refused_by(s, c) else pg_temp.accepts(s) end)
+    from (values
+      (format($q$insert into public.groups(name, session_type, niveau) values ('Probe', %L, 'B1')$q$, v), 'groups_session_type_fkey'),
+      (format($q$insert into public.students(full_name, session_type) values ('Probe', %L)$q$, v), 'students_session_type_fkey'),
+      (format($q$update public.students set session_type = %L where id = %L$q$, v, pg_temp.id(201)), 'students_session_type_fkey'),
+      (format($q$insert into public.enrollments(student_id, status, session_type, school_year) values (%L, 'Confirmed', %L, '2026/2027')$q$, pg_temp.id(201), v), 'enrollments_session_type_fkey')
+    ) w(s, c);
+  end loop;
+end $$;
+select pg_temp.fails($$insert into public.groups(name, session_type, niveau) values ('Bogus', 'Online Plus', 'A1')$$, '23503');
+select pg_temp.fails($$insert into public.students(full_name, session_type) values ('Bogus', 'Online Plus')$$, '23503');
 select pg_temp.fails($$insert into public.enrollments(student_id, session_type) values ('11700000-0000-4000-8000-0000000000c9', 'Online Plus')$$, '23514');
 select pg_temp.ok((select pg_get_constraintdef(oid) from pg_constraint where conname = 'notifications_type_check')
   like '%''general''::text, ''online_lesson_cancelled''::text, ''online_lesson_rescheduled''::text]%', 'notification types appended');

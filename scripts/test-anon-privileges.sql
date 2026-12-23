@@ -130,4 +130,33 @@ select pg_temp.denied($q$select public.get_referral_breakdown()$q$,'Forbidden');
 reset role;
 \echo PASS behaviour: anon refused on the tables, the sequence and both functions; director and receptionist unchanged
 
+-- ===== F. Editable lists (149): anon executes nothing of 149 and holds nothing on its tables.
+do $$
+declare bad text;
+begin
+ perform pg_temp.ok(not has_schema_privilege('anon','lists_security','usage') and not has_schema_privilege('public','lists_security','usage'),
+  'no usage on lists_security for anon or PUBLIC');
+ select string_agg(p.oid::regprocedure::text,', ') into bad from pg_proc p
+ where p.pronamespace='lists_security'::regnamespace and has_function_privilege('anon',p.oid,'execute');
+ perform pg_temp.ok(bad is null,'lists_security function executable by anon: '||coalesce(bad,''));
+ select string_agg(f,', ') into bad from unnest(array['public.get_centre_lists()','public.get_centre_list_usage()',
+  'public.centre_default_programme()','public.catalogue_add_programme(jsonb)','public.catalogue_delete_programme(text,bigint)',
+  'public.catalogue_add_level(text,bigint,text)','public.catalogue_save_level(text,text,bigint,jsonb)',
+  'public.catalogue_remove_level(text,text,bigint)','public.catalogue_add_age_band(jsonb)','public.catalogue_save_age_band(text,bigint,jsonb)',
+  'public.catalogue_delete_age_band(text,bigint)','public.catalogue_add_term(jsonb)','public.catalogue_save_term(text,bigint,jsonb)',
+  'public.catalogue_delete_term(text,bigint)']) f where has_function_privilege('anon',f::regprocedure,'execute');
+ perform pg_temp.ok(bad is null,'149 function executable by anon: '||coalesce(bad,''));
+ select string_agg(t,', ') into bad from unnest(array['public.levels','public.age_bands','public.terms']) t
+ where has_table_privilege('anon',t,'select, insert, update, delete, truncate, references, trigger, maintain')
+    or has_table_privilege('public',t,'select, insert, update, delete, truncate, references, trigger, maintain');
+ perform pg_temp.ok(bad is null,'149 table privilege for anon or PUBLIC: '||coalesce(bad,''));
+end $$;
+set local role anon;
+select set_config('request.jwt.claims','{"role":"anon"}',true);
+select pg_temp.denied($q$select public.get_centre_lists()$q$,'permission denied for function get_centre_lists');
+select pg_temp.denied($q$select 1 from public.levels limit 1$q$,'permission denied for table levels');
+select pg_temp.denied($q$select 1 from public.terms limit 1$q$,'permission denied for table terms');
+reset role;
+\echo PASS editable lists (149): anon executes nothing of 149 and holds no privilege on levels, age_bands and terms
+
 rollback;

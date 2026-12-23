@@ -25,13 +25,73 @@
     "receptionist": "open",
     "md5": "0c249394517684153e41d89a1b78643a"
   },
+  "catalogue_add_age_band(p_data jsonb)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "2f84d93b76516759ed456edf9125e30b"
+  },
+  "catalogue_add_level(p_programme text, p_expected_version bigint, p_level text)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "63f431c8e4989c11e23d69f1db310c53"
+  },
+  "catalogue_add_programme(p_data jsonb)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "086d5a8ac8edcb96c7e1ed4c289a7de7"
+  },
+  "catalogue_add_term(p_data jsonb)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "2293646270a4e587945afd20ff0e7954"
+  },
+  "catalogue_delete_age_band(p_code text, p_expected_version bigint)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "ad311288ae7a0c7518a4b033ff792131"
+  },
+  "catalogue_delete_programme(p_code text, p_expected_version bigint)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "f3ba85416e260d03397cf165d0d0017e"
+  },
+  "catalogue_delete_term(p_name text, p_expected_version bigint)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "db7f1705261762bcb4f0e0c96a981e6f"
+  },
+  "catalogue_remove_level(p_programme text, p_level text, p_expected_version bigint)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "a1c5234bb0adc49093a72dd8a4b7e109"
+  },
+  "catalogue_save_age_band(p_code text, p_expected_version bigint, p_changes jsonb)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "2b89c33633d7a8e4c13794813ab95f2d"
+  },
+  "catalogue_save_level(p_programme text, p_level text, p_expected_version bigint, p_changes jsonb)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "b79c5a081730d905b7bed071fb20cecc"
+  },
   "catalogue_save_programme(p_code text, p_expected_version bigint, p_changes jsonb)": {
     "gate": "roles:director",
     "receptionist": "locked"
   },
+  "catalogue_save_term(p_name text, p_expected_version bigint, p_changes jsonb)": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "fc595f2d8988df884397cbc191ff42d8"
+  },
   "catalogue_set_price(p_programme text, p_school_year text, p_amount numeric, p_label text, p_expected_price_id uuid)": {
     "gate": "roles:director",
     "receptionist": "locked"
+  },
+  "centre_default_programme()": {
+    "gate": "manual",
+    "receptionist": "open",
+    "md5": "717012fa7b8f34e982ed4c6e1bea2450"
   },
   "centre_school_year(p_date date)": {
     "gate": "invoker",
@@ -411,6 +471,16 @@
   "get_catalogue()": {
     "gate": "roles:admin,director,receptionist",
     "receptionist": "open"
+  },
+  "get_centre_list_usage()": {
+    "gate": "manual",
+    "receptionist": "locked",
+    "md5": "e8ca3bfc4d8bfb136dd48749b5bb660d"
+  },
+  "get_centre_lists()": {
+    "gate": "manual",
+    "receptionist": "open",
+    "md5": "50ef988702a17d1a092fa51746261585"
   },
   "get_finance_charge_summary()": {
     "gate": "finance_staff",
