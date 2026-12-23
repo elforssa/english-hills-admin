@@ -105,6 +105,10 @@ export function extractTree(ref) {
 export const logoBytes = () => readFileSync(join(ROOT, 'scripts/fixtures/eh-logo.png'));
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
+// The seed lists every bundled screen reads through its lists provider (plan EDL-r2).
+export const SEED_LISTS = (await import('../src/lib/lists/centreLists.mjs')).listsFromAnswer(JSON.parse(readFileSync(join(ROOT, 'scripts/fixtures/english-hills-lists.json'), 'utf8')));
+globalThis.__centreLists = SEED_LISTS;
+
 // ── Bundling with stubs ────────────────────────────────────────────────────────
 const STUBS = {
   sonner: 'export const toast = { error: (...a) => (globalThis.__toasts ||= []).push(["error", ...a]), success: (...a) => (globalThis.__toasts ||= []).push(["success", ...a]) };',
@@ -120,6 +124,8 @@ const STUBS = {
   '@/lib/query-client': 'export const queryClientInstance = { invalidateQueries() {} };',
   '@/lib/cacheInvalidation.mjs': 'export const invalidateAfterFinance = () => {};',
   '@/lib/centre/CentreProvider': 'export const useCentre = () => globalThis.__centre; export const useSetCentre = () => () => {};',
+  // The centre's lists (plan EDL-r2): the seed lists, set below (scripts/fixtures/english-hills-lists.json).
+  '@/lib/lists/CentreListsProvider': 'export const useCentreLists = () => globalThis.__centreLists; export const useRefreshCentreLists = () => () => {};',
   '@tanstack/react-query': 'export const useQuery = (options) => (globalThis.__useQuery ? globalThis.__useQuery(options) : { data: undefined, isLoading: true }); export const useQueryClient = () => ({ invalidateQueries() {}, setQueryData() {} });',
   // Effects never run in server rendering; useState takes the page's state values in its own order.
   react: 'const R = require(globalThis.__REACT_PATH); module.exports = { ...R, useEffect() {}, useLayoutEffect() {}, useState(init) { const q = globalThis.__stateQueue; return [q && q.length ? q.shift() : (typeof init === "function" ? init() : init), () => {}]; } };',

@@ -4,6 +4,9 @@ import { resolve } from 'node:path';
 import jsPDFPackage from 'jspdf';
 import { buildReceiptPDF } from '../src/lib/receiptPdf.js';
 import { receiptBranding } from '../src/lib/receiptTemplate.mjs';
+import { listsFromAnswer } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): the programme name on the receipt comes from the centre's lists.
+const LISTS = listsFromAnswer(JSON.parse((await import('node:fs')).readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
 
 const { jsPDF } = jsPDFPackage;
 const root = resolve(import.meta.dirname, '..');
@@ -41,7 +44,7 @@ const receipt = {
   void_reason: 'Annulation synthétique pour contrôler la conservation des montants historiques et la visibilité de la mention ANNULÉ.',
   statut_paiement: 'Acompte versé',
 };
-buildReceiptPDF(doc, receipt, { logoData, branding });
+buildReceiptPDF(doc, receipt, { logoData, branding, lists: LISTS });
 assert.equal(doc.getNumberOfPages(), 1, 'Even long internal notes and cancellation reasons must never add a client page');
 
 const outputPath = resolve(outputDir, 'receipt-a5-synthetic-qa.pdf');

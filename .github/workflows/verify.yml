@@ -104,6 +104,8 @@ jobs:
         run: node scripts/test-receipt-template.mjs
       - name: Receipt e-mail function on Node — recorded e-mails with the seed, unreadable identity or settings send nothing, a second centre (RTP-r1; Production runs Deno, review note 3)
         run: node scripts/test-receipt-email-function.mjs
+      - name: Centre lists in the application — every picker, default, helper, receipt line and report row equals the base recordings with the seed; loading and unreadable lists refuse; a second centre; the lists ratchet (EDL-r2 PR 2)
+        run: npm run test:lists
       - name: Resolve Playwright version
         id: playwright
         run: echo "version=$(node -p "require('playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -606,6 +608,7 @@ jobs:
           node scripts/test-lists-seed.mjs
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-lists-149.sql
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-lists-follows.sql
+          psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-lists-retired-level.sql
           psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-lists-equivalence.sql
           node scripts/test-lists-second-centre.mjs
           python3 scripts/test-lists-concurrency.py

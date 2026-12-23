@@ -11,6 +11,9 @@ import {
 } from '../src/lib/finance/paymentPanel.mjs';
 import { enrollmentFailure } from '../src/lib/crm/enrollmentErrors.mjs';
 import { taskTitle } from '../src/lib/crm/presentation.mjs';
+import { listsFromAnswer as listsFromSeed } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): English Hills' values now reach the code through the centre's lists.
+const LISTS = listsFromSeed(JSON.parse((await import('node:fs')).readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
 
 let count = 0;
 const test = (name, fn) => { fn(); count += 1; };
@@ -96,9 +99,9 @@ test('duplicate rule mirror (§6.1): same charge, or mine within 2 minutes', () 
   assert.equal(duplicateRule({ ...base, voided_at: 'x' }, ctx), null, 'a voided receipt is not a duplicate');
   assert.equal(duplicateRule({ ...base, student_id: 't' }, ctx), null);
   assert.ok(DUPLICATE_REASON.same_charge && DUPLICATE_REASON.recent_by_you);
-  assert.equal(duplicateLine({ receipt_number: 'EH-2026-00430', date: '2026-11-25', amount: 500, service_description: 'Yearly · 2026/2027' }),
+  assert.equal(duplicateLine({ receipt_number: 'EH-2026-00430', date: '2026-11-25', amount: 500, service_description: 'Yearly · 2026/2027' }, LISTS),
     'Reçu N° EH-2026-00430 · 25/11/2026 · 500 MAD · Programme annuel · 2026/2027', 'the stored code reads in French (§5.4)');
-  assert.match(balanceLine(legacy), /^Ancien solde · reste 900 MAD$/);
+  assert.match(balanceLine(legacy, LISTS), /^Ancien solde · reste 900 MAD$/);
   assert.equal(mad(1500.5), `${new Intl.NumberFormat('fr-MA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(1500.5)} MAD`, 'as receiptFinance.money');
   assert.equal(mad(500), '500 MAD');
 });
@@ -145,7 +148,7 @@ assert.match(wizard, /crm_reserve_without_payment/, 'the wizard offers « Réser
 assert.match(wizard, /charge_id: f\.charge/, '« Encaisser sur cet engagement » sends the commitment');
 assert.match(wizard, /new_session: true/, '« Nouvelle session » is explicit');
 assert.match(wizard, /if \(!candidates\.data\?\.total && !birthIssue\) setStep\(2\)/, 'one click for a new learner without matches');
-assert.match(wizard, /getLevelsForSession\(next\)\.includes\(context\.recommended_level\)/, 'the test level is re-filled');
+assert.match(wizard, /levelsFor\(lists, next\)\.includes\(context\.recommended_level\)/, 'the test level is re-filled');
 assert.doesNotMatch(wizard, /function paymentIssue\(/, 'no first-error-only check');
 assert.match(list, /Avec solde/);
 assert.match(list, /charge_balances!receipts_charge_id_fkey!inner\(balance\)/);

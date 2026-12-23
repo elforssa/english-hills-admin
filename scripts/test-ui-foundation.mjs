@@ -8,6 +8,9 @@ import React from 'react';
 import { createRequire } from 'node:module';
 import { financeReadResult, failedRead } from '../src/lib/ui/readResults.mjs';
 import { queryReadState, inquirySummary, answerValue, programmeLabel, DOSSIER_LABELS, ENROLLMENT_LABELS, displayLabel } from '../src/lib/ui/presentation.mjs';
+import { listsFromAnswer as listsFromSeed } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): English Hills' values now reach the code through the centre's lists.
+const LISTS = listsFromSeed(JSON.parse((await import('node:fs')).readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
 const keys=['encaisse','restant','total','count'];
 assert.deepEqual(financeReadResult({data:Object.fromEntries(keys.map(k=>[k,0]))},keys),{state:'ready',data:{encaisse:0,restant:0,total:0,count:0}});
 assert.equal(financeReadResult({error:{message:'denied'},data:{total_encaisse:0}},['total_encaisse']).reason,'rpc-error');
@@ -17,7 +20,7 @@ assert.deepEqual(failedRead({data:{total_encaisse:0}}),{state:'stale',reason:'re
 assert.equal(failedRead({state:'loading'}).state,'error');
 assert.equal(failedRead({scope:'current-period',state:'ready',data:{total_encaisse:0}}).scope,'current-period','refresh failure preserves scope for the next retry');
 for(const [query,options,state] of [[{isPending:true},{},'loading'],[{data:[],isFetching:true},{},'refreshing'],[{data:[],isError:true},{},'stale'],[{isError:true},{},'error'],[{data:[]},{empty:true},'empty'],[{data:[]},{empty:true,filtered:true},'filtered-empty'],[{data:null},{},'unavailable'],[{data:0},{},'ready']]) assert.equal(queryReadState(query,options),state);
-assert.equal(programmeLabel('Yearly'),'Programme annuel');assert.equal(programmeLabel(null),'Programme à préciser');
+assert.equal(programmeLabel('Yearly', LISTS),'Programme annuel');assert.equal(programmeLabel(null, LISTS),'Programme à préciser');
 assert.equal(displayLabel(DOSSIER_LABELS,'Enrolled'),'Inscrit');assert.equal(displayLabel(ENROLLMENT_LABELS,'Confirmed'),'Inscrit — groupe à affecter');assert.equal(displayLabel(DOSSIER_LABELS,'unknown'),'Non précisé');
 const answers=[{label:'Autre',value:'reste accessible'},{label:'Tranche d’âge',display_value:'13–17'},{label:'Déplacement au centre',value:true},{label:'Programme souhaité',value:['Annuel','Adultes']}];
 assert.deepEqual(inquirySummary({answers}).map(a=>answerValue(a)),['13–17','Oui','Annuel · Adultes']);assert.equal(answers.length,4,'summary never mutates full answers');
