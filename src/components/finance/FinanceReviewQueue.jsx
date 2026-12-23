@@ -11,13 +11,15 @@ import { localBusinessDate, money } from '@/lib/receiptFinance';
 import { ROLE_LABELS, addDays, discountReasonLabel, unpaidOriginLabel } from '@/lib/financeCorrections.mjs';
 import { recordHref } from '@/lib/navigation.mjs';
 import { ENROLLMENT_LABELS, displayLabel } from '@/lib/ui/presentation.mjs';
-import { programmeName } from '@/lib/programCatalog.mjs';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { programmeName } from '@/lib/lists/centreLists.mjs';
 import { STATUS as LEAD_STATUS } from '@/lib/crm/presentation.mjs';
 
 const PERIODS = [30, 90, 365];
 
 // Director-only review list (plan PCR-r2 P1.6, EAP D5), read from get_finance_review_queue.
 export default function FinanceReviewQueue() {
+  const lists = useCentreLists();
   // The « CRM » status fragment is CRM only (plan MSW-r2, layer 5).
   const crmOn = isModuleOn(useAuth().modules, 'crm');
   const [days, setDays] = useState(30);
@@ -53,7 +55,7 @@ export default function FinanceReviewQueue() {
           <ReviewList title="Inscriptions confirmées sans paiement actif" empty="Aucune inscription confirmée sans paiement actif." rows={data.unpaid_confirmed}
             render={(row) => <>
               <Link href={recordHref(`/students/${row.student_id}`, '/finance')} className="font-semibold text-primary hover:underline">{row.learner_name}</Link>
-              <span className="text-xs text-muted-foreground"> · {programmeName(row.session_type) || 'Programme non renseigné'} · {row.school_year || 'Année non renseignée'} · {displayLabel(ENROLLMENT_LABELS, row.enrollment_status)}{row.learner_archived ? ' · dossier archivé' : ''}{crmOn && row.lead_status ? ` · CRM ${LEAD_STATUS[row.lead_status] || row.lead_status}${row.lead_review_required ? ' (à vérifier)' : ''}` : ''}</span>
+              <span className="text-xs text-muted-foreground"> · {programmeName(lists, row.session_type) || 'Programme non renseigné'} · {row.school_year || 'Année non renseignée'} · {displayLabel(ENROLLMENT_LABELS, row.enrollment_status)}{row.learner_archived ? ' · dossier archivé' : ''}{crmOn && row.lead_status ? ` · CRM ${LEAD_STATUS[row.lead_status] || row.lead_status}${row.lead_review_required ? ' (à vérifier)' : ''}` : ''}</span>
             </>} />
           <ReviewList title="Remises accordées" empty="Aucune remise sur la période." rows={data.discounts}
             render={(row) => <>
@@ -68,13 +70,13 @@ export default function FinanceReviewQueue() {
           <ReviewList title="Inscriptions confirmées sans aucun paiement" empty="Aucune inscription confirmée sans aucun paiement." rows={data.unpaid_never}
             render={(row) => <>
               <Link href={recordHref(`/students/${row.student_id}`, '/finance')} className="font-semibold text-primary hover:underline">{row.learner_name}</Link>
-              <span className="text-xs text-muted-foreground"> · {programmeName(row.session_type) || 'Programme non renseigné'} · {row.school_year || 'Année non renseignée'} · {displayLabel(ENROLLMENT_LABELS, row.enrollment_status)} · créée le {row.created_on}{row.learner_archived ? ' · dossier archivé' : ''} · Origine : {unpaidOriginLabel(row.origin)}</span>
+              <span className="text-xs text-muted-foreground"> · {programmeName(lists, row.session_type) || 'Programme non renseigné'} · {row.school_year || 'Année non renseignée'} · {displayLabel(ENROLLMENT_LABELS, row.enrollment_status)} · créée le {row.created_on}{row.learner_archived ? ' · dossier archivé' : ''} · Origine : {unpaidOriginLabel(row.origin)}</span>
             </>} />
           <ReviewList title="Inscriptions payées hors rattachement" empty="Aucune inscription payée sur un reçu non rattaché." rows={data.paid_unlinked}
             note="Pour information : l’apprenant a payé sur un reçu non rattaché à l’inscription. Aucune action n’est attendue."
             render={(row) => <>
               <Link href={recordHref(`/students/${row.student_id}`, '/finance')} className="font-semibold text-primary hover:underline">{row.learner_name}</Link>
-              <span className="text-xs text-muted-foreground"> · {programmeName(row.session_type) || 'Programme non renseigné'} · {row.school_year || 'Année non renseignée'} · {displayLabel(ENROLLMENT_LABELS, row.enrollment_status)} · créée le {row.created_on}{row.learner_archived ? ' · dossier archivé' : ''} · {row.receipt_count} reçu{Number(row.receipt_count) > 1 ? 's' : ''} hors rattachement</span>
+              <span className="text-xs text-muted-foreground"> · {programmeName(lists, row.session_type) || 'Programme non renseigné'} · {row.school_year || 'Année non renseignée'} · {displayLabel(ENROLLMENT_LABELS, row.enrollment_status)} · créée le {row.created_on}{row.learner_archived ? ' · dossier archivé' : ''} · {row.receipt_count} reçu{Number(row.receipt_count) > 1 ? 's' : ''} hors rattachement</span>
             </>} />
         </div>}
       </ReadState>

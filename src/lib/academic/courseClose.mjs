@@ -3,10 +3,9 @@
 // hints and thin wrappers over the director commands. The client is injected so the
 // node tests run this code. « Today » is the centre's business date (ADR-014).
 import { centreDate } from '../centreClock.mjs';
-import { COURSE_DATE_PROGRAMMES, isOnlineSessionType, programmeName } from '../programCatalog.mjs';
+import { isOnlineSessionType } from '../programCatalog.mjs';
+import { courseDatesRequired as datesRequired, isIndividualProgramme, programmeName } from '../lists/centreLists.mjs';
 import { isSchoolYear } from '../enrollmentWorkflow.mjs';
-
-export { COURSE_DATE_PROGRAMMES };
 
 export const COURSE_REASON_TEXT = {
   dates_required: 'Renseignez les dates du cours : date de début et date de fin.',
@@ -40,8 +39,9 @@ export function courseErrorMessage(error) {
   return COURSE_REASON_TEXT[reason];
 }
 
-export function courseDatesRequired(sessionType) {
-  return COURSE_DATE_PROGRAMMES.includes(sessionType);
+// The programme's property « dates obligatoires » (programmes.dates_required, migration 149).
+export function courseDatesRequired(sessionType, lists) {
+  return datesRequired(lists, sessionType);
 }
 
 // Q3 = A: 1 June of the first year to 31 August of the second, as 'YYYY-MM-DD'.
@@ -56,13 +56,13 @@ export function courseWindow(schoolYear) {
 // dateDebut, dateFin }): like the database, the required dates are checked on a
 // creation, a change of programme or a date change only, and the window on a creation,
 // a year change or a date change. A programme with optional dates may carry one date.
-export function courseDatesError({ sessionType, schoolYear, dateDebut, dateFin, previous = null }) {
+export function courseDatesError({ sessionType, schoolYear, dateDebut, dateFin, previous = null, lists }) {
   const start = dateDebut || '', end = dateFin || '';
   if (isOnlineSessionType(sessionType)) return start || end ? COURSE_REASON_TEXT.online_dates : '';
   const datesChanged = !previous || (previous.dateDebut || '') !== start || (previous.dateFin || '') !== end;
   const programmeChanged = !previous || previous.sessionType !== sessionType;
   const yearChanged = !previous || previous.schoolYear !== schoolYear;
-  if (courseDatesRequired(sessionType) && (programmeChanged || datesChanged) && (!start || !end)) {
+  if (courseDatesRequired(sessionType, lists) && (programmeChanged || datesChanged) && (!start || !end)) {
     return COURSE_REASON_TEXT.dates_required;
   }
   if (start && end && end < start) return 'La date de fin doit suivre la date de début.';
@@ -73,11 +73,12 @@ export function courseDatesError({ sessionType, schoolYear, dateDebut, dateFin, 
   return '';
 }
 
-// A programme change in the group form: One-to-One forces capacity 1 (Q4 = A); leaving
-// One-to-One gives back the group's own capacity, or the default 12 for a new group.
-export function capacityAfterProgrammeChange({ from, to, capacity, savedCapacity = null, savedProgramme = null }) {
-  if (to === 'One-to-One') return 1;
-  if (from === 'One-to-One') return savedProgramme && savedProgramme !== 'One-to-One' && savedCapacity ? savedCapacity : 12;
+// A programme change in the group form: an individual course (programmes.individual) forces
+// capacity 1 (Q4 = A); leaving one gives back the group's own capacity, or the default 12 for a new group.
+export function capacityAfterProgrammeChange({ from, to, capacity, savedCapacity = null, savedProgramme = null, lists }) {
+  const individual = code => isIndividualProgramme(lists, code);
+  if (individual(to)) return 1;
+  if (individual(from)) return savedProgramme && !individual(savedProgramme) && savedCapacity ? savedCapacity : 12;
   return capacity;
 }
 
@@ -94,9 +95,9 @@ export function courseDatesLabel(group) {
   return start ? `À partir du ${start}` : '';
 }
 
-// Q4 = A: a neutral name, never the learner's (OA3).
-export function oneToOneGroupName(level, dateDebut) {
-  return ['Cours individuel', level || '', formatCourseDate(dateDebut)].filter(Boolean).join(' · ');
+// Q4 = A: a neutral name, never the learner's (OA3): the programme's name, the level, the start.
+export function oneToOneGroupName(level, dateDebut, programmeTitle) {
+  return [programmeTitle || '', level || '', formatCourseDate(dateDebut)].filter(Boolean).join(' · ');
 }
 
 // The closed state of a course: in person, the closed mark; online, the online close.
@@ -179,9 +180,9 @@ export function yearCloseHasWork(preview) {
   return Number(preview?.to_end || 0) > 0 || Number(preview?.groups_to_mark || 0) > 0;
 }
 // A by-programme count ({ "Mise à niveau": 3, "Summer Camp": 1 }) as « Mise à niveau 3, Summer Camp 1 ».
-export function programmeBreakdown(byProgramme) {
+export function programmeBreakdown(byProgramme, lists) {
   return Object.entries(byProgramme || {}).filter(([, n]) => Number(n) > 0)
-    .sort(([a], [b]) => a.localeCompare(b, 'fr')).map(([programme, n]) => `${programmeName(programme)} ${Number(n)}`).join(', ');
+    .sort(([a], [b]) => a.localeCompare(b, 'fr')).map(([programme, n]) => `${programmeName(lists, programme)} ${Number(n)}`).join(', ');
 }
 
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;

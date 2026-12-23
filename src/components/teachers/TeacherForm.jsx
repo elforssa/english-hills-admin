@@ -7,7 +7,8 @@ import { entities, integrations } from '@/lib/entities';
 import { toast } from 'sonner';
 import { ArrowLeft, Upload } from 'lucide-react';
 import StorageImage from '@/components/StorageImage';
-import { ADULT_LEVELS, LEGACY_LEVELS, YEARLY_LEVELS } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { teacherLevelSections } from '@/lib/lists/centreLists.mjs';
 import { invalidateAfterLearnerSave } from '@/lib/cacheInvalidation.mjs';
 import { getBrowserClient } from '@/lib/supabase';
 import { getTeacherOperations } from '@/lib/teacher-directory';
@@ -24,13 +25,10 @@ const CERTS = ['CELTA','DELTA','TKT','Licence','Master','Autre'];
 // them, and any other column this form does not edit, out of every insert and update.
 // scripts/test-teacher-pay-fields-145-upgrade.mjs reads this list.
 const DIRECTION_FIELDS = ['full_name', 'telephone', 'email', 'contract_type', 'certifications', 'niveaux_autorises', 'photo_url', 'notes'];
-const LEVEL_SECTIONS = [
-  ['Yearly', YEARLY_LEVELS],
-  ['Adults', ADULT_LEVELS],
-  ['Autres programmes', LEGACY_LEVELS],
-];
 
 export default function TeacherForm() {
+  // The allowed levels, in sections built from the centre's lists (plan EDL-r2).
+  const lists = useCentreLists();
   const params = useParams();
   const id = params?.id;
   const router = useRouter();
@@ -172,7 +170,7 @@ export default function TeacherForm() {
           <div className="col-span-2">
             <label className={labelClass}>Niveaux autorisés</label>
             <div className="space-y-3 mt-2">
-              {LEVEL_SECTIONS.map(([session, levels]) => (
+              {teacherLevelSections(lists).map(([session, levels]) => (
                 <div key={session}>
                   <p className="text-xs font-medium text-muted-foreground mb-1.5">{session}</p>
                   <div className="flex gap-2 flex-wrap">

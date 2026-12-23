@@ -9,7 +9,9 @@ import SkeletonTable from '@/components/ui/SkeletonTable';
 import { exportToCsv } from '@/utils/exportCsv';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { getLevelsForSession } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import ListsNotice from '@/lib/lists/ListsNotice';
+import { currentTerm, defaultProgramme, levelsFor, listsRefusal, termNames } from '@/lib/lists/centreLists.mjs';
 import PersonLink from '@/components/PersonLink';
 import { useAuth } from '@/context/AuthContext';
 import { finalGrade, parseGrade } from '@/lib/assessmentGrades.mjs';
@@ -23,14 +25,18 @@ const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
 
 function AssessmentModal({ assessment, students, groups, enrollments = [], onSave, onClose }) {
+  const lists = useCentreLists();
   const [form, setForm] = useState(assessment || {
-    student_id: '', group_id: '', terme: 'Sept–Déc', note_oral: '', note_ecrit: '', note_devoirs: '',
+    student_id: '', group_id: '', terme: currentTerm(lists), note_oral: '', note_ecrit: '', note_devoirs: '',
     poids_oral: 40, poids_ecrit: 30, poids_devoirs: 30, niveau_actuel: 'A1', niveau_cible: 'A2', commentaire: '',
   });
   const [saving, setSaving] = useState(false);
+  // A new assessment opened before the lists arrived: the current term once they are read (plan
+  // EDL-r2). An existing assessment keeps its stored term, empty included, as at the base.
+  useEffect(() => { if (!assessment && currentTerm(lists)) setForm(f => (f.terme ? f : { ...f, terme: currentTerm(lists) })); }, [assessment, lists]);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const selectedGroup = groups.find(group => group.id === form.group_id);
-  const availableLevels = getLevelsForSession(selectedGroup?.session_type || 'Yearly', form.niveau_actuel);
+  const availableLevels = levelsFor(lists, selectedGroup?.session_type || defaultProgramme(lists), form.niveau_actuel);
 
   // ACA-9: a 0 is kept as 0; only an empty field is no grade.
   const noteFinale = () => finalGrade(form).toFixed(1);
@@ -39,6 +45,7 @@ function AssessmentModal({ assessment, students, groups, enrollments = [], onSav
   const learnerOptions = members ? students.filter(s => members.has(s.id) || s.id === form.student_id) : students;
 
   const handleSubmit = async (ev) => {
+    if (listsRefusal(lists)) { ev.preventDefault(); toast.error(listsRefusal(lists)); return; }
     ev.preventDefault();
     setSaving(true);
     const data = {
@@ -74,6 +81,7 @@ function AssessmentModal({ assessment, students, groups, enrollments = [], onSav
           <DialogTitle>{form.id ? "Modifier l'évaluation" : 'Nouvelle évaluation'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
+          <ListsNotice lists={lists} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className={labelClass}>Apprenant *</label>
@@ -95,7 +103,7 @@ function AssessmentModal({ assessment, students, groups, enrollments = [], onSav
             <div>
               <label className={labelClass}>Terme</label>
               <select className={inputClass} value={form.terme} onChange={e => set('terme', e.target.value)}>
-                {['Sept–Déc','Jan–Mar','Avr–Juin','Été'].map(t => <option key={t}>{t}</option>)}
+                {termNames(lists, form.terme).map(t => <option key={t}>{t}</option>)}
               </select>
             </div>
             <div>
@@ -143,6 +151,7 @@ export default function AssessmentsPage() {
 }
 
 function Assessments({ role }) {
+  const lists = useCentreLists();
   // Teachers correct grades; deletion is management only (Q2 = A).
   const canDelete = hasCapability(role, 'canDeleteAcademicRecords');
   // Item 16: the CSV export stays with management and teachers (reception: screen only).
@@ -230,7 +239,7 @@ function Assessments({ role }) {
         />
         <select className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={filterTerme} onChange={e => setFilterTerme(e.target.value)}>
           <option value="">Tous les termes</option>
-          {['Sept–Déc','Jan–Mar','Avr–Juin','Été'].map(t => <option key={t}>{t}</option>)}
+          {termNames(lists).map(t => <option key={t}>{t}</option>)}
         </select>
       </div>
       <div className="bg-card border border-border rounded-lg overflow-hidden">

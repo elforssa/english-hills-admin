@@ -10,7 +10,8 @@ import { STICKY_DIALOG } from './DialogStickyFooter';
 import { FormFooter, control, useDirtyClose, useReturnFocus } from './NextActionDialog';
 import { useCrmCommand } from './useCrmCommand';
 import { ORIGINS, SELECTABLE_ORIGINS, originLabel, originNeedsReferrer } from '@/lib/catalogue.mjs';
-import { programmeName } from '@/lib/programCatalog.mjs';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { programmeName } from '@/lib/lists/centreLists.mjs';
 import { prospectProgrammes, useCatalogue } from '@/lib/useCatalogue';
 
 // « Modifier la fiche » (RWR-r5 §5.3, crm_update_prospect): contact and learner fields,
@@ -49,6 +50,7 @@ function initialValues(lead) {
 }
 
 export default function ProspectEditDialog({ lead, onClose }) {
+  const lists = useCentreLists();
   const [start] = useState(() => initialValues(lead));
   const [values, setValues] = useState(start);
   const command = useCrmCommand();
@@ -89,7 +91,7 @@ export default function ProspectEditDialog({ lead, onClose }) {
       {FIELDS.map(([key, label, type, max, required]) => <div key={key} className={['display_name', 'learner_name', 'program_interest_text', 'email'].includes(key) ? 'sm:col-span-2' : ''}><FormField label={label}>
         <input className={control} type={type} maxLength={max} required={required} min={type === 'number' ? 0 : undefined} max={type === 'number' ? 120 : undefined}
           value={values[key] ?? ''} onChange={e => set(key, e.target.value)} /></FormField></div>)}
-      <FormField label="Programme"><select className={control} value={values.session_type} onChange={e => set('session_type', e.target.value)}><option value="">À préciser</option>{prospectProgrammes(catalogue.data, start.session_type).map(code => <option key={code} value={code}>{programmeName(code)}</option>)}</select></FormField>
+      <FormField label="Programme"><select className={control} value={values.session_type} onChange={e => set('session_type', e.target.value)}><option value="">À préciser</option>{prospectProgrammes(catalogue.data, start.session_type, lists).map(code => <option key={code} value={code}>{programmeName(lists, code)}</option>)}</select></FormField>
       {lead.origin_editable === false
         ? <FormField label="Origine" help="Celle de son formulaire (Meta ou site web) : elle ne se modifie pas."><input className={control} disabled value={originLabel(lead.origin_code)} /></FormField>
         : <FormField label="Origine"><select className={control} value={values.origin_code} onChange={e => set('origin_code', e.target.value)}><option value="">Non renseignée</option>{[...SELECTABLE_ORIGINS, ...ORIGINS.filter(o => !o.selectable && o.code === start.origin_code)].map(o => <option key={o.code} value={o.code}>{o.label}</option>)}</select></FormField>}

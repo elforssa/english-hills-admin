@@ -5,6 +5,9 @@ import {
   jobsToHandle, metaConnection, pollingStatus, retirePlan, rpcErrorMessage, spendFreshness, websiteForms,
 } from '../src/lib/crm/intakeAdmin.mjs';
 import { ratioGuard, ratioGuardNote } from '../src/lib/crm/funnel.mjs';
+import { listsFromAnswer as listsFromSeed } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): English Hills' values now reach the code through the centre's lists.
+const LISTS = listsFromSeed(JSON.parse((await import('node:fs')).readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
 
 const DAY = 86400000;
 const now = Date.parse('2026-10-24T08:00:00Z');
@@ -69,24 +72,24 @@ assert.deepEqual(copyFromMapping(null), {});
 const draft = { form_key: ' 987654321 ', form_name: ' Rentrée ', field_map: { contact_name: 'full_name', phone: ' phone_number ', email: '' },
   question_labels: { q: 'Question' }, option_labels: {}, learner_policy: 'required', default_session_type: 'Adults',
   default_program_interest_text: '', effective_from: iso(-30) };
-const built = buildPublishPayload(meta, draft, [], now);
+const built = buildPublishPayload(meta, draft, [], now, LISTS);
 assert.equal(built.p_connection, 'meta-1');
 assert.deepEqual(Object.keys(built).sort(), ['p_connection', 'p_data']);
 assert(Object.keys(built.p_data).every(k => PUBLISH_KEYS.includes(k)));
 assert.deepEqual(built.p_data, { form_key: '987654321', form_name: 'Rentrée', field_map: { contact_name: 'full_name', phone: 'phone_number' },
   question_labels: { q: 'Question' }, option_labels: {}, learner_policy: 'required', default_session_type: 'Adults', effective_from: iso(-30) });
 assert(!JSON.stringify(built).includes('page') && !JSON.stringify(built).includes('TOKEN'));
-for (const connection of [website, null, { ...meta, provider: undefined }]) assert(buildPublishPayload(connection, draft, [], now).errors);
-for (const form_key of ['', 'abc', '12a', '1'.repeat(33), '-1', '1.5']) assert(buildPublishPayload(meta, { ...draft, form_key }, [], now).errors, form_key);
-assert(!buildPublishPayload(meta, { ...draft, form_key: '1'.repeat(32) }, [], now).errors);
-assert(buildPublishPayload(meta, { ...draft, form_name: 'x'.repeat(201) }, [], now).errors);
-assert(buildPublishPayload(meta, { ...draft, field_map: { unknown: 'x' } }, [], now).errors);
-assert(buildPublishPayload(meta, { ...draft, field_map: { phone: 'x'.repeat(101) } }, [], now).errors);
-assert(buildPublishPayload(meta, { ...draft, default_session_type: 'Kids' }, [], now).errors);
-assert(buildPublishPayload(meta, { ...draft, learner_policy: 'maybe' }, [], now).errors);
-assert(buildPublishPayload(meta, { ...draft, question_labels: null }, [], now).errors);
-assert(buildPublishPayload(meta, { ...draft, option_labels: [] }, [], now).errors);
-assert(buildPublishPayload(meta, { ...draft, default_program_interest_text: 'x'.repeat(201) }, [], now).errors);
+for (const connection of [website, null, { ...meta, provider: undefined }]) assert(buildPublishPayload(connection, draft, [], now, LISTS).errors);
+for (const form_key of ['', 'abc', '12a', '1'.repeat(33), '-1', '1.5']) assert(buildPublishPayload(meta, { ...draft, form_key }, [], now, LISTS).errors, form_key);
+assert(!buildPublishPayload(meta, { ...draft, form_key: '1'.repeat(32) }, [], now, LISTS).errors);
+assert(buildPublishPayload(meta, { ...draft, form_name: 'x'.repeat(201) }, [], now, LISTS).errors);
+assert(buildPublishPayload(meta, { ...draft, field_map: { unknown: 'x' } }, [], now, LISTS).errors);
+assert(buildPublishPayload(meta, { ...draft, field_map: { phone: 'x'.repeat(101) } }, [], now, LISTS).errors);
+assert(buildPublishPayload(meta, { ...draft, default_session_type: 'Kids' }, [], now, LISTS).errors);
+assert(buildPublishPayload(meta, { ...draft, learner_policy: 'maybe' }, [], now, LISTS).errors);
+assert(buildPublishPayload(meta, { ...draft, question_labels: null }, [], now, LISTS).errors);
+assert(buildPublishPayload(meta, { ...draft, option_labels: [] }, [], now, LISTS).errors);
+assert(buildPublishPayload(meta, { ...draft, default_program_interest_text: 'x'.repeat(201) }, [], now, LISTS).errors);
 assert.deepEqual(CANONICAL_KEYS, ['contact_name', 'phone', 'whatsapp', 'email', 'learner_name', 'learner_age', 'learner_birth_date', 'session_type', 'program_interest_text']);
 
 // D4 effective-date rules.
@@ -102,8 +105,8 @@ assert.match(effectiveFromError(iso(-5), byKey['100'].versions, now), /postérie
 assert.match(effectiveFromError(iso(-6), byKey['100'].versions, now), /postérieure/);
 assert.equal(effectiveFromError(iso(-4.9), byKey['100'].versions, now), null);
 assert.match(effectiveFromError(iso(2), byKey['600'].versions, now), /postérieure/, 'later than the latest version, even a future one');
-assert(buildPublishPayload(meta, { ...draft, effective_from: iso(-91) }, [], now).errors);
-assert(buildPublishPayload(meta, { ...draft, effective_from: iso(-6) }, byKey['100'].versions, now).errors);
+assert(buildPublishPayload(meta, { ...draft, effective_from: iso(-91) }, [], now, LISTS).errors);
+assert(buildPublishPayload(meta, { ...draft, effective_from: iso(-6) }, byKey['100'].versions, now, LISTS).errors);
 
 // Jobs to handle and the retry predicate (crm_retry_meta_job: blocked/retry, attempts < 8).
 const jobs = [

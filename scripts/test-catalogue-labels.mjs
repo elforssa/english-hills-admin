@@ -1,12 +1,21 @@
 // RWR-r5 PR B2 (§5.4, migration 140): the JavaScript catalogues equal the seed of
 // migration 140 (programmes and their levels, origins, close reasons), the receipt e-mail
 // carries the same programme labels, and the close menus cover every reason offered.
+// Plan EDL-r2 (PR 2): the programmes are the centre's lists (migration 149); English Hills' values
+// live in the seed fixture scripts/fixtures/english-hills-lists.json, checked here against the 140
+// seed, and the e-mail reads the names from get_centre_lists() (no copy of its own).
 //   node scripts/test-catalogue-labels.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LEVELS_BY_SESSION, PROGRAMMES, PROGRAMME_LABELS, SESSION_TYPES, programmeName, serviceLine } from '../src/lib/programCatalog.mjs';
+import { levelsFor, listsFromAnswer, programmeName as listName, serviceLine as listLine, sessionTypes } from '../src/lib/lists/centreLists.mjs';
 import { CLOSE_MENU, CLOSE_REASONS, NOT_INTERESTED_WHY, ORIGINS, REFERRAL_ORIGINS, closeChoice, studentOriginCode } from '../src/lib/catalogue.mjs';
 import * as emailLabels from '../supabase/functions/sendReceiptEmail/programmeLabels.mjs';
+
+const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8'));
+const LISTS = listsFromAnswer(FIXTURE);
+const catalogue = LISTS.programmes.filter(p => p.system_line !== 'history');
+const programmeName = code => listName(LISTS, code);
+const serviceLine = text => listLine(LISTS, text);
 
 const migration = readFileSync(new URL('../supabase/migrations/140_catalogues.sql', import.meta.url), 'utf8');
 // The rows of `insert into public.<table>(…) values (…), (…) on conflict`, as arrays of literals.
@@ -23,9 +32,10 @@ function seed(table) {
 
 // Programmes: same codes, order, labels, audience and flags as the seed.
 const programmes = seed('programmes');
-assert.deepEqual(PROGRAMMES.map(p => [p.code, p.label, p.audience, p.crmSelectable, p.enrollable]),
-  programmes.map(p => [p.code, p.label_fr, p.audience, p.crm_selectable, p.enrollable]), 'programmes: JS = seed');
-assert.deepEqual([...SESSION_TYPES].sort(), programmes.map(p => p.code).sort(), 'every programme is a session type');
+const byCode = (a, b) => a[0].localeCompare(b[0]);
+assert.deepEqual(catalogue.map(p => [p.code, p.label, p.audience, p.crm_selectable, p.enrollable]).sort(byCode),
+  programmes.map(p => [p.code, p.label_fr, p.audience, p.crm_selectable, p.enrollable]).sort(byCode), 'programmes: seed fixture = 140 seed');
+assert.deepEqual([...sessionTypes(LISTS)].sort(), programmes.map(p => p.code).sort(), 'every programme is a session type');
 assert.equal(programmeName('Summer Camp'), 'Stage d’été');
 assert.equal(programmeName('Legacy'), 'Ancien solde');
 assert.equal(programmeName('Texte libre'), 'Texte libre', 'an unknown value is shown as stored');
@@ -38,7 +48,7 @@ const arrays = [...levelBlock.matchAll(/array\[([^\]]*)\]/g)].map(m => [...m[1].
 assert.equal(arrays.length, 3);
 for (const code of programmes.map(p => p.code)) {
   const expected = code === 'Yearly' ? arrays[0] : code === 'Adults' ? arrays[1] : arrays[2];
-  assert.deepEqual(LEVELS_BY_SESSION[code], expected, `levels of ${code}: JS = seed`);
+  assert.deepEqual(levelsFor(LISTS, code), expected, `levels of ${code}: seed fixture = 140 seed`);
 }
 
 // Origins.
@@ -67,8 +77,12 @@ assert.throws(() => closeChoice({ reason: 'not_interested', why: 'not_interested
 assert.throws(() => closeChoice({ reason: 'other' }), /Précisez/);
 assert.throws(() => closeChoice({}), /^Error: Choisissez le motif/);
 
-// The receipt e-mail (deployed on its own) carries the same labels.
-assert.deepEqual(emailLabels.PROGRAMME_LABELS, PROGRAMME_LABELS, 'sendReceiptEmail labels = programCatalog');
-assert.equal(emailLabels.serviceLine('Adults · 2026/2027'), 'Adultes · 2026/2027');
+// The receipt e-mail (deployed on its own) reads the same names from get_centre_lists().
+assert.equal(emailLabels.PROGRAMME_LABELS, undefined, 'sendReceiptEmail carries no label copy');
+const email = emailLabels.programmeReaders(emailLabels.programmeLabelsFrom(FIXTURE));
+for (const p of LISTS.programmes) assert.equal(email.programmeName(p.code), programmeName(p.code), `e-mail name of ${p.code} = application`);
+assert.equal(email.serviceLine('Adults · 2026/2027'), 'Adultes · 2026/2027');
+assert.equal(email.serviceLine('Autre · Examen · 2026/2027'), serviceLine('Autre · Examen · 2026/2027'));
+assert.throws(() => emailLabels.programmeLabelsFrom(null), /no programme list/);
 
 console.log('PASS catalogue labels: programmes, levels, origins and close reasons equal the 140 seed; e-mail labels equal');

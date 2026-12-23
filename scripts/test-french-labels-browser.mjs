@@ -14,8 +14,8 @@ import { chromium } from '@playwright/test';
 import { assertLocalFeatureBranch } from './lib/assert-local-feature-branch.mjs';
 import { LIVE_POLICY, createStaff, localEnv, q, sql } from './lib/crm-next-action-local.mjs';
 import { removeStaffAndPayments } from './lib/desk-payments-local.mjs';
-import { PROGRAMME_LABELS } from '../src/lib/programCatalog.mjs';
-import { AGE_CATEGORY_LABELS, DOSSIER_LABELS, ENROLLMENT_LABELS } from '../src/lib/ui/presentation.mjs';
+import { readFileSync } from 'node:fs';
+import { DOSSIER_LABELS, ENROLLMENT_LABELS } from '../src/lib/ui/presentation.mjs';
 import { STATUS } from '../src/lib/crm/presentation.mjs';
 import { CLOSE_REASON_LABELS, ORIGIN_LABELS } from '../src/lib/catalogue.mjs';
 
@@ -26,6 +26,11 @@ const rpc = (id, name, data) => JSON.parse(sql(`${as(id)}select public.crm_${nam
 const phone = () => '06' + String(randomInt(10_000_000, 99_999_999));
 let browser, page, users = [], students = [], group = null, phase = 'setup';
 const errors = [], raw = [];
+// The seed lists (plan EDL-r2): programme and age band names come from the centre's lists;
+// the same code → name pairs as the typed maps of the base commit.
+const SEED = JSON.parse(readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8'));
+const PROGRAMME_LABELS = Object.fromEntries(SEED.programmes.map(p => [p.code, p.label]));
+const AGE_CATEGORY_LABELS = Object.fromEntries(SEED.age_bands.map(b => [b.code, b.label]));
 
 // A code is scanned when its French label differs from it. Origin codes are scanned only
 // when they cannot be an ordinary word or a brand name (« instagram » could be a link).

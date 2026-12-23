@@ -28,13 +28,14 @@ import { currentSchoolYear, fileAwaitsGroup, LIVE_ENROLLMENT_STATUSES } from '@/
 import { closeSchoolYearPreview, programmeBreakdown, yearCloseHasWork } from '@/lib/academic/courseClose.mjs';
 import { PILL_CLASS, PILL_SELECT_CLASS } from '@/lib/ui/pill.mjs';
 import { money } from '@/lib/receiptFinance';
-import { ALL_LEVELS, SESSION_TYPES, getLevelsForSession } from '@/lib/academicPrograms';
 import { listHref, recordHref } from '@/lib/navigation.mjs';
 import { hasCapability } from '@/lib/roleAccess.mjs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { closeSchoolYear, listArchivedStudents, membershipErrorMessage, restoreStudent } from '@/lib/academic/membershipActions.mjs';
 import { invalidateAfterLearnerSave } from '@/lib/cacheInvalidation.mjs';
 import { formatPhoneFr } from '@/lib/phone.mjs';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { ageBandCodes, allLevels, defaultProgramme, levelsFor, sessionTypes } from '@/lib/lists/centreLists.mjs';
 
 // Director (ACA-8): archived files, restored with their enrollments kept Ended.
 function ArchivedStudentsDialog({ onClose, onRestored }) {
@@ -76,6 +77,7 @@ function ArchivedStudentsDialog({ onClose, onRestored }) {
 // counts (to_end), spares the courses that end later and leaves waiting the paid
 // learners whose course has not ended; the database refuses if the count changed.
 function YearCloseDialog({ onClose, onDone }) {
+  const lists = useCentreLists();
   const [year, setYear] = useState(() => { const [start] = currentSchoolYear().split('/'); return `${Number(start) - 1}/${start}`; });
   const [preview, setPreview] = useState(null);
   const [reason, setReason] = useState('');
@@ -112,8 +114,8 @@ function YearCloseDialog({ onClose, onDone }) {
           : <div className="space-y-1 text-sm" role="status">
             <p>{count} inscription(s) active(s) seront terminées. Les apprenants sans autre inscription deviennent « Ancien apprenant ». Paiements et soldes ne changent pas.</p>
             {Number(preview.kept_in_later_courses) > 0 && <p>{preview.kept_in_later_courses} inscription(s) d’un cours qui se termine plus tard restent en cours.</p>}
-            {waiting > 0 && <p>{waiting} inscription(s) payée(s) sans groupe restent en attente de leur cours ({programmeBreakdown(preview.kept_waiting_unplaced?.by_programme)}) (<Link href="/students?group=unassigned" className="text-primary underline">Groupe à affecter</Link>).</p>}
-            {carried > 0 && <p className="text-amber-700">{carried} inscription(s) payée(s) sans groupe d’une année scolaire précédente attendent toujours un groupe ({programmeBreakdown(preview.carried_over_waiting?.by_programme)}).</p>}
+            {waiting > 0 && <p>{waiting} inscription(s) payée(s) sans groupe restent en attente de leur cours ({programmeBreakdown(preview.kept_waiting_unplaced?.by_programme, lists)}) (<Link href="/students?group=unassigned" className="text-primary underline">Groupe à affecter</Link>).</p>}
+            {carried > 0 && <p className="text-amber-700">{carried} inscription(s) payée(s) sans groupe d’une année scolaire précédente attendent toujours un groupe ({programmeBreakdown(preview.carried_over_waiting?.by_programme, lists)}).</p>}
             <p>{Number(preview.groups_to_mark || 0)} groupe(s) seront marqués clôturés.</p>
           </div>}
         <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Motif *
@@ -127,14 +129,13 @@ function YearCloseDialog({ onClose, onDone }) {
 
 const PAGE_SIZE = 20;
 
-const AGE_CATEGORIES = ['Young Learners (6-12)', 'Teens (13-17)', 'Adults (18+)', 'Corporate'];
 // RWR-r5 §5.4: the source filter is the origin list (a file D4 has not mapped yet
 // is found by its old answer, server side).
 const SOURCES = ORIGINS.map(o => o.code);
 
 // Compact borderless dropdown for editing a single field directly in a table
 // row. `empty` (when provided) renders a "clear" option that maps to null.
-function InlineSelect({ value, options, onChange, empty, label, className = '', base = 'operational-control cursor-pointer', labelOf = programmeLabel }) {
+function InlineSelect({ value, options, onChange, empty, label, className = '', base = 'operational-control cursor-pointer', labelOf }) {
   return (
     <select
       value={value ?? ''}
@@ -149,6 +150,7 @@ function InlineSelect({ value, options, onChange, empty, label, className = '', 
 }
 
 export default function StudentsPage() {
+  const lists = useCentreLists();
   const { role, user } = useAuth();
   const canEditProgramme = hasCapability(role, 'canEditStudentProgramme');
   // RPW-r2 (item 2): without direct learner writes, the reception command saves.
@@ -270,7 +272,7 @@ export default function StudentsPage() {
       {(student.pending_enrollments || []).map(enrollment => (
         <button key={enrollment.id} className="block text-left text-xs font-semibold text-primary hover:underline"
           onClick={() => setPlacement({ student, enrollment })}>
-          Groupe à affecter · {programmeLabel(enrollment.session_type || student.session_type)}{enrollment.school_year ? ` · ${enrollment.school_year}` : ''}
+          Groupe à affecter · {programmeLabel(enrollment.session_type || student.session_type, lists)}{enrollment.school_year ? ` · ${enrollment.school_year}` : ''}
         </button>
       ))}
       {!student.groupe_id && !student.pending_enrollments?.length && (fileAwaitsGroup(student)
@@ -286,7 +288,7 @@ export default function StudentsPage() {
       {student.groupe_id && groupLabel(student)}
       {awaitingGroup.length === 1 && <button className="block text-left text-xs font-semibold text-primary hover:underline"
         onClick={() => setPlacement({ student, enrollment: awaitingGroup[0] })}>
-        Groupe à affecter · {programmeLabel(awaitingGroup[0].session_type || student.session_type)}{awaitingGroup[0].school_year ? ` · ${awaitingGroup[0].school_year}` : ''}
+        Groupe à affecter · {programmeLabel(awaitingGroup[0].session_type || student.session_type, lists)}{awaitingGroup[0].school_year ? ` · ${awaitingGroup[0].school_year}` : ''}
       </button>}
       {awaitingGroup.length > 1 && <button className="text-xs font-semibold text-primary hover:underline"
         onClick={() => setPlacement({ student, choices: awaitingGroup })}>Choisir l’inscription à affecter ({awaitingGroup.length})</button>}
@@ -311,9 +313,9 @@ export default function StudentsPage() {
         Nom: s.full_name,
         Email: s.email || '',
         Téléphone: s.telephone ? formatPhoneFr(s.telephone) : '',
-        Catégorie: s.age_category ? ageCategoryLabel(s.age_category) : '',
+        Catégorie: s.age_category ? ageCategoryLabel(s.age_category, lists) : '',
         Groupe: s.group_name ? `${s.group_name}${Number(s.extra_group_count) > 0 ? ` +${s.extra_group_count}` : ''}` : 'À affecter',
-        Session: s.session_type ? programmeLabel(s.session_type) : '',
+        Session: s.session_type ? programmeLabel(s.session_type, lists) : '',
         Niveau: s.niveau_cefr || '',
         Statut: s.status ? dossierLabel(s.status) : '',
         'Statut paiement': s.payment_status || 'Aucun engagement',
@@ -372,7 +374,7 @@ export default function StudentsPage() {
         </select></FormField></div>
 <div className="min-w-0 flex-1 basis-48"><FormField label="Filtrer par catégorie"><select aria-label="Filtrer par catégorie" className="operational-control" value={filterCat} onChange={e => { setFilterCat(e.target.value); setPage(1); }}>
           <option value="">Toutes catégories</option>
-          {AGE_CATEGORIES.map(c => <option key={c} value={c}>{ageCategoryLabel(c)}</option>)}
+          {ageBandCodes(lists).map(c => <option key={c} value={c}>{ageCategoryLabel(c, lists)}</option>)}
         </select></FormField></div>
 <div className="min-w-0 flex-1 basis-48"><FormField label="Filtrer par affectation de groupe"><select aria-label="Filtrer par affectation de groupe" className="operational-control" value={filterGroup} onChange={e => { setFilterGroup(e.target.value); setPage(1); }}>
           <option value="">Groupes : tous</option>
@@ -380,11 +382,11 @@ export default function StudentsPage() {
         </select></FormField></div>
 <div className="min-w-0 flex-1 basis-48"><FormField label="Filtrer par session"><select aria-label="Filtrer par session" className="operational-control" value={filterSession} onChange={e => { setFilterSession(e.target.value); setPage(1); }}>
           <option value="">Toutes sessions</option>
-          {SESSION_TYPES.map(s => <option key={s} value={s}>{programmeLabel(s)}</option>)}
+          {sessionTypes(lists).map(s => <option key={s} value={s}>{programmeLabel(s, lists)}</option>)}
         </select></FormField></div>
 <div className="min-w-0 flex-1 basis-48"><FormField label="Filtrer par niveau"><select aria-label="Filtrer par niveau" className="operational-control" value={filterLevel} onChange={e => { setFilterLevel(e.target.value); setPage(1); }}>
           <option value="">Tous les niveaux</option>
-          {(filterSession ? getLevelsForSession(filterSession) : ALL_LEVELS).map(l => <option key={l}>{l}</option>)}
+          {(filterSession ? levelsFor(lists, filterSession) : allLevels(lists)).map(l => <option key={l}>{l}</option>)}
         </select></FormField></div>
 <div className="min-w-0 flex-1 basis-48"><FormField label="Filtrer par complétude"><select aria-label="Filtrer par complétude" className="operational-control" value={filterIncomplete ? 'incomplete' : ''} onChange={e => { setFilterIncomplete(e.target.value === 'incomplete'); setPage(1); }}>
           <option value="">Complétude : tous</option>
@@ -417,7 +419,7 @@ export default function StudentsPage() {
                 <div key={s.id} className="flex items-center justify-between bg-card px-3 py-3 hover:bg-muted/40">
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-1.5 break-words text-sm font-semibold [overflow-wrap:anywhere]"><Link data-touch-target href={studentHref(s.id)} className="inline-flex min-h-11 min-w-11 items-center text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{s.full_name}</Link></p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{ageCategoryLabel(s.age_category)} · <ProgrammePill sessionType={s.session_type} /> {s.niveau_cefr ? `· ${s.niveau_cefr}` : ''}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{ageCategoryLabel(s.age_category, lists)} · <ProgrammePill sessionType={s.session_type} /> {s.niveau_cefr ? `· ${s.niveau_cefr}` : ''}</p>
                     {renderGroup(s)}
                     <p className="text-xs text-muted-foreground">{s.telephone ? formatPhoneFr(s.telephone) : '—'}</p>
                     <p className="mt-1 text-xs"><span className={`inline-block whitespace-nowrap rounded-full px-2 py-1 font-semibold ${PAYMENT_STATUS_COLORS[s.payment_status] || PAYMENT_STATUS_COLORS['Aucun engagement']}`}>{s.payment_status || 'Aucun engagement'}</span>{Number(s.payment_balance) > 0 && <span className="ml-2 font-semibold">{money(s.payment_balance)} MAD · solde restant actuel</span>}</p>
@@ -447,14 +449,15 @@ export default function StudentsPage() {
                         <span className="inline-flex min-w-0 max-w-64 flex-wrap items-center gap-1.5 break-words"><Link data-touch-target href={studentHref(s.id)} className="inline-flex min-h-11 min-w-11 items-center text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{s.full_name}</Link></span>
                       </td>
                       {/* §6.4: the category is edited in the file, where it is checked against the programme. */}
-                      <td className="px-3 py-3 text-muted-foreground">{s.age_category ? ageCategoryLabel(s.age_category) : 'Non définie'}</td>
+                      <td className="px-3 py-3 text-muted-foreground">{s.age_category ? ageCategoryLabel(s.age_category, lists) : 'Non définie'}</td>
                       <td className="px-3 py-3 text-muted-foreground">{renderGroup(s)}</td>
                       <td className="px-3 py-3">
                         {/* ACA-7: in a group, programme and level follow the group; edit from the enrollment. */}
                         {canEditProgramme && !s.groupe_id ? <InlineSelect
                           value={s.session_type}
                           label={`Session de ${s.full_name}`}
-                          options={SESSION_TYPES}
+                          options={sessionTypes(lists, s.session_type)}
+                          labelOf={v => programmeLabel(v, lists)}
                           base={PILL_SELECT_CLASS}
                           className={SESSION_TYPE_COLORS[s.session_type] || 'bg-slate-100 text-slate-700'}
                           onChange={v => patchStudentFields(s, { session_type: v, niveau_cefr: null })}
@@ -466,7 +469,8 @@ export default function StudentsPage() {
                         {canEditProgramme && !s.groupe_id ? <InlineSelect
                           value={s.niveau_cefr}
                           label={`Niveau de ${s.full_name}`}
-                          options={getLevelsForSession(s.session_type || 'Yearly', s.niveau_cefr)}
+                          options={levelsFor(lists, s.session_type || defaultProgramme(lists), s.niveau_cefr)}
+                          labelOf={v => v}
                           empty="—"
                           className="font-semibold"
                           onChange={v => patchStudentFields(s, { niveau_cefr: v || null })}
@@ -493,6 +497,7 @@ export default function StudentsPage() {
 }
 
 function EnrollmentChoiceDialog({ student, enrollments, onSelect, onClose }) {
+  const lists = useCentreLists();
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="max-w-md">
       <DialogHeader><DialogTitle>Choisir une inscription pour {student.full_name}</DialogTitle></DialogHeader>
@@ -500,7 +505,7 @@ function EnrollmentChoiceDialog({ student, enrollments, onSelect, onClose }) {
       <div className="space-y-2">
         {enrollments.map(enrollment => <button key={enrollment.id} type="button" className="block w-full rounded-md border border-border p-3 text-left text-sm hover:border-primary"
           onClick={() => onSelect(enrollment)}>
-          <span className="block font-semibold">{displayLabel(ENROLLMENT_LABELS,enrollment.status)} · {programmeLabel(enrollment.session_type || student.session_type)} · {enrollment.level || 'Niveau à définir'}</span>
+          <span className="block font-semibold">{displayLabel(ENROLLMENT_LABELS,enrollment.status)} · {programmeLabel(enrollment.session_type || student.session_type, lists)} · {enrollment.level || 'Niveau à définir'}</span>
           <span className="text-xs text-muted-foreground">{enrollment.school_year || 'Année non renseignée'} · Réf. {enrollment.id.slice(0, 8)}</span>
         </button>)}
       </div>

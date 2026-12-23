@@ -23,12 +23,13 @@ export function isMembership(enrollment) {
 // "Groupe à affecter": a Confirmed (paid) enrollment without a group, or an active
 // learner with no membership and no paid enrollment. A learner-file group still
 // counts as placed until the clean-up backs every one with an enrollment.
-export function studentNeedsGroup(student, enrollments, session = '') {
+// `defaultSession`: the centre's default programme, for a row without one (defaultProgramme(lists)).
+export function studentNeedsGroup(student, enrollments, session = '', defaultSession = '') {
   const own = enrollments.filter(e => e.student_id === student.id);
-  const inSession = e => !session || (e.session_type || student.session_type || 'Yearly') === session;
+  const inSession = e => !session || (e.session_type || student.session_type || defaultSession) === session;
   if (own.some(e => e.status === 'Confirmed' && !e.group_id && inSession(e))) return true;
   if (!ACTIVE_STUDENT_STATUSES.includes(student.status)) return false;
-  if (session && (student.session_type || 'Yearly') !== session) return false;
+  if (session && (student.session_type || defaultSession) !== session) return false;
   return !student.groupe_id && !own.some(isMembership)
     && !own.some(e => e.status === 'Confirmed');
 }

@@ -7,7 +7,10 @@ import { readFileSync } from 'node:fs';
 import { parseClassDays, classDaysText, isoWeekday, meetsOn, initialClassDays, normalizeClassDays } from '../src/lib/academic/classDays.mjs';
 import { ageOn, birthDateProblem, categoryFits, isAdultsProgramme, latestBirthDate, programmeAllowsAge } from '../src/lib/academic/learnerRules.mjs';
 import { displayStatus, levelsForTest, placementError, studentTestActions, testChanges, testStarts } from '../src/lib/academic/placement.mjs';
-import { PROGRAMMES } from '../src/lib/programCatalog.mjs';
+import { listsFromAnswer as listsFromSeed } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): English Hills' values now reach the code through the centre's lists.
+const LISTS = listsFromSeed(JSON.parse((await import('node:fs')).readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
+const PROGRAMMES = LISTS.programmes;
 
 // 1. Class days: the shared fixture.
 const cases = JSON.parse(readFileSync(new URL('./fixtures/class-days-cases.json', import.meta.url), 'utf8'));
@@ -33,11 +36,11 @@ assert.equal(latestBirthDate('2028-02-29'), '2027-02-28', 'as date - interval 1 
 assert.equal(birthDateProblem('', '2026-11-26'), null);
 assert.equal(ageOn('2017-11-27', '2026-11-26'), 8);
 assert.equal(ageOn('2017-11-26', '2026-11-26'), 9);
-assert.ok(!categoryFits('Adults (18+)', 'Yearly') && !categoryFits('Teens (13-17)', 'Adults') && !categoryFits('Corporate', 'Communication Junior'));
-assert.ok(categoryFits('Young Learners (6-12)', 'Yearly') && categoryFits('Teens (13-17)', 'Yearly') && categoryFits('Corporate', 'Adults') && categoryFits('Young Learners (6-12)', 'Other'));
-assert.ok(categoryFits('', 'Yearly') && categoryFits('Adults (18+)', ''), 'an empty side fits');
-assert.deepEqual(PROGRAMMES.filter(p => isAdultsProgramme(p.code)).map(p => p.code), ['Adults', 'Communication Adult']);
-assert.ok(!programmeAllowsAge('Adults', 15) && programmeAllowsAge('Adults', 18) && !programmeAllowsAge('Yearly', 18) && programmeAllowsAge('One-to-One', 40) && programmeAllowsAge('Yearly', null));
+assert.ok(!categoryFits('Adults (18+)', 'Yearly', LISTS) && !categoryFits('Teens (13-17)', 'Adults', LISTS) && !categoryFits('Corporate', 'Communication Junior', LISTS));
+assert.ok(categoryFits('Young Learners (6-12)', 'Yearly', LISTS) && categoryFits('Teens (13-17)', 'Yearly', LISTS) && categoryFits('Corporate', 'Adults', LISTS) && categoryFits('Young Learners (6-12)', 'Other', LISTS));
+assert.ok(categoryFits('', 'Yearly', LISTS) && categoryFits('Adults (18+)', '', LISTS), 'an empty side fits');
+assert.deepEqual(PROGRAMMES.filter(p => isAdultsProgramme(p.code, LISTS)).map(p => p.code), ['Adults', 'Communication Adult']);
+assert.ok(!programmeAllowsAge('Adults', 15, LISTS) && programmeAllowsAge('Adults', 18, LISTS) && !programmeAllowsAge('Yearly', 18, LISTS) && programmeAllowsAge('One-to-One', 40, LISTS) && programmeAllowsAge('Yearly', null, LISTS));
 console.log('PASS learner files: birth date bounds, age, category vs programme, adults programmes');
 
 // 3. Level tests.
@@ -52,9 +55,9 @@ assert.deepEqual(studentTestActions(planned, at('2026-11-30T12:00:00Z')), { move
 assert.deepEqual(studentTestActions(planned, at('2026-12-01T10:05:00Z')), { move: false, cancel: true, absent: true, result: true }, 'after the start');
 assert.deepEqual(studentTestActions({ ...planned, status: 'Résultat saisi' }, at('2026-12-02T00:00:00Z')), { move: false, cancel: false, absent: false, result: true }, 'a result can be corrected');
 assert.deepEqual(studentTestActions({ ...planned, status: 'Annulé' }, at('2026-12-02T00:00:00Z')), { move: false, cancel: false, absent: false, result: false }, 'cancelled: book a new one');
-assert.ok(levelsForTest('Yearly', 9).includes('Child 1') && !levelsForTest('Yearly', 9).includes('A1'));
-assert.deepEqual(levelsForTest('Adults', 15), [], 'an adults programme offers nothing to a 15-year-old');
-assert.deepEqual(levelsForTest('Adults', 15, 'Beginning 1'), ['Beginning 1'], 'an old value stays shown');
+assert.ok(levelsForTest('Yearly', 9, undefined, LISTS).includes('Child 1') && !levelsForTest('Yearly', 9, undefined, LISTS).includes('A1'));
+assert.deepEqual(levelsForTest('Adults', 15, undefined, LISTS), [], 'an adults programme offers nothing to a 15-year-old');
+assert.deepEqual(levelsForTest('Adults', 15, 'Beginning 1', LISTS), ['Beginning 1'], 'an old value stays shown');
 assert.deepEqual(testChanges({ heure: '10:00', score: null, notes: 'a' }, { heure: '11:00', score: '', notes: 'a ' }), { heure: '11:00' });
 assert.deepEqual(testChanges({ status: 'Planifié' }, { status: 'Annulé', cancel_reason: ' Famille absente ' }), { status: 'Annulé', cancel_reason: 'Famille absente' });
 assert.deepEqual(testChanges({ status: 'Planifié', score: null }, { status: 'Résultat saisi', score: '42', niveau_recommande: 'Child 2' }), { status: 'Résultat saisi', score: 42, niveau_recommande: 'Child 2' });

@@ -8,6 +8,7 @@ import { LifecycleBadge } from './CrmShared';
 import { ACTIVE, BOARD_STAGES, STATUS, closeReasonLabel, SCHEDULE_KINDS, dateLabel, learnerLine, scheduledLabel, opportunityAction } from '@/lib/crm/presentation.mjs';
 import { pluralFr } from '@/lib/ui/pluralFr.mjs';
 import TakeProspectButton from './TakeProspectButton';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 // Today's items, grouped: stage routes · closure/reopen · assignment. Every item opens a guarded dialog.
 export function OpportunityActions({ lead, onAction }) {
   const groups = [
@@ -26,6 +27,7 @@ function overdue(lead) {
 }
 // Board cards omit the stage (the column conveys it); list cards show it only under "Tous".
 export default function OpportunityCard({ lead, onOpen, onAction, asOf, showStage = false }) {
+  const lists = useCentreLists();
   const active = ACTIVE.includes(lead.status), late = overdue(lead), next = lead.next_action;
   const qualifiers = [
     next?.schedule_kind === 'appointment' && SCHEDULE_KINDS.appointment,
@@ -35,9 +37,9 @@ export default function OpportunityCard({ lead, onOpen, onAction, asOf, showStag
     next?.relance_due && 'À relancer'
   ].filter(Boolean);
   // The programme once: « Meta • Anglais enfants » beside « Anglais enfants » reads « Meta ».
-  const learner = learnerLine(lead);
+  const learner = learnerLine(lead, lists);
   const owner = lead.owner_id ? lead.owner_display_label || 'Responsable indisponible' : active ? 'À prendre' : '';
-  const origin = [sourceWithoutProgramme(lead.source_label, lead.program, lead.program && programmeLabel(lead.program)) || 'Origine à préciser', lead.program && programmeLabel(lead.program)].filter(Boolean).join(' · ');
+  const origin = [sourceWithoutProgramme(lead.source_label, lead.program, lead.program && programmeLabel(lead.program, lists)) || 'Origine à préciser', lead.program && programmeLabel(lead.program, lists)].filter(Boolean).join(' · ');
   const activity = lead.last_activity_at ? `Dernière activité ${dateLabel(lead.last_activity_at)}` : 'Aucune activité';
   return <article data-testid="opportunity-card" data-lead-id={lead.id} data-stage={lead.status} draggable={active} onDragStart={e => { e.dataTransfer.setData('application/eh-opportunity', JSON.stringify({ id: lead.id, status: lead.status })); e.dataTransfer.effectAllowed = 'move'; }} className="min-w-0 rounded-lg border border-slate-200 bg-white px-1.5 py-1.5 text-sm">
     <div className="flex items-start gap-1">

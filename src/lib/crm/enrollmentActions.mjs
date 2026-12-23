@@ -1,7 +1,8 @@
 // RCC-A2 pure enrollment presentation rules, for « Inscrire et encaisser »
 // (crm_enroll_and_collect, migration 127). Conversion, linkage and payment stay
 // server-authoritative; these only choose labels and bounds.
-import { ENROLLMENT_STATUS, PROGRAMS } from './enrollment.mjs';
+import { ENROLLMENT_STATUS } from './enrollment.mjs';
+import { catalogueName } from '../lists/centreLists.mjs';
 import { recordHref } from '../navigation.mjs';
 import { centreDate, centreDateTimeInput } from '../centreClock.mjs';
 
@@ -61,9 +62,9 @@ export function placementLine(placement, enrollment) {
 // origin 'request' covers this dialog's own success, including its same-key replay;
 // 'discovered' is a refetch that found another request's or actor's enrollment.
 // linkedPaid: this request linked an already paid enrollment without a payment (Q12).
-export function enrollmentSuccess(result, origin, { linkedPaid = false, placement = null } = {}) {
+export function enrollmentSuccess(result, origin, { linkedPaid = false, placement = null, lists } = {}) {
   const enrollment = result.enrollment, converted = result.lead?.status === 'CONVERTED';
-  const learner = [enrollment.student_name, PROGRAMS[enrollment.session_type] || 'Programme à préciser', enrollment.school_year].filter(Boolean).join(' · ');
+  const learner = [enrollment.student_name, catalogueName(lists, enrollment.session_type) || 'Programme à préciser', enrollment.school_year].filter(Boolean).join(' · ');
   if (origin === 'discovered') return { heading: 'Inscription déjà rattachée', intro: 'Une inscription a été rattachée à ce prospect entre-temps. Vérifiez-la avant de poursuivre.',
     status: ENROLLMENT_STATUS[enrollment.status] || 'Statut à vérifier', learner, lead: null, group: null };
   const heading = linkedPaid ? 'Inscription payée rattachée'

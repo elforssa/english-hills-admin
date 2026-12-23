@@ -3,7 +3,10 @@ import http from 'node:http';
 import { fetchInsights, fetchInsightsFixture } from '../src/lib/crm/insights/adapter.mjs';
 import { processInsights, processInsightsFixture } from '../src/lib/crm/insights/worker.mjs';
 import { isDirectorAnalyticsPath, isDirectorLifecyclePath, loginDestination } from '../src/lib/roleAccess.mjs';
-import { FUNNEL_STAGES, PROGRAMS, funnelStages, overallRate, ratio } from '../src/lib/crm/funnel.mjs';
+import { FUNNEL_STAGES, crmProgrammes, funnelStages, overallRate, ratio } from '../src/lib/crm/funnel.mjs';
+import { listsFromAnswer as listsFromSeed } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): English Hills' values now reach the code through the centre's lists.
+const LISTS = listsFromSeed(JSON.parse((await import('node:fs')).readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
 const config={mode:'mock',account_id:'1100',currency:'MAD',timezone:'Africa/Casablanca',api_version:'v99.0',secret_ref:'CRM_META_INSIGHTS_TOKEN_FIXTURE'};
 const row={account_id:'1100',campaign_id:'1101',adset_id:'1102',ad_id:'1103',ad_name:'Fixture',date_start:'2026-01-01',date_stop:'2026-01-01',spend:'12.345678',impressions:'90',reach:'80',clicks:'4',inline_link_clicks:'2',actions:[{action_type:'lead',value:'99',ignored:'secret'}]};
 const args={config,from:'2026-01-01',to:'2026-01-02',token:'fixture-secret'};
@@ -142,5 +145,5 @@ assert.deepEqual(stages.map(s=>s.rate),[null,0.2,null,2/3,1,0.5],'Qualifiés abo
 for(const summary of [{leads:1,contacted:3,qualified:9,booked_leads:4,attended_leads:8,converted:9},{leads:0,contacted:2,qualified:0,booked_leads:3,attended_leads:0,converted:5}])
  for(const stage of funnelStages(summary))assert(stage.rate===null||(stage.rate>=0&&stage.rate<=1),`rate ${stage.key} stays within 0..100 %`);
 assert.equal(ratio(2,1),null);assert.equal(ratio(1,1),1);assert.equal(overallRate({leads:1,converted:2}),null,'overall rate never above 100 %');
-assert.deepEqual(PROGRAMS,['Yearly','Adults','Summer Camp','Communication Junior','Communication Adult','One-to-One','Mise à niveau','Other'],'the closed session_type list of migration 078');
+assert.deepEqual(crmProgrammes(LISTS),['Yearly','Adults','Summer Camp','Communication Junior','Communication Adult','One-to-One','Mise à niveau','Other'],'the closed session_type list of migration 078');
 console.log(`PASS Phase 11 provider validation, pagination, async, sanitized errors, partial isolation, worker and role routing (${checks} mock requests); live transport, gate, deadline, error mapping and real-fetch stub (${liveRequests} live requests)`);

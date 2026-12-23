@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { ACTIVE, BOARD_STAGES, COMMAND_LABELS, NEXT_KINDS, OPPORTUNITY_FILTER_VIEWS, OPPORTUNITY_TABS, OPPORTUNITY_VIEWS, TAKEN_MESSAGE, WORK_SCOPES, collapseArrival, learnerLine, opportunityAction, opportunityScope, opportunityTab, opportunityView, ownership, stageChips, toTakeStage, workAssignee, workAssigneeArgs, workScope } from '../src/lib/crm/presentation.mjs';
 import { answerLabel, answerProgramme, isProgrammeAnswer, sourceWithoutProgramme } from '../src/lib/ui/presentation.mjs';
+import { listsFromAnswer as listsFromSeed } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): English Hills' values now reach the code through the centre's lists.
+const LISTS = listsFromSeed(JSON.parse((await import('node:fs')).readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
 // CPO-r2: four tabs, three views in « Filtres »; the three removed views open « Tous ».
 assert.deepEqual(OPPORTUNITY_TABS, { all: 'Tous', mine: 'Mes prospects', to_take: 'À prendre', closed: 'Clôturés' });
 assert.deepEqual(Object.keys(OPPORTUNITY_FILTER_VIEWS), ['new_today', 'placement', 'no_response']);
@@ -71,12 +74,12 @@ assert.deepEqual(collapseArrival([later, primary, ...arrival]).map(row => row.id
 assert.deepEqual(collapseArrival([arrival[2]]), [arrival[2]], 'a lone creation row is left as it is');
 assert.deepEqual(collapseArrival([later]), [later]); assert.deepEqual(collapseArrival(undefined), []);
 // A card's learner line: no placeholder when the contact is the learner (adult programme).
-assert.equal(learnerLine({ learner_name: 'Yanis', learner_age: 9, program: 'Yearly' }), 'Yanis · 9 ans');
-assert.equal(learnerLine({ learner_name: null, program: 'Yearly' }), 'Apprenant à préciser');
-assert.equal(learnerLine({ learner_name: null, learner_age: 8, program: 'Anglais enfants' }), 'Apprenant à préciser · 8 ans');
-assert.equal(learnerLine({ learner_name: null, program: 'Adults' }), null);
-assert.equal(learnerLine({ learner_name: null, learner_age: 31, program: 'Communication Adult' }), '31 ans');
-assert.equal(learnerLine({ learner_name: 'Nadia', program: 'Adults' }), 'Nadia');
+assert.equal(learnerLine({ learner_name: 'Yanis', learner_age: 9, program: 'Yearly' }, LISTS), 'Yanis · 9 ans');
+assert.equal(learnerLine({ learner_name: null, program: 'Yearly' }, LISTS), 'Apprenant à préciser');
+assert.equal(learnerLine({ learner_name: null, learner_age: 8, program: 'Anglais enfants' }, LISTS), 'Apprenant à préciser · 8 ans');
+assert.equal(learnerLine({ learner_name: null, program: 'Adults' }, LISTS), null);
+assert.equal(learnerLine({ learner_name: null, learner_age: 31, program: 'Communication Adult' }, LISTS), '31 ans');
+assert.equal(learnerLine({ learner_name: 'Nadia', program: 'Adults' }, LISTS), 'Nadia');
 // « Changer »: wording that says who expects what.
 assert.equal(NEXT_KINDS.callback, 'Rappeler à l’heure convenue'); assert.equal(NEXT_KINDS.reminder, 'Rappeler plus tard, sans heure promise'); assert.equal(NEXT_KINDS.our_step, 'À faire de notre côté (prix, groupe…)');
 assert.deepEqual(BOARD_STAGES, ['NEW','CONTACTING','ENGAGED','QUALIFIED','CONVERTED']);

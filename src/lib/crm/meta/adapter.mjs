@@ -61,10 +61,10 @@ export async function retrieveLead(job, token, fetchImpl) {
   }
   return { lead: core, ad, ad_lookup_error };
 }
-export function normalizeLead(job, retrieved, mapping) {
+export function normalizeLead(job, retrieved, mapping, sessions = []) {
   if (!mapping) throw new MetaError('missing_mapping');
   const { lead, ad, ad_lookup_error = null } = retrieved;
-  const { core_fields: core, form_answers: answers } = normalizeForm(lead.field_data, mapping);
+  const { core_fields: core, form_answers: answers } = normalizeForm(lead.field_data, mapping, sessions);
   const campaign = providerId(ad?.campaign?.id) ? ad.campaign : null;
   const adset = providerId(ad?.adset?.id) ? ad.adset : null;
   const attribution = {

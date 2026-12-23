@@ -187,6 +187,10 @@ RCC-A2 ([record](../architecture/plans/completed/rcc-a2-enrollment-ux-hardening.
 - **Unchanged.** Locks, replay ordering, follow-up semantics, conversion, finance, grants/RLS and the guarded task/command functions. The hint convention is enrollment-specific; making it CRM-wide would need an ADR.
 - **Enrollment at payment** (migration 127, released 2026-11-05): `crm_start_enrollment` keeps this vocabulary but accepts only `initial_status` Confirmed, refuses `group_id` and loses its `authenticated` grant; the browser reaches it through `crm_enroll_and_collect`, which adds the hints `eap.payment_required` and `eap.program_not_enrollable`.
 
+## Centre lists (EDL-r2; PR 1 #265 released 2026-12-23 with migration 149, PR 2 not merged, PR 3 not built)
+
+Programmes (with their levels and rules as properties), age bands and terms are lists in the database ([ADR-024](../architecture/decisions/ADR-024-editable-lists.md)); `get_centre_lists()` returns them in one read. With PR 2 one provider in the signed-in layout (`src/lib/lists/CentreListsProvider.jsx`) reads them once per session, pure helpers (`src/lib/lists/centreLists.mjs`) take them as an argument, and `sendReceiptEmail` reads them at send time; there is no typed fallback. The editing cards (PR 3) are not built.
+
 ## Centre identity in the browser (BRC-r4; PR #256 merged and released 2026-12-15, PR 2 #259 not merged)
 
 Every page stays built in advance. On each full page load, the client provider (`src/lib/centre/CentreProvider.jsx`) asks `GET /api/branding/identity` once and holds one of three states:

@@ -1,31 +1,25 @@
 // RWR-r5 §6.4 (migration 141): the learner-file rules the form checks before saving.
 // The trigger academic_security.student_rules() holds the same rules; the age bounds
 // come from each programme's audience (programme_levels: « adultes » 18 and over,
-// « enfants » and « ados » under 18, « tous » open), the seed of migration 140.
+// « enfants » and « ados » under 18, « tous » open), and the age bands' ages from the centre's
+// list (age_bands, migration 149). `lists` is the centre's lists (src/lib/lists/centreLists.mjs).
 import { centreDate } from '../centreClock.mjs';
-import { PROGRAMMES } from '../programCatalog.mjs';
+import { ageBandAges, programmeAudience } from '../lists/centreLists.mjs';
 
 const AUDIENCE_AGES = { adultes: [18, 120], enfants: [0, 17], ados: [0, 17], tous: [0, 120] };
-export const CATEGORY_AGES = {
-  'Young Learners (6-12)': [6, 12],
-  'Teens (13-17)': [13, 17],
-  'Adults (18+)': [18, 120],
-  Corporate: [18, 120],
-};
 
-export function programmeAges(programme) {
-  const audience = PROGRAMMES.find(p => p.code === programme)?.audience;
-  return AUDIENCE_AGES[audience] || null;
+export function programmeAges(programme, lists) {
+  return AUDIENCE_AGES[programmeAudience(lists, programme)] || null;
 }
 
-export function programmeAllowsAge(programme, age) {
-  const range = programmeAges(programme);
+export function programmeAllowsAge(programme, age, lists) {
+  const range = programmeAges(programme, lists);
   return !range || age == null || age === '' || (Number(age) >= range[0] && Number(age) <= range[1]);
 }
 
 // « Adultes autorisés au retrait » is for children: hidden for an adults programme.
-export function isAdultsProgramme(programme) {
-  return PROGRAMMES.find(p => p.code === programme)?.audience === 'adultes';
+export function isAdultsProgramme(programme, lists) {
+  return programmeAudience(lists, programme) === 'adultes';
 }
 
 // Whole years between a birth date and a date ('YYYY-MM-DD'), as Postgres age().
@@ -51,8 +45,8 @@ export function birthDateProblem(birth, today = centreDate()) {
 }
 
 // The category fits the programme when their age ranges overlap (an empty one fits).
-export function categoryFits(category, programme) {
-  const cat = CATEGORY_AGES[category], range = programmeAges(programme);
+export function categoryFits(category, programme, lists) {
+  const cat = ageBandAges(lists, category), range = programmeAges(programme, lists);
   return !cat || !range || (cat[0] <= range[1] && range[0] <= cat[1]);
 }
 

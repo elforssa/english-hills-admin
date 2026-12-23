@@ -15,7 +15,8 @@ import { checkPhone, formatPhoneFr } from '@/lib/phone.mjs';
 import { acknowledgedMatches, allAnswered, duplicateMatches, personHref } from '@/lib/people.mjs';
 import DuplicateGate from '@/components/people/DuplicateGate';
 import { CLOSE_MENU, CLOSE_REASON_LABELS, NOT_INTERESTED_WHY, SELECTABLE_ORIGINS, closeChoice, originNeedsReferrer } from '@/lib/catalogue.mjs';
-import { programmeName } from '@/lib/programCatalog.mjs';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { programmeName } from '@/lib/lists/centreLists.mjs';
 import { prospectProgrammes, useCatalogue } from '@/lib/useCatalogue';
 import { useAuth } from '@/context/AuthContext';
 const titles = {
@@ -76,6 +77,7 @@ export default function CrmActionDialog({
   onCandidate,
   returnFocusRef
 }) {
+  const lists = useCentreLists();
   const [values, setValues] = useState({
     outcome: '',
     interaction: '',
@@ -308,7 +310,7 @@ export default function CrmActionDialog({
   {action === 'manual' && <>{sibling ? <p className="rounded-lg bg-slate-50 p-3 text-sm">Contact : <span className="font-medium">{contact.display_name}</span>{contact.phone_masked ? ` · ${contact.phone_masked}` : ''}</p> : <>{text('name', 'Nom du contact', true)}{text('phone', 'Téléphone', false, 'tel')}{text('whatsapp', 'WhatsApp (si différent)', false, 'tel')}</>}
    <div className="grid grid-cols-[2fr_1fr] gap-3"><Field label="Nom de l’apprenant" help={samePerson ? 'Vide : l’apprenant est le contact.' : undefined}><input className={inputClass} maxLength={200} required={!samePerson} value={values.learner || ''} onChange={e => { set('learner', e.target.value); setSameChoice(null); }} /></Field><Field label="Âge"><input className={inputClass} type="number" min="0" max="120" value={values.age || ''} onChange={e => set('age', e.target.value)} /></Field></div>
    {!sibling && <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={samePerson} onChange={e => { setSameChoice(e.target.checked); if (e.target.checked) set('learner', ''); }} />C’est la même personne</label>}
-   <div className="grid gap-3 sm:grid-cols-2"><Field label="Programme"><select className={inputClass} value={values.programme || ''} onChange={e => set('programme', e.target.value)}><option value="">À préciser</option>{prospectProgrammes(catalogue.data).map(code => <option key={code} value={code}>{programmeName(code)}</option>)}</select></Field>
+   <div className="grid gap-3 sm:grid-cols-2"><Field label="Programme"><select className={inputClass} value={values.programme || ''} onChange={e => set('programme', e.target.value)}><option value="">À préciser</option>{prospectProgrammes(catalogue.data, undefined, lists).map(code => <option key={code} value={code}>{programmeName(lists, code)}</option>)}</select></Field>
    {text('program', 'Précision sur le programme (facultatif)', false, 'text', 500)}</div>
    <div className="grid gap-3 sm:grid-cols-2">{select('source', 'Canal', CHANNELS)}
    <Field label="Origine" help="Comment le contact a connu le centre (facultatif)."><select className={inputClass} value={values.origin || ''} onChange={e => set('origin', e.target.value)}><option value="">Non renseignée</option>{SELECTABLE_ORIGINS.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}</select></Field></div>

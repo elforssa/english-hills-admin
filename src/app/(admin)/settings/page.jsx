@@ -16,6 +16,7 @@ import { Building2, Users, UserPlus, Edit2, Check, X, Save, CalendarDays, CheckC
 import { toast } from 'sonner';
 import { getTeacherDirectory } from '@/lib/teacher-directory';
 import { portalErrorMessage, previewFamilyInvitation } from '@/lib/portal';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const inputReadOnly = "w-full border border-border rounded-md px-3 py-2 text-sm bg-muted text-muted-foreground focus:outline-none";
@@ -151,6 +152,7 @@ function UserManagement({ currentUser }) {
 }
 
 function InviteUserForm({ currentUser }) {
+  const lists = useCentreLists();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('student');
   const [loading, setLoading] = useState(false);
@@ -324,7 +326,7 @@ function InviteUserForm({ currentUser }) {
                         onChange={e => setSelected(prev => e.target.checked ? [...prev, m.student_id] : prev.filter(id => id !== m.student_id))} />
                       <span>
                         <span className="font-medium">{m.full_name}</span>
-                        <span className="block text-xs text-muted-foreground">{ageCategoryLabel(m.age_category)} · {m.groups.length ? m.groups.join(', ') : 'sans groupe'}{m.linked ? ' · déjà relié' : ''}</span>
+                        <span className="block text-xs text-muted-foreground">{ageCategoryLabel(m.age_category, lists)} · {m.groups.length ? m.groups.join(', ') : 'sans groupe'}{m.linked ? ' · déjà relié' : ''}</span>
                       </span>
                     </label>
                     {needsConfirmation && selected.includes(m.student_id) && (

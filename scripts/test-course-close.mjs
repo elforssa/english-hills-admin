@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  COURSE_DATE_PROGRAMMES, COURSE_PLACEMENT_DATES_TEXT, COURSE_REASON_TEXT, GROUP_VIEWS, UNPLACED_CHOICES,
+  COURSE_PLACEMENT_DATES_TEXT, COURSE_REASON_TEXT, GROUP_VIEWS, UNPLACED_CHOICES,
   allUnplacedChosen, capacityAfterProgrammeChange, closeCourse, closeCourseMessage, closeCoursePreview, closeSchoolYearPreview, courseDatesError,
   courseDatesLabel, courseDatesRequired, courseEndedSuffix, courseErrorMessage, courseFinished, courseReason, courseWindow,
   coursesToCloseCount, fetchClosedOnlineGroupIds, formatCourseDate, isClosedCourse, listCoursesToClose, oneToOneGroupName,
@@ -18,16 +18,21 @@ import {
 } from '../src/lib/academic/membershipActions.mjs';
 import { PROGRAMMES_WITHOUT_GROUPS, programmeUsesGroups } from '../src/lib/programCatalog.mjs';
 import { LEARNER_KEYS } from '../src/lib/cacheInvalidation.mjs';
+import { listsFromAnswer as listsFromSeed, programmeName, programmesWithDates } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): English Hills' values now reach the code through the centre's lists.
+const LISTS = listsFromSeed(JSON.parse((await import('node:fs')).readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const migration = await read('supabase/migrations/128_course_dates_close.sql');
 
 // ── Programmes (Q1 = A, OA5) ──────────────────────────────────────────────────
-assert.deepEqual(COURSE_DATE_PROGRAMMES, ['Mise à niveau', 'Adults', 'Summer Camp', 'One-to-One']);
+// The programmes with course dates come from the lists (« dates_required »); the same four, compared as a set.
+const COURSE_DATE_PROGRAMMES = programmesWithDates(LISTS);
+assert.deepEqual([...COURSE_DATE_PROGRAMMES].sort(), ['Mise à niveau', 'Adults', 'Summer Camp', 'One-to-One'].sort());
 assert.match(migration, /p_session in \('Mise à niveau', 'Adults', 'Summer Camp', 'One-to-One'\)/, 'the client list equals the server list');
-for (const programme of COURSE_DATE_PROGRAMMES) assert.equal(courseDatesRequired(programme), true, programme);
+for (const programme of COURSE_DATE_PROGRAMMES) assert.equal(courseDatesRequired(programme, LISTS), true, programme);
 for (const programme of ['Yearly', 'Other', 'Communication Junior', 'Communication Adult', 'Online', 'Online One-to-One', '', null]) {
-  assert.equal(courseDatesRequired(programme), false, String(programme));
+  assert.equal(courseDatesRequired(programme, LISTS), false, String(programme));
 }
 assert.deepEqual(PROGRAMMES_WITHOUT_GROUPS, ['Other']);
 assert.equal(programmeUsesGroups('Other'), false);
@@ -39,49 +44,49 @@ assert.deepEqual(courseWindow('2026/2027'), { from: '2026-06-01', to: '2027-08-3
 assert.equal(courseWindow('2026-2027'), null, 'only a school year in the canonical form');
 assert.equal(courseWindow(''), null);
 const ok = { sessionType: 'Mise à niveau', schoolYear: '2026/2027', dateDebut: '2026-10-01', dateFin: '2026-12-20' };
-assert.equal(courseDatesError(ok), '');
-assert.equal(courseDatesError({ ...ok, dateDebut: '2026-06-01', dateFin: '2027-08-31' }), '', 'the bounds are inside');
-assert.equal(courseDatesError({ ...ok, dateFin: '' }), COURSE_REASON_TEXT.dates_required);
-assert.equal(courseDatesError({ ...ok, dateDebut: '' }), COURSE_REASON_TEXT.dates_required);
-assert.equal(courseDatesError({ ...ok, dateDebut: '2026-05-31' }),
+assert.equal(courseDatesError({ ...ok, lists: LISTS }), '');
+assert.equal(courseDatesError({ lists: LISTS, ...ok, dateDebut: '2026-06-01', dateFin: '2027-08-31' }), '', 'the bounds are inside');
+assert.equal(courseDatesError({ lists: LISTS, ...ok, dateFin: '' }), COURSE_REASON_TEXT.dates_required);
+assert.equal(courseDatesError({ lists: LISTS, ...ok, dateDebut: '' }), COURSE_REASON_TEXT.dates_required);
+assert.equal(courseDatesError({ lists: LISTS, ...ok, dateDebut: '2026-05-31' }),
   'Les dates du cours doivent être comprises dans l’année scolaire du groupe (du 1er juin 2026 au 31 août 2027).');
-assert.equal(courseDatesError({ ...ok, dateFin: '2027-09-01' }),
+assert.equal(courseDatesError({ lists: LISTS, ...ok, dateFin: '2027-09-01' }),
   'Les dates du cours doivent être comprises dans l’année scolaire du groupe (du 1er juin 2026 au 31 août 2027).');
 assert.match(migration, /Les dates du cours doivent être comprises dans l’année scolaire du groupe \(du 1er juin % au 31 août %\)\./,
   'the form says what the server says');
-assert.equal(courseDatesError({ ...ok, dateDebut: '2026-12-21' }), 'La date de fin doit suivre la date de début.');
-assert.equal(courseDatesError({ sessionType: 'Yearly', schoolYear: '2026/2027', dateDebut: '', dateFin: '' }), '', 'Yearly may stay undated');
+assert.equal(courseDatesError({ lists: LISTS, ...ok, dateDebut: '2026-12-21' }), 'La date de fin doit suivre la date de début.');
+assert.equal(courseDatesError({ lists: LISTS, sessionType: 'Yearly', schoolYear: '2026/2027', dateDebut: '', dateFin: '' }), '', 'Yearly may stay undated');
 // Never stricter than the database: an optional programme may carry one date.
-assert.equal(courseDatesError({ sessionType: 'Yearly', schoolYear: '2026/2027', dateDebut: '2026-09-01', dateFin: '' }), '',
+assert.equal(courseDatesError({ lists: LISTS, sessionType: 'Yearly', schoolYear: '2026/2027', dateDebut: '2026-09-01', dateFin: '' }), '',
   'Yearly may carry its start date alone');
-assert.equal(courseDatesError({ sessionType: 'Yearly', schoolYear: '2026/2027', dateDebut: '', dateFin: '2027-06-30' }), '',
+assert.equal(courseDatesError({ lists: LISTS, sessionType: 'Yearly', schoolYear: '2026/2027', dateDebut: '', dateFin: '2027-06-30' }), '',
   'Yearly may carry its end date alone');
-assert.equal(courseDatesError({ sessionType: 'Yearly', schoolYear: '2026/2027', dateDebut: '', dateFin: '2027-09-01' }),
+assert.equal(courseDatesError({ lists: LISTS, sessionType: 'Yearly', schoolYear: '2026/2027', dateDebut: '', dateFin: '2027-09-01' }),
   'Les dates du cours doivent être comprises dans l’année scolaire du groupe (du 1er juin 2026 au 31 août 2027).');
 // Editing: like the database, an undated short-programme group (closed, or created
 // before 128) can change its name or teacher without dates; a date or programme change
 // re-checks them, and only a date or year change re-checks the window.
 const saved = { sessionType: 'Mise à niveau', schoolYear: '2026/2027', dateDebut: '', dateFin: '' };
-assert.equal(courseDatesError({ ...saved, previous: saved }), '', 'an unchanged undated group saves');
-assert.equal(courseDatesError({ ...saved, dateDebut: '2026-10-01', previous: saved }), COURSE_REASON_TEXT.dates_required);
-assert.equal(courseDatesError({ ...saved, sessionType: 'Adults', previous: saved }), COURSE_REASON_TEXT.dates_required);
-assert.equal(courseDatesError({ ...saved, sessionType: 'Yearly', previous: saved }), '');
-assert.equal(courseDatesError({ sessionType: 'Yearly', schoolYear: '2026/2027', dateDebut: '', dateFin: '',
+assert.equal(courseDatesError({ lists: LISTS, ...saved, previous: saved }), '', 'an unchanged undated group saves');
+assert.equal(courseDatesError({ lists: LISTS, ...saved, dateDebut: '2026-10-01', previous: saved }), COURSE_REASON_TEXT.dates_required);
+assert.equal(courseDatesError({ lists: LISTS, ...saved, sessionType: 'Adults', previous: saved }), COURSE_REASON_TEXT.dates_required);
+assert.equal(courseDatesError({ lists: LISTS, ...saved, sessionType: 'Yearly', previous: saved }), '');
+assert.equal(courseDatesError({ lists: LISTS, sessionType: 'Yearly', schoolYear: '2026/2027', dateDebut: '', dateFin: '',
   previous: { ...saved, sessionType: 'Yearly' } }), '');
 const dated = { ...ok, previous: { ...ok } };
-assert.equal(courseDatesError({ ...dated, schoolYear: '2027/2028' }),
+assert.equal(courseDatesError({ lists: LISTS, ...dated, schoolYear: '2027/2028' }),
   'Les dates du cours doivent être comprises dans l’année scolaire du groupe (du 1er juin 2027 au 31 août 2028).', 'a year change re-checks the window');
-assert.equal(courseDatesError({ ...dated, dateFin: '' }), COURSE_REASON_TEXT.dates_required, 'a date is never cleared');
+assert.equal(courseDatesError({ lists: LISTS, ...dated, dateFin: '' }), COURSE_REASON_TEXT.dates_required, 'a date is never cleared');
 // Q4 = A: One-to-One forces capacity 1; leaving it gives a capacity back.
-assert.equal(capacityAfterProgrammeChange({ from: 'Mise à niveau', to: 'One-to-One', capacity: 8 }), 1);
-assert.equal(capacityAfterProgrammeChange({ from: 'One-to-One', to: 'Mise à niveau', capacity: 1 }), 12, 'a new group gets the default');
-assert.equal(capacityAfterProgrammeChange({ from: 'One-to-One', to: 'Yearly', capacity: 1, savedCapacity: 8, savedProgramme: 'Adults' }), 8,
+assert.equal(capacityAfterProgrammeChange({ lists: LISTS, from: 'Mise à niveau', to: 'One-to-One', capacity: 8 }), 1);
+assert.equal(capacityAfterProgrammeChange({ lists: LISTS, from: 'One-to-One', to: 'Mise à niveau', capacity: 1 }), 12, 'a new group gets the default');
+assert.equal(capacityAfterProgrammeChange({ lists: LISTS, from: 'One-to-One', to: 'Yearly', capacity: 1, savedCapacity: 8, savedProgramme: 'Adults' }), 8,
   'an edited group gets its own capacity back');
-assert.equal(capacityAfterProgrammeChange({ from: 'One-to-One', to: 'Yearly', capacity: 1, savedCapacity: 1, savedProgramme: 'One-to-One' }), 12);
-assert.equal(capacityAfterProgrammeChange({ from: 'Yearly', to: 'Adults', capacity: 9 }), 9);
-assert.equal(courseDatesError({ sessionType: 'Online', schoolYear: '2026/2027', dateDebut: '2026-09-01', dateFin: '2026-12-01' }),
+assert.equal(capacityAfterProgrammeChange({ lists: LISTS, from: 'One-to-One', to: 'Yearly', capacity: 1, savedCapacity: 1, savedProgramme: 'One-to-One' }), 12);
+assert.equal(capacityAfterProgrammeChange({ lists: LISTS, from: 'Yearly', to: 'Adults', capacity: 9 }), 9);
+assert.equal(courseDatesError({ lists: LISTS, sessionType: 'Online', schoolYear: '2026/2027', dateDebut: '2026-09-01', dateFin: '2026-12-01' }),
   COURSE_REASON_TEXT.online_dates, 'an online course keeps its term on its own page');
-assert.equal(courseDatesError({ sessionType: 'Online', schoolYear: '2026/2027' }), '');
+assert.equal(courseDatesError({ lists: LISTS, sessionType: 'Online', schoolYear: '2026/2027' }), '');
 
 assert.equal(formatCourseDate('2026-11-04'), '04/11/2026');
 assert.equal(formatCourseDate('2026-11-04T00:00:00Z'), '04/11/2026');
@@ -91,8 +96,8 @@ assert.equal(courseDatesLabel({ date_debut: null, date_fin: null }), '');
 assert.equal(courseDatesLabel(null), '');
 
 // Q4 = A, OA3: a neutral One-to-One name, never the learner's.
-assert.equal(oneToOneGroupName('B1', '2026-11-10'), 'Cours individuel · B1 · 10/11/2026');
-assert.equal(oneToOneGroupName('', ''), 'Cours individuel');
+assert.equal(oneToOneGroupName('B1', '2026-11-10', programmeName(LISTS, 'One-to-One')), 'Cours individuel · B1 · 10/11/2026');
+assert.equal(oneToOneGroupName('', '', programmeName(LISTS, 'One-to-One')), 'Cours individuel');
 
 // ── Closed and finished courses (D4) ──────────────────────────────────────────
 const closedOnline = new Set(['o2']);
@@ -195,8 +200,8 @@ assert.equal(yearCloseHasWork({ to_end: 0, groups_to_mark: 2 }), true, 'a close 
 assert.equal(yearCloseHasWork({ to_end: 3, groups_to_mark: 0 }), true);
 assert.equal(yearCloseHasWork({ to_end: 0, groups_to_mark: 0 }), false);
 assert.equal(yearCloseHasWork(null), false);
-assert.equal(programmeBreakdown({ 'Summer Camp': 1, 'Mise à niveau': 3, Adults: 0 }), 'Mise à niveau 3, Stage d’été 1');
-assert.equal(programmeBreakdown(null), '');
+assert.equal(programmeBreakdown({ 'Summer Camp': 1, 'Mise à niveau': 3, Adults: 0 }, LISTS), 'Mise à niveau 3, Stage d’été 1');
+assert.equal(programmeBreakdown(null, LISTS), '');
 
 // ── The director commands' wrappers ───────────────────────────────────────────
 const calls = [];
@@ -274,7 +279,7 @@ assert.match(groupsPage, /previous: group \?/, 'the form re-checks dates as the 
 assert.match(groupsPage, /capacityAfterProgrammeChange\(/);
 const studentsPage = await read('src/app/(admin)/students/page.jsx');
 assert.match(studentsPage, /disabled=\{saving \|\| !yearCloseHasWork\(preview\)/);
-assert.match(studentsPage, /programmeBreakdown\(preview\.kept_waiting_unplaced\?\.by_programme\)/);
+assert.match(studentsPage, /programmeBreakdown\(preview\.kept_waiting_unplaced\?\.by_programme, lists\)/);
 const groupPage = await read('src/app/(admin)/groups/[id]/page.jsx');
 assert.match(groupPage, /reopenCourseMessage\(data\)/, 'the reopen toast reads the skipped list');
 assert.doesNotMatch(groupPage, /Number\(data\?\.skipped/);

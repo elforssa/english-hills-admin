@@ -1,7 +1,7 @@
 import { centreParts } from './centreClock.mjs';
 import { isRecordConflict } from './conflictErrors.mjs';
 import { formatPhoneFr } from './phone.mjs';
-import { programmeName, serviceLine } from './programCatalog.mjs';
+import { FREE_LINE, programmeName, serviceLine } from './lists/centreLists.mjs';
 
 export const SCHOOL_YEAR_START_MONTH = 9;
 const schoolDateParts = centreParts();
@@ -17,7 +17,7 @@ export function buildServiceDescription({ sessionType, schoolYear, serviceDetail
   const session = String(sessionType || '').trim();
   const year = String(schoolYear || '').trim();
   if (!session || !year) return '';
-  if (session === 'Other') return ['Autre', String(serviceDetail || '').trim(), year].filter(Boolean).join(' · ');
+  if (session === FREE_LINE) return ['Autre', String(serviceDetail || '').trim(), year].filter(Boolean).join(' · ');
   return [session, year].join(' · ');
 }
 
@@ -31,8 +31,8 @@ export function receiptSchoolYear(receipt) {
   return receipt?.school_year_snapshot || receipt?.school_year || '';
 }
 
-export function receiptServiceSummary(receipt) {
-  const parts = [programmeName(receipt?.session_type) || 'Historique'];
+export function receiptServiceSummary(receipt, lists) {
+  const parts = [programmeName(lists, receipt?.session_type) || 'Historique'];
   const year = receiptSchoolYear(receipt);
   if (year) parts.push(year);
   return parts.join(' · ');
@@ -57,6 +57,6 @@ export function paymentErrorMessage(error) {
   return message || 'Impossible d’enregistrer le paiement.';
 }
 
-export function receiptServiceDescription(receipt) {
-  return serviceLine(receipt?.service_description) || (receipt?.legacy || receipt?.is_legacy ? 'Reçu historique' : '');
+export function receiptServiceDescription(receipt, lists) {
+  return serviceLine(lists, receipt?.service_description) || (receipt?.legacy || receipt?.is_legacy ? 'Reçu historique' : '');
 }

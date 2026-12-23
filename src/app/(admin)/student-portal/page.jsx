@@ -22,6 +22,7 @@ import { money, receiptAmounts, receiptStatus } from '@/lib/receiptFinance';
 import { receiptServiceDescription, receiptServiceSummary } from '@/lib/receiptPresentation';
 import { ageCategoryLabel } from '@/lib/ui/presentation.mjs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 
 // asset: references use the authenticated signer; legacy refs remain compatible until backfill.
 async function openStoredFile(stored) {
@@ -46,6 +47,7 @@ const NOTIF_TYPE_LABELS = {
 const PROJECT_TYPES = ['Oral Presentation', 'Written Essay', 'Audio Recording', 'Video Project', 'PDF Document', 'Other'];
 
 export default function StudentPortal() {
+  const lists = useCentreLists();
   const { user: sessionUser, modules } = useAuth();
   // Module switches (plan MSW-r2, layer 5): tabs of a module that is off are not drawn
   // and their data is not requested.
@@ -65,7 +67,7 @@ export default function StudentPortal() {
   const centre = useCentre();
   // Receipt PDFs are built from the centre's identity and the receipt settings (plan RTP-r1).
   const receiptSettings = useQuery(receiptSettingsQuery(getBrowserClient()));
-  const { downloadReceiptPDF } = receiptPdfActions(centre, receiptSettings);
+  const { downloadReceiptPDF } = receiptPdfActions(centre, receiptSettings, lists);
   const officeMailto = mailtoHref(centre.email);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('progress');
@@ -224,7 +226,7 @@ export default function StudentPortal() {
         </div>
         <div>
           <p className="font-bold">{student.full_name}</p>
-          <p className="text-sm text-muted-foreground">Niveau {student.niveau_cefr || '—'} · {ageCategoryLabel(student.age_category)}</p>
+          <p className="text-sm text-muted-foreground">Niveau {student.niveau_cefr || '—'} · {ageCategoryLabel(student.age_category, lists)}</p>
         </div>
       </div>
 
@@ -294,7 +296,7 @@ export default function StudentPortal() {
       {tab === 'finance' && tabOn('finance') && (
         <div className="space-y-4">
           <div className="rounded-xl border bg-card p-5"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Solde actuel</p><p className="mt-1 text-2xl font-black text-rose-700">{charges.some(charge => !charge.voided) ? `${money(charges.reduce((sum, charge) => sum + (charge.voided ? 0 : Number(charge.balance || 0)), 0))} MAD` : 'Aucun engagement enregistré'}</p></div>
-          <div className="divide-y overflow-hidden rounded-xl border bg-card">{receipts.map((receipt) => { const amounts = receiptAmounts(receipt); return <div key={receipt.id} className="flex items-center justify-between gap-3 p-4"><div><button type="button" onClick={() => setPreviewReceipt(receipt)} className="inline-flex min-h-10 items-center text-left text-sm font-bold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{receipt.receipt_number || `Reçu du ${receipt.date}`}</button><p className="text-xs text-muted-foreground">{receipt.date} · {receiptServiceSummary(receipt)} · {receiptServiceDescription(receipt) || 'Reçu historique'} · {receiptStatus(receipt)}</p></div><div className="flex items-center gap-3"><p className="text-sm font-black">{money(amounts.payment)} MAD</p><button onClick={() => downloadReceiptPDF(receipt).catch(showReceiptPdfError)} className="rounded-lg border p-2 text-muted-foreground" title="Télécharger le reçu" aria-label={`Télécharger le reçu ${receipt.receipt_number || receipt.date}`}><FileDown size={14} /></button></div></div>; })}{receipts.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">Aucun paiement enregistré.</p>}</div>
+          <div className="divide-y overflow-hidden rounded-xl border bg-card">{receipts.map((receipt) => { const amounts = receiptAmounts(receipt); return <div key={receipt.id} className="flex items-center justify-between gap-3 p-4"><div><button type="button" onClick={() => setPreviewReceipt(receipt)} className="inline-flex min-h-10 items-center text-left text-sm font-bold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{receipt.receipt_number || `Reçu du ${receipt.date}`}</button><p className="text-xs text-muted-foreground">{receipt.date} · {receiptServiceSummary(receipt, lists)} · {receiptServiceDescription(receipt, lists) || 'Reçu historique'} · {receiptStatus(receipt)}</p></div><div className="flex items-center gap-3"><p className="text-sm font-black">{money(amounts.payment)} MAD</p><button onClick={() => downloadReceiptPDF(receipt).catch(showReceiptPdfError)} className="rounded-lg border p-2 text-muted-foreground" title="Télécharger le reçu" aria-label={`Télécharger le reçu ${receipt.receipt_number || receipt.date}`}><FileDown size={14} /></button></div></div>; })}{receipts.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">Aucun paiement enregistré.</p>}</div>
         </div>
       )}
 

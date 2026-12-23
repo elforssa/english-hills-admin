@@ -7,7 +7,9 @@ import { Phone, Mail, User, BookOpen, Clock, Calendar, Building2, Users } from '
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { getLevelsForSession, groupMatchesEnrollment, programmeName } from '@/lib/academicPrograms';
+import { groupMatchesEnrollment } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { defaultProgramme, levelsFor, programmeName } from '@/lib/lists/centreLists.mjs';
 import { isSchoolYear, LIVE_ENROLLMENT_STATUSES, schoolYearOfGroup } from '@/lib/enrollmentWorkflow.mjs';
 import { isRecordConflict } from '@/lib/conflictErrors.mjs';
 import { displayLabel, ENROLLMENT_LABELS, ageCategoryLabel } from '@/lib/ui/presentation.mjs';
@@ -28,6 +30,7 @@ const labelClass = "block text-xs font-semibold text-muted-foreground uppercase 
 // so this dialog only edits an existing one. Its status follows the payment, the
 // placement and « Ancien apprenant »; it is never chosen here.
 export default function EnrollmentModal({ enrollment, students, groups, onSave, onClose, assignmentOnly = false }) {
+  const lists = useCentreLists();
   const { role } = useAuth();
   // RPW-r2 (items 9-13): one dialog for every staff role; the capabilities decide.
   const canEdit = hasCapability(role, 'canEditEnrollment');
@@ -51,7 +54,7 @@ export default function EnrollmentModal({ enrollment, students, groups, onSave, 
 
   const selectedStudent = students.find(s => s.id === form.student_id);
   const selectedGroup = groups.find(g => g.id === form.group_id);
-  const effectiveSession = form.session_type || selectedStudent?.session_type || 'Yearly';
+  const effectiveSession = form.session_type || selectedStudent?.session_type || defaultProgramme(lists);
   // H5: when the enrollment's school year is known, only groups of that year (or the
   // current one) are offered; a group without a year cannot take a placement.
   const yearOk = group => !isSchoolYear(form.school_year) || schoolYearOfGroup(group) === form.school_year;
@@ -59,7 +62,7 @@ export default function EnrollmentModal({ enrollment, students, groups, onSave, 
   // a finished one not yet closed is marked « terminé le … ».
   const closedOnline = useClosedOnlineGroupIds();
   const availableGroups = groups.filter(group => (
-    (!selectedStudent || groupMatchesEnrollment(group, form, selectedStudent)) && yearOk(group) && !isClosedCourse(group, closedOnline)
+    (!selectedStudent || groupMatchesEnrollment(group, form, selectedStudent, defaultProgramme(lists))) && yearOk(group) && !isClosedCourse(group, closedOnline)
   ) || group.id === form.group_id);
   const before = enrollment.group_id || null;
   const groupId = form.group_id || null;
@@ -78,7 +81,7 @@ export default function EnrollmentModal({ enrollment, students, groups, onSave, 
   const isFull = id => freeSeats.get(id) === 0;
   // C1-3: no other open group of this programme and year to move to, said in the dialog;
   // a save that would change nothing stays disabled.
-  const otherOpenGroups = groups.filter(g => g.id !== before && (g.session_type || 'Yearly') === effectiveSession
+  const otherOpenGroups = groups.filter(g => g.id !== before && (g.session_type || defaultProgramme(lists)) === effectiveSession
     && yearOk(g) && !isClosedCourse(g, closedOnline));
   const noOtherGroup = !ended && Boolean(before) && otherOpenGroups.length === 0;
   const unchanged = !progress.current && groupId === before && Object.keys(changedEnrollmentFields(enrollment, form)).length === 0;
@@ -167,15 +170,15 @@ export default function EnrollmentModal({ enrollment, students, groups, onSave, 
           <DialogTitle>{operationalAssignmentOnly ? 'Affecter un groupe' : 'Modifier l’inscription'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <p className="rounded-lg bg-slate-50 p-3 text-sm font-medium">Session : {form.session_type ? programmeName(form.session_type) : 'Non renseignée'} · Année : {form.school_year || 'Non renseignée'} · Niveau : {form.level || 'À définir'} · {displayLabel(ENROLLMENT_LABELS, enrollment.status)}</p>
+          <p className="rounded-lg bg-slate-50 p-3 text-sm font-medium">Session : {form.session_type ? programmeName(lists, form.session_type) : 'Non renseignée'} · Année : {form.school_year || 'Non renseignée'} · Niveau : {form.level || 'À définir'} · {displayLabel(ENROLLMENT_LABELS, enrollment.status)}</p>
           {ended && <p className="rounded-lg bg-slate-50 p-3 text-sm">Inscription terminée{enrollment?.end_reason ? ` : ${enrollment.end_reason}` : ''}. Seules les notes se modifient ; « Rouvrir l’inscription » est sur la fiche apprenant.</p>}
           {selectedStudent && (
             <div className="p-2.5 bg-blue-50 rounded-md text-xs text-blue-800 space-y-1">
               <div className="flex items-center gap-1.5 font-semibold"><User size={12} className="shrink-0" /> {selectedStudent.full_name}</div>
               {selectedStudent.telephone && <div className="flex items-center gap-1.5"><Phone size={12} className="shrink-0" /> {formatPhoneFr(selectedStudent.telephone)}</div>}
               {selectedStudent.email && <div className="flex items-center gap-1.5"><Mail size={12} className="shrink-0" /> {selectedStudent.email}</div>}
-              {selectedStudent.age_category && <div className="flex items-center gap-1.5"><User size={12} className="shrink-0" /> {ageCategoryLabel(selectedStudent.age_category)}</div>}
-              {!form.session_type && <div className="flex items-center gap-1.5"><Calendar size={12} className="shrink-0" /> Session du dossier&nbsp;: {programmeName(selectedStudent.session_type || 'Yearly')}</div>}
+              {selectedStudent.age_category && <div className="flex items-center gap-1.5"><User size={12} className="shrink-0" /> {ageCategoryLabel(selectedStudent.age_category, lists)}</div>}
+              {!form.session_type && <div className="flex items-center gap-1.5"><Calendar size={12} className="shrink-0" /> Session du dossier&nbsp;: {programmeName(lists, selectedStudent.session_type || defaultProgramme(lists))}</div>}
               {!form.session_type && selectedStudent.niveau_cefr && <div className="flex items-center gap-1.5"><BookOpen size={12} className="shrink-0" /> Niveau du dossier&nbsp;: {selectedStudent.niveau_cefr}</div>}
             </div>
           )}
@@ -184,7 +187,7 @@ export default function EnrollmentModal({ enrollment, students, groups, onSave, 
             <select id="enrollment-level" className={inputClass} value={form.level || ''} onChange={e => setForm(f => ({ ...f, level: e.target.value || null,
               group_id: e.target.value && selectedGroup?.niveau !== e.target.value ? '' : f.group_id }))}>
               <option value="">— À définir lors de l’affectation —</option>
-              {getLevelsForSession(effectiveSession, form.level).map(level => <option key={level} value={level}>{level}</option>)}
+              {levelsFor(lists, effectiveSession, form.level).map(level => <option key={level} value={level}>{level}</option>)}
             </select>
           </div>}
           {!ended && <div>

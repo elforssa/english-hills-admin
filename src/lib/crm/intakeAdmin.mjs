@@ -2,7 +2,7 @@
 // existing director RPCs crm_get_meta_diagnostics, crm_publish_meta_form_mapping,
 // crm_retire_meta_form_mapping and crm_retry_meta_job; nothing here talks to the
 // database, so the rules can be tested without a browser.
-import { PROGRAMS } from './funnel.mjs';
+import { intakeSessionTypes } from '../lists/centreLists.mjs';
 import { isRecordConflict } from '../conflictErrors.mjs';
 
 const DAY = 86400000;
@@ -13,7 +13,9 @@ export const MAX_ATTEMPTS = 8;
 export const DIAGNOSTICS_PAGE = { p_limit: 100, p_offset: 0 };
 export const CANONICAL_KEYS = ['contact_name', 'phone', 'whatsapp', 'email', 'learner_name', 'learner_age',
   'learner_birth_date', 'session_type', 'program_interest_text'];
-export const SESSION_TYPES = PROGRAMS;
+// The programmes a mapping may default to: the centre's offered programmes except the online ones
+// (crm_form_mappings: « not Legacy, not an online code », migration 149).
+export const sessionTypes = (lists, current = '') => intakeSessionTypes(lists, current);
 export const LEARNER_POLICIES = ['required', 'optional'];
 // The keys crm_publish_meta_form_mapping (103) accepts; anything else is refused there.
 export const PUBLISH_KEYS = ['form_key', 'form_name', 'field_map', 'question_labels', 'default_session_type',
@@ -115,7 +117,7 @@ export function effectiveFromError(value, versions = [], now = Date.now()) {
 
 // Builds {p_connection, p_data} for crm_publish_meta_form_mapping with only the
 // accepted keys. Returns {errors} instead when a field would be refused.
-export function buildPublishPayload(connection, draft, versions = [], now = Date.now()) {
+export function buildPublishPayload(connection, draft, versions = [], now = Date.now(), lists) {
   const errors = [];
   if (connection?.provider !== 'meta' || !connection.id) errors.push('Connexion Meta introuvable.');
   const formKey = String(draft.form_key ?? '').trim();
@@ -133,7 +135,7 @@ export function buildPublishPayload(connection, draft, versions = [], now = Date
     if (!CANONICAL_KEYS.includes(key)) errors.push(`Champ inconnu : ${key}.`);
   }
   const sessionType = draft.default_session_type || null;
-  if (sessionType && !SESSION_TYPES.includes(sessionType)) errors.push('Type de session invalide.');
+  if (sessionType && !intakeSessionTypes(lists).includes(sessionType)) errors.push('Type de session invalide.');
   const programText = String(draft.default_program_interest_text ?? '').trim();
   if (programText.length > 200) errors.push('Programme : 200 caractères au plus.');
   const learnerPolicy = draft.learner_policy || 'required';

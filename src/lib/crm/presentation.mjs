@@ -2,7 +2,7 @@ import { centreDateTimeInput, centreFormatter, centreInstant, CENTRE_UTC_OFFSET_
 import { isRecordConflict } from '../conflictErrors.mjs';
 import { PEOPLE_MESSAGES } from '../people.mjs';
 import { CATALOGUE_MESSAGES, CLOSE_REASON_LABELS, closeChoice, closeReasonLabel } from '../catalogue.mjs';
-import { PROGRAMMES } from '../programCatalog.mjs';
+import { programmeAudience } from '../lists/centreLists.mjs';
 
 export const STATUS = {
   NEW: 'Nouveau',
@@ -329,11 +329,10 @@ export function collapseArrival(rows) {
 }
 // A card's learner line. With no learner name on an adult programme the contact is the
 // learner, so the placeholder « Apprenant à préciser » is not shown.
-const ADULT_PROGRAMMES = PROGRAMMES.filter(programme => programme.audience === 'adultes').map(programme => programme.code);
-export function learnerLine(lead) {
+export function learnerLine(lead, lists) {
   const age = lead?.learner_age != null ? `${lead.learner_age} ans` : null;
   if (lead?.learner_name) return [lead.learner_name, age].filter(Boolean).join(' · ');
-  if (ADULT_PROGRAMMES.includes(lead?.program)) return age;
+  if (programmeAudience(lists, lead?.program) === 'adultes') return age;
   return ['Apprenant à préciser', age].filter(Boolean).join(' · ');
 }
 // Collapsed history: the latest meaningful exchanges of the first loaded page, else the latest entries.

@@ -6,7 +6,8 @@ import { getBrowserClient } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { ALL_LEVELS } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { allLevels } from '@/lib/lists/centreLists.mjs';
 import { crmRpc, useCrmRefresh } from '@/lib/crm/queries';
 import { retryKey, commandError, actionErrorMessage, placementStatusOptions } from '@/lib/crm/presentation.mjs';
 import { isRecordConflict } from '@/lib/conflictErrors.mjs';
@@ -42,6 +43,7 @@ async function notifyPlacementResult({ before, after, identity }) {
 // A prospect's level test (RWR-r5 §6.2): booked with its appointment and edited through
 // the CRM commands only. A learner's own test is StudentTestDialog.
 export default function PlacementTestModal({ test, crmLead, onSave, onClose }) {
+  const lists = useCentreLists();
   const { role } = useAuth();
   const identity = useCentre();
   const booking = !!crmLead && !test?.id;
@@ -67,7 +69,7 @@ export default function PlacementTestModal({ test, crmLead, onSave, onClose }) {
   const closer = useDirtyClose(dirty, saving, onClose);
   // Levels of the prospect's programme for its age when the prospect is in hand; the
   // server checks it in every case (placement.level_not_offered).
-  const availableLevels = crmLead ? levelsForTest(crmLead.session_type, crmLead.learner_age, form.niveau_recommande) : ALL_LEVELS;
+  const availableLevels = crmLead ? levelsForTest(crmLead.session_type, crmLead.learner_age, form.niveau_recommande, lists) : allLevels(lists);
   const status = test?.id ? displayStatus(test) : 'Planifié';
   const resultStatus = ['Résultat saisi', 'Affecté'].includes(form.status);
   // A result's one-time family e-mail needs the loaded identity (invariant 11): the result save

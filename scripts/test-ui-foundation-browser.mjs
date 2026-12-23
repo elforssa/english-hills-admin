@@ -164,6 +164,8 @@ const studentPills=async role=>{
     }
     // Migration 146 (MSW-r2): the layout reads the module switches; every module on, as before 146.
     if(name==='get_module_switches')return json(['crm','dismissal','teacher_portal','family_portal','messages','assessments','certificates','portfolios'].map(module_key=>({module_key,available:true,enabled:true})));
+    // Migration 149 (EDL-r2 PR 2): the layout reads the centre's lists; the seed lists, as before.
+    if(name==='get_centre_lists')return json(JSON.parse(readFileSync(new URL('./fixtures/english-hills-lists.json',import.meta.url),'utf8')));
     assert.fail('Unexpected RPC in presentation harness: '+name);
    }
    if(name==='placement_tests' && placementMode==='error')return failure();
