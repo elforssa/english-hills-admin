@@ -1,6 +1,7 @@
 'use client';
 
-import { programmeName, serviceLine } from '@/lib/programCatalog.mjs';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { programmeName, serviceLine } from '@/lib/lists/centreLists.mjs';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getBrowserClient } from '@/lib/supabase';
@@ -19,6 +20,7 @@ const STATUT_CONFIG = PAYMENT_STATUS_COLORS;
 const RELANCER_SHOWN = 10;
 
 export default function Finance() {
+  const lists = useCentreLists();
   const { role } = useAuth();
   const [summary, setSummary] = useState(null);
   const [relancer, setRelancer] = useState([]);
@@ -81,7 +83,7 @@ export default function Finance() {
         data.push(...(page || [])); if (!page || page.length < 1000) break;
       }
       // Ordered by receipt number; cancelled receipts count 0 in « Montant reçu » (FIN-5).
-      exportToCsv(financeExportRows(data), `finance-${localBusinessDate()}.csv`);
+      exportToCsv(financeExportRows(data, undefined, lists), `finance-${localBusinessDate()}.csv`);
     } catch {
       toast.error('Export incomplet. Aucun fichier CSV créé. Réessayez.');
     } finally {
@@ -130,7 +132,7 @@ export default function Finance() {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4">
             {byProgram.map(p => (
               <div key={p.program} className="bg-muted rounded-lg p-3 text-center">
-                <p className="text-xs text-muted-foreground mb-1 truncate" title={programmeName(p.program)}>{programmeName(p.program)}</p>
+                <p className="text-xs text-muted-foreground mb-1 truncate" title={programmeName(lists, p.program)}>{programmeName(lists, p.program)}</p>
                 <p className="font-bold text-sm" style={{ color: 'var(--brand)' }}>{Math.round(Number(p.encaisse)).toLocaleString('fr-MA')} MAD</p>
                 {Number(p.restant) > 0 && <p className="text-xs" style={{ color: '#B91C2E' }}>{Math.round(Number(p.restant)).toLocaleString('fr-MA')} dû</p>}
               </div>
@@ -190,7 +192,7 @@ export default function Finance() {
                   <div key={r.id} className="px-4 lg:px-6 py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-sm text-foreground truncate"><PersonLink id={r.student_id}>{r.nom_prenom}</PersonLink></p>
-                      <p className="text-xs text-muted-foreground mt-0.5">{programmeName(r.session_type)} · {serviceLine(r.service_description)}{r.due_date ? ` · échéance ${r.due_date}` : ''}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{programmeName(lists, r.session_type)} · {serviceLine(lists, r.service_description)}{r.due_date ? ` · échéance ${r.due_date}` : ''}</p>
                       {r.telephone && (telHref(r.telephone)
                         ? <a href={telHref(r.telephone)} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary mt-0.5">
                           <Phone size={11} /> {receiptPhone(r)}

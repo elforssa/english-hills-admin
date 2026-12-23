@@ -18,25 +18,20 @@ import { ArrowLeft, Upload } from 'lucide-react';
 import StorageImage from '@/components/StorageImage';
 import { checkPhone, formatPhoneFr } from '@/lib/phone.mjs';
 import { usePeopleGate } from '@/components/people/usePeopleGate';
-import {
-  ALL_LEVELS,
-  SESSION_TYPES,
-  getLevelsForSession,
-  groupMatchesSelection,
-  programmeName,
-} from '@/lib/academicPrograms';
+import { groupMatchesSelection } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import ListsNotice from '@/lib/lists/ListsNotice';
+import { FREE_LINE, ageBandCodes, ageBandLabel, allLevels, defaultProgramme, levelsFor, listsRefusal, programmeName, sessionTypes } from '@/lib/lists/centreLists.mjs';
 import { invalidateAfterLearnerSave } from '@/lib/cacheInvalidation.mjs';
 import { courseEndedSuffix, isClosedCourse } from '@/lib/academic/courseClose.mjs';
 import { useClosedOnlineGroupIds } from '@/lib/queries';
 import { useAuth } from '@/context/AuthContext';
-import { AGE_CATEGORY_LABELS } from '@/lib/ui/presentation.mjs';
 import { ORIGINS, SELECTABLE_ORIGINS, originLabel } from '@/lib/catalogue.mjs';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const inputErrClass = "w-full border border-red-400 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-red-500";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
 
-const AGE_CATEGORIES = ['Young Learners (6-12)', 'Teens (13-17)', 'Adults (18+)', 'Corporate'];
 // RWR-r5 §5.4: the learner's origin is the catalogue's origin list (students.origin_code).
 // The old answer (referral_source) is kept as written and shown until D4 maps it.
 const ORIGIN_CODES = ORIGINS.map(o => o.code);
@@ -47,9 +42,10 @@ const StudentSchema = z.object({
   telephone:      z.string().trim().max(30, 'Trop long').optional().or(z.literal('')),
   email:          z.string().trim().email('Email invalide').optional().or(z.literal('')),
   parent_email:   z.string().trim().email('Email invalide').optional().or(z.literal('')),
-  age_category:   z.enum(AGE_CATEGORIES).optional().or(z.literal('')),
-  niveau_cefr:    z.enum(ALL_LEVELS).optional().or(z.literal('')),
-  session_type:   z.enum(SESSION_TYPES).optional().or(z.literal('')),
+  // The age band, level and programme are checked against the centre's lists on submit.
+  age_category:   z.string().optional().or(z.literal('')),
+  niveau_cefr:    z.string().optional().or(z.literal('')),
+  session_type:   z.string().optional().or(z.literal('')),
   origin_code:    z.enum(ORIGIN_CODES).optional().or(z.literal('')),
   groupe_id:      z.guid().optional().or(z.literal('')),
   photo_url:      z.string().optional().or(z.literal('')),
@@ -66,6 +62,9 @@ export default function StudentForm() {
   // its reason (logged, listed in Contrôles). RPW-r2 item 1: one form for every staff
   // role; a role without direct learner writes saves through the reception command.
   const { role } = useAuth();
+  // The centre's lists (plan EDL-r2): pickers, the default programme, the age bands.
+  const lists = useCentreLists();
+  const def = defaultProgramme(lists);
   const viaCommand = !hasCapability(role, 'canWriteStudentRecords');
   const canPlaceAtCreation = !isEdit && hasCapability(role, 'canPlaceWithoutPaidEnrollment');
   const [loadedVersion, setLoadedVersion] = useState(null);
@@ -88,7 +87,7 @@ export default function StudentForm() {
   const [groups, setGroups] = useState([]);
   const [form, setForm] = useState({
     full_name: '', date_naissance: '', telephone: '', email: '', parent_email: '',
-    niveau_cefr: '', age_category: '', session_type: 'Yearly',
+    niveau_cefr: '', age_category: '', session_type: '',
     origin_code: '', groupe_id: '', photo_url: '', notes: '',
   });
   // EGC: the status follows enrollments and the file group is the database's copy
@@ -107,7 +106,7 @@ export default function StudentForm() {
           if (d[0]) {
             const row = d[0];
             setLoadedVersion(row.updated_at ?? null);
-            setLoadedRules({ birth: row.date_naissance ?? '', category: row.age_category ?? '', session: row.session_type ?? 'Yearly' });
+            setLoadedRules({ birth: row.date_naissance ?? '', category: row.age_category ?? '', session: row.session_type ?? '', level: row.niveau_cefr ?? '' });
             // Shown in the national form (B1); an unchanged number is saved exactly as stored.
             setStoredPhone(row.telephone ?? '');
             setLoadedPhone(row.telephone ? formatPhoneFr(row.telephone) : '');
@@ -116,7 +115,7 @@ export default function StudentForm() {
               ...row,
               age_category: row.age_category ?? '',
               niveau_cefr:  row.niveau_cefr  ?? '',
-              session_type: row.session_type ?? 'Yearly',
+              session_type: row.session_type ?? '',
               origin_code:  row.origin_code ?? '',
               date_naissance: row.date_naissance ?? '',
               telephone:    row.telephone ? formatPhoneFr(row.telephone) : '',
@@ -167,7 +166,7 @@ export default function StudentForm() {
     setForm(f => ({
       ...f,
       niveau_cefr: level,
-      groupe_id: groups.some(g => g.id === f.groupe_id && groupMatchesSelection(g, f.session_type, level))
+      groupe_id: groups.some(g => g.id === f.groupe_id && groupMatchesSelection(g, f.session_type || def, level, def))
         ? f.groupe_id
         : '',
     }));
@@ -179,7 +178,7 @@ export default function StudentForm() {
     setForm(f => group ? {
       ...f,
       groupe_id: groupId,
-      session_type: group.session_type || 'Yearly',
+      session_type: group.session_type || def,
       niveau_cefr: group.niveau || f.niveau_cefr,
     } : { ...f, groupe_id: '' });
   };
@@ -187,7 +186,7 @@ export default function StudentForm() {
   // CDC (D4): a closed course is never offered (the current group stays shown).
   const closedOnline = useClosedOnlineGroupIds();
   const availableGroups = groups.filter(group => (
-    (groupMatchesSelection(group, form.session_type, form.niveau_cefr) && !isClosedCourse(group, closedOnline))
+    (groupMatchesSelection(group, form.session_type || def, form.niveau_cefr, def) && !isClosedCourse(group, closedOnline))
     || group.id === form.groupe_id
   ));
 
@@ -212,6 +211,8 @@ export default function StudentForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrors({});
+    const refusal = listsRefusal(lists);
+    if (refusal) { toast.error(refusal); return; }
     const parsed = StudentSchema.safeParse(form);
     if (!parsed.success) {
       const fieldErrors = parsed.error.flatten().fieldErrors;
@@ -220,6 +221,11 @@ export default function StudentForm() {
       toast.error(firstMsg || 'Formulaire invalide');
       return;
     }
+    const listErrors = {};
+    if (parsed.data.age_category && !ageBandCodes(lists, loadedRules?.category).includes(parsed.data.age_category)) listErrors.age_category = ['Catégorie invalide'];
+    if (parsed.data.niveau_cefr && ![...allLevels(lists), ...levelsFor(lists, FREE_LINE), loadedRules?.level].includes(parsed.data.niveau_cefr)) listErrors.niveau_cefr = ['Niveau invalide'];
+    if (parsed.data.session_type && !sessionTypes(lists, loadedRules?.session).includes(parsed.data.session_type)) listErrors.session_type = ['Programme invalide'];
+    if (Object.keys(listErrors).length) { setErrors(listErrors); toast.error(Object.values(listErrors).flat()[0]); return; }
 
     // Convert empty strings back to null for DB enum/nullable fields. The file
     // group and the status are never written (D3-A: a new file is a Prospect).
@@ -228,7 +234,7 @@ export default function StudentForm() {
       ...fields,
       age_category:   fields.age_category   || null,
       niveau_cefr:    fields.niveau_cefr    || null,
-      session_type:   fields.session_type   || 'Yearly',
+      session_type:   fields.session_type   || def,
       origin_code:    fields.origin_code    || null,
       date_naissance: fields.date_naissance || null,
       telephone:      fields.telephone      || null,
@@ -241,8 +247,8 @@ export default function StudentForm() {
     // §6.4: never after today, at least a year ago; the category fits the programme.
     const birthProblem = (!isEdit || (payload.date_naissance || '') !== (loadedRules?.birth || '')) && birthDateProblem(payload.date_naissance);
     if (birthProblem) { setErrors({ date_naissance: [STUDENT_MESSAGES[birthProblem]] }); toast.error(STUDENT_MESSAGES[birthProblem]); return; }
-    const programme = form.session_type || 'Yearly';
-    if ((!isEdit || (payload.age_category || '') !== (loadedRules?.category || '') || programme !== loadedRules?.session) && !categoryFits(payload.age_category, programme)) {
+    const programme = form.session_type || def;
+    if ((!isEdit || (payload.age_category || '') !== (loadedRules?.category || '') || programme !== (loadedRules?.session || def)) && !categoryFits(payload.age_category, programme, lists)) {
       setErrors({ age_category: [STUDENT_MESSAGES['student.category_level']] }); toast.error(STUDENT_MESSAGES['student.category_level']); return;
     }
     if (!isEdit || (payload.telephone || '') !== (loadedPhone || '')) {
@@ -370,6 +376,7 @@ export default function StudentForm() {
       <h1 className="text-2xl font-bold mb-6">{isEdit ? 'Modifier l’apprenant' : 'Ajouter un apprenant'}</h1>
 
       <form onSubmit={handleSubmit} className="bg-card border border-border rounded-lg p-6 space-y-5" noValidate>
+        <ListsNotice lists={lists} />
         <div className="grid grid-cols-2 gap-4">
           <div className="col-span-2 flex items-center gap-4">
             <div className="w-16 h-16 rounded-full overflow-hidden bg-muted flex items-center justify-center flex-shrink-0 border border-border">
@@ -439,21 +446,22 @@ export default function StudentForm() {
             <select id="age_category" className={fieldErr('age_category') ? inputErrClass : inputClass} value={form.age_category || ''} onChange={e => set('age_category', e.target.value)}>
               <option value="">— Non défini —</option>
               {/* §6.4: only the categories that fit the programme (a stored one stays shown). */}
-              {AGE_CATEGORIES.filter(c => categoryFits(c, form.session_type || 'Yearly') || c === form.age_category).map(c => <option key={c} value={c}>{AGE_CATEGORY_LABELS[c]}</option>)}
+              {ageBandCodes(lists).filter(c => categoryFits(c, form.session_type || def, lists) || c === form.age_category).map(c => <option key={c} value={c}>{ageBandLabel(lists, c)}</option>)}
+              {form.age_category && !ageBandCodes(lists).includes(form.age_category) && <option value={form.age_category}>{ageBandLabel(lists, form.age_category)}</option>}
             </select>
             {fieldErr('age_category') && <p className="text-xs text-red-600 mt-1">{fieldErr('age_category')}</p>}
           </div>
           <div>
             <label htmlFor="session_type" className={labelClass}>Session</label>
-            <select id="session_type" className={inputClass} value={form.session_type || 'Yearly'} onChange={e => changeSession(e.target.value)} disabled={placed}>
-              {SESSION_TYPES.map(s => <option key={s} value={s}>{programmeName(s)}</option>)}
+            <select id="session_type" className={inputClass} value={form.session_type || def} onChange={e => changeSession(e.target.value)} disabled={placed || !def}>
+              {sessionTypes(lists, form.session_type).map(s => <option key={s} value={s}>{programmeName(lists, s)}</option>)}
             </select>
           </div>
           <div>
             <label htmlFor="niveau_cefr" className={labelClass}>Niveau (NIV)</label>
             <select id="niveau_cefr" className={inputClass} value={form.niveau_cefr || ''} onChange={e => changeLevel(e.target.value)} disabled={placed}>
               <option value="">— Non défini —</option>
-              {getLevelsForSession(form.session_type, form.niveau_cefr).map(n => <option key={n}>{n}</option>)}
+              {levelsFor(lists, form.session_type || def, form.niveau_cefr).map(n => <option key={n}>{n}</option>)}
             </select>
           </div>
           {placed && <p className="col-span-2 -mt-2 text-xs text-muted-foreground">Le programme et le niveau suivent le groupe ; modifiez l’inscription depuis la fiche apprenant.</p>}
@@ -496,7 +504,7 @@ export default function StudentForm() {
         </div>
         {loadError && <p role="alert" className="text-sm text-red-600">{loadError}</p>}
         <div className="flex gap-3 pt-2">
-          <button type="submit" disabled={saving || uploading || !loaded} className="px-5 py-2.5 text-sm font-semibold text-white rounded-md hover:opacity-90 disabled:opacity-50 bg-primary">
+          <button type="submit" disabled={saving || uploading || !loaded || Boolean(listsRefusal(lists))} className="px-5 py-2.5 text-sm font-semibold text-white rounded-md hover:opacity-90 disabled:opacity-50 bg-primary">
             {saving ? 'Enregistrement...' : 'Enregistrer'}
           </button>
           <button type="button" onClick={() => router.push('/students')} className="px-5 py-2.5 text-sm text-muted-foreground hover:text-foreground">Annuler</button>

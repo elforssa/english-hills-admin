@@ -7,14 +7,16 @@
 // (CDC D4) is never offered: in person, its closed mark; online, the online close.
 import { groupMatchesSelection, isOnlineSessionType } from './academicPrograms.js';
 import { groupYear, schoolYearOfGroup } from './enrollmentWorkflow.mjs';
+import { FREE_LINE } from './lists/centreLists.mjs';
 
-export async function loadGroupChoices(client, { sessionType, level, schoolYear }) {
-  if (!sessionType || sessionType === 'Other' || !level || !schoolYear) return [];
+// `defaultSession`: the centre's default programme, for a group stored without one.
+export async function loadGroupChoices(client, { sessionType, level, schoolYear, defaultSession = '' }) {
+  if (!sessionType || sessionType === FREE_LINE || !level || !schoolYear) return [];
   const { data: groups, error } = await client.from('groups')
     .select('id,name,niveau,session_type,annee,capacite_max,horaire,jours,date_fin,closed_at')
     .eq('niveau', level).in('annee', [...new Set([groupYear(schoolYear), schoolYear])]).is('closed_at', null).order('name');
   if (error) throw error;
-  let rows = (groups || []).filter((group) => groupMatchesSelection(group, sessionType, level)
+  let rows = (groups || []).filter((group) => groupMatchesSelection(group, sessionType, level, defaultSession)
     && schoolYearOfGroup(group) === schoolYear);
   if (rows.length && isOnlineSessionType(sessionType)) {
     const { data: closed, error: closedError } = await client.from('online_courses').select('group_id')

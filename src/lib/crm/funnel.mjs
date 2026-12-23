@@ -31,7 +31,7 @@ export const overallRate = (summary) => ratio(count(summary?.converted), count(s
 
 // session_type is the only program field (one Meta form = one program until a program
 // question is mapped). 'none' selects leads without a session type.
-export const PROGRAMS = ['Yearly', 'Adults', 'Summer Camp', 'Communication Junior', 'Communication Adult', 'One-to-One', 'Mise à niveau', 'Other'];
+export { crmProgrammes } from '../lists/centreLists.mjs';
 
 // LIR-r1 P1-D. Spend before the campaign attribution switch has no attributed leads,
 // so CPL, CPQL and CAC are hidden when the range starts before the attribution day

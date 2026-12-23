@@ -9,6 +9,9 @@ import { isClosedCourse } from '@/lib/academic/courseClose.mjs';
 import { useClosedOnlineGroupIds } from '@/lib/queries';
 import { useAuth } from '@/context/AuthContext';
 
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { termNames } from '@/lib/lists/centreLists.mjs';
+
 const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const COLORS = [
   'bg-blue-100 text-blue-800 border-blue-200',
@@ -20,6 +23,7 @@ const COLORS = [
 ];
 
 export default function Timetable() {
+  const lists = useCentreLists();
   const { user: sessionUser } = useAuth();
   const [groups, setGroups] = useState([]);
   const closedOnline = useClosedOnlineGroupIds();
@@ -82,7 +86,7 @@ export default function Timetable() {
         <h1 className="text-2xl font-bold">Emploi du temps</h1>
         <select className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={filterTerme} onChange={e => setFilterTerme(e.target.value)}>
           <option value="">Tous les termes</option>
-          {['Sept–Déc','Jan–Mar','Avr–Juin','Été'].map(t => <option key={t}>{t}</option>)}
+          {termNames(lists).map(t => <option key={t}>{t}</option>)}
         </select>
       </div>
 

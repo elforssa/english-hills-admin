@@ -11,8 +11,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { listFamilyLinks, portalErrorMessage, revokeFamilyLink } from '@/lib/portal';
 import { users } from '@/lib/auth';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { isChildBand } from '@/lib/lists/centreLists.mjs';
 
-const YOUNG = 'Young Learners (6-12)';
 
 const RELATION_LABELS = { parent: 'Parent', self: 'Apprenant' };
 const STATUS_LABELS = { active: 'Actif', pending: 'Invitation en attente', revoked: 'Retiré' };
@@ -23,6 +24,7 @@ const STATUS_COLORS = {
 };
 
 export default function FamilyLinksPanel({ studentId, canRevoke, canInvite = false, canResend = false, student = null }) {
+  const lists = useCentreLists();
   const [links, setLinks] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [inviting, setInviting] = useState(false);
@@ -54,7 +56,7 @@ export default function FamilyLinksPanel({ studentId, canRevoke, canInvite = fal
   // The dossier's address, for a relation with no active or pending link (a child has no account of its own).
   const invitable = canInvite && student ? [
     { role: 'parent', relation: 'parent', email: student.parent_email, label: 'Inviter le parent' },
-    ...(student.age_category === YOUNG ? [] : [{ role: 'student', relation: 'self', email: student.email, label: 'Inviter l’apprenant' }]),
+    ...(isChildBand(lists, student.age_category) ? [] : [{ role: 'student', relation: 'self', email: student.email, label: 'Inviter l’apprenant' }]),
   ].filter(option => option.email && !(links || []).some(link => link.relation === option.relation && ['active', 'pending'].includes(link.status))) : [];
   const invite = async (option) => {
     const address = option.email.trim();

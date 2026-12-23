@@ -19,7 +19,8 @@ import { Button } from '@/components/ui/button';
 import { DOSSIER_LABELS, ENROLLMENT_LABELS, displayLabel, programmeLabel, ageCategoryLabel } from '@/lib/ui/presentation.mjs';
 import { isAdultsProgramme } from '@/lib/academic/learnerRules.mjs';
 import { originLabel, studentOriginCode } from '@/lib/catalogue.mjs';
-import { serviceLine } from '@/lib/programCatalog.mjs';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { serviceLine } from '@/lib/lists/centreLists.mjs';
 import { ArrowLeft, CircleDollarSign, Edit, FileText, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { STUDENT_STATUS_COLORS, PAYMENT_STATUS_COLORS } from '@/lib/statusColors';
@@ -54,6 +55,7 @@ const Section = ({ title, children }) => (
 // with a reason; with none left the file becomes Ancien apprenant or Inactif and
 // leaves every roster. Charges, receipts and attendance never change.
 function LeaverDialog({ student, enrollments, groups, openBalance, onClose, onDone }) {
+  const lists = useCentreLists();
   // Every row not yet ended: a retired one awaiting the archive step is ended too.
   const active = enrollments.filter(isOpenEnrollment);
   const [selected, setSelected] = useState(() => active.map(e => e.id));
@@ -83,7 +85,7 @@ function LeaverDialog({ student, enrollments, groups, openBalance, onClose, onDo
           : <fieldset className="space-y-1"><legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Inscriptions à terminer</legend>
             {active.map(e => <label key={e.id} className="flex items-center gap-2">
               <input type="checkbox" checked={selected.includes(e.id)} onChange={() => toggle(e.id)} />
-              {programmeLabel(e.session_type)} · {e.school_year || 'Année non renseignée'} · {e.group_id ? groups.find(g => g.id === e.group_id)?.name || 'Groupe' : displayLabel(ENROLLMENT_LABELS, e.status)}
+              {programmeLabel(e.session_type, lists)} · {e.school_year || 'Année non renseignée'} · {e.group_id ? groups.find(g => g.id === e.group_id)?.name || 'Groupe' : displayLabel(ENROLLMENT_LABELS, e.status)}
             </label>)}</fieldset>}
         <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Statut du dossier (sans autre inscription active)
           <select className="mt-1 w-full rounded-md border border-border bg-white px-3 py-2 text-sm" value={finalStatus} onChange={e => setFinalStatus(e.target.value)}>
@@ -105,6 +107,7 @@ export default function StudentDetailPage() {
 }
 
 function StudentDetail() {
+  const lists = useCentreLists();
   const { role, user, modules } = useAuth();
   // Module switches (plan MSW-r2, layer 5): a section of a module that is off is not
   // rendered and its data is not requested.
@@ -269,8 +272,8 @@ function StudentDetail() {
             {charges.filter((charge) => !charge.voided_at).map((charge) => (
               <div key={charge.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm">
                 <div>
-                  <p className="font-semibold">{programmeLabel(charge.session_type)}{charge.school_year ? ` · ${charge.school_year}` : ''}</p>
-                  <p className="text-xs text-muted-foreground">{serviceLine(charge.service_description) || 'Engagement'}{charge.due_date ? ` · échéance ${charge.due_date}` : ''}</p>
+                  <p className="font-semibold">{programmeLabel(charge.session_type, lists)}{charge.school_year ? ` · ${charge.school_year}` : ''}</p>
+                  <p className="text-xs text-muted-foreground">{serviceLine(lists, charge.service_description) || 'Engagement'}{charge.due_date ? ` · échéance ${charge.due_date}` : ''}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${PAYMENT_STATUS_COLORS[charge.settlement_status] || PAYMENT_STATUS_COLORS['En attente']}`}>{charge.settlement_status}</span>
@@ -290,7 +293,7 @@ function StudentDetail() {
             ['Date de naissance', student.date_naissance],
             ['Téléphone', student.telephone ? formatPhoneFr(student.telephone) : null],
             ['Email', student.email],
-            ['Catégorie', ageCategoryLabel(student.age_category)],
+            ['Catégorie', ageCategoryLabel(student.age_category, lists)],
             ['Programme du dossier', <ProgrammePill key="programme" sessionType={student.session_type} />],
             ['Origine', originLabel(studentOriginCode(student))],
           ].map(([label, val]) => (
@@ -357,7 +360,7 @@ function StudentDetail() {
         }} />}
 
       {/* RWR-r5 §6.4: hidden for an adults programme (an adult leaves alone); adults already recorded stay shown. */}
-      {dismissalOn && (!isAdultsProgramme(student.session_type) || adults.length > 0) && <Section title="Adultes autorisés au retrait">
+      {dismissalOn && (!isAdultsProgramme(student.session_type, lists) || adults.length > 0) && <Section title="Adultes autorisés au retrait">
         <AuthorizedAdultsEditor studentId={student.id} adults={adults} canEdit={hasCapability(role, 'canManageAuthorizedAdults')}
           onChanged={() => setReload(value => value + 1)} />
       </Section>}

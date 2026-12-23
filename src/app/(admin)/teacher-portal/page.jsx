@@ -17,7 +17,9 @@ import { mailtoHref } from '@/lib/centre/identity.mjs';
 import { markMyNotificationsRead } from '@/lib/notifications';
 import { getMyMessages, loadTeacherAcademicRows } from '@/lib/portal';
 import { hasCapability } from '@/lib/roleAccess.mjs';
-import { getLevelsForSession, programmeName } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import ListsNotice from '@/lib/lists/ListsNotice';
+import { currentTerm, defaultProgramme, levelsFor, listsRefusal, programmeName, termNames } from '@/lib/lists/centreLists.mjs';
 import { createAttendanceSessionManager } from '@/lib/attendanceSession.mjs';
 import { getBrowserClient } from '@/lib/supabase';
 import { groupMemberIds } from '@/lib/enrollmentWorkflow.mjs';
@@ -47,15 +49,18 @@ const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
 
 function AssessmentModal({ assessment, students, groups, onSave, onClose }) {
+  const lists = useCentreLists();
   const [form, setForm] = useState(assessment || {
-    student_id: '', group_id: '', terme: 'Sept–Déc', note_oral: '', note_ecrit: '', note_devoirs: '',
+    student_id: '', group_id: '', terme: currentTerm(lists), note_oral: '', note_ecrit: '', note_devoirs: '',
     poids_oral: 40, poids_ecrit: 30, poids_devoirs: 30, niveau_actuel: 'A1', commentaire: '',
   });
   const [saving, setSaving] = useState(false);
+  // Opened before the lists arrived: the current term once they are read (plan EDL-r2).
+  useEffect(() => { if (currentTerm(lists)) setForm(f => (f.terme ? f : { ...f, terme: currentTerm(lists) })); }, [lists]);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const selectedAssessmentGroup = groups.find(group => group.id === form.group_id);
-  const assessmentLevels = getLevelsForSession(
-    selectedAssessmentGroup?.session_type || 'Yearly',
+  const assessmentLevels = levelsFor(lists,
+    selectedAssessmentGroup?.session_type || defaultProgramme(lists),
     form.niveau_actuel,
   );
 
@@ -69,6 +74,7 @@ function AssessmentModal({ assessment, students, groups, onSave, onClose }) {
   };
 
   const handleSubmit = async (ev) => {
+    if (listsRefusal(lists)) { ev.preventDefault(); toast.error(listsRefusal(lists)); return; }
     ev.preventDefault();
     if (weightSum !== 100) {
       toast.error(`La somme des pondérations doit être 100% (actuellement ${weightSum}%).`);
@@ -99,6 +105,7 @@ function AssessmentModal({ assessment, students, groups, onSave, onClose }) {
           <DialogTitle>{form.id ? 'Modifier' : 'Nouvelle évaluation'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
+          <ListsNotice lists={lists} />
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className={labelClass}>Apprenant *</label>
@@ -120,7 +127,7 @@ function AssessmentModal({ assessment, students, groups, onSave, onClose }) {
             <div>
               <label className={labelClass}>Terme</label>
               <select className={inputClass} value={form.terme} onChange={e => set('terme', e.target.value)}>
-                {['Sept–Déc','Jan–Mar','Avr–Juin','Été'].map(t => <option key={t}>{t}</option>)}
+                {termNames(lists, form.terme).map(t => <option key={t}>{t}</option>)}
               </select>
             </div>
             <div>
@@ -240,6 +247,7 @@ const STATUS_CONFIG = {
 const ICONS = { 'Présent': CheckCircle, 'Absent': XCircle, 'Retard': Clock, 'Justifié': AlertCircle };
 
 export default function TeacherPortal() {
+  const lists = useCentreLists();
   const { user: sessionUser, modules } = useAuth();
   // Module switches (plan MSW-r2, layer 5): tabs of a module that is off are not drawn
   // and their data is not requested.
@@ -456,7 +464,7 @@ export default function TeacherPortal() {
                   <span className="text-xs text-muted-foreground">{g.terme}</span>
                 </div>
                 <p className="font-semibold">{g.name}</p>
-                <p className="text-xs text-muted-foreground mt-1">{programmeName(g.session_type || 'Yearly')} · {g.niveau}</p>
+                <p className="text-xs text-muted-foreground mt-1">{programmeName(lists, g.session_type || defaultProgramme(lists))} · {g.niveau}</p>
                 <p className="text-xs text-muted-foreground">{g.jours} {g.horaire}</p>
                 <p className="text-xs text-muted-foreground">{g.salle || '—'}</p>
                 <div className="flex items-center gap-1 mt-3 text-xs text-muted-foreground">

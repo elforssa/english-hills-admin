@@ -11,6 +11,9 @@ import PersonLink from '@/components/PersonLink';
 import { ACTIVE_STUDENT_STATUSES } from '@/lib/enrollmentWorkflow.mjs';
 import { identityRefusal, dismissalEmail } from '@/lib/centre/documents.mjs';
 import { useCentre } from '@/lib/centre/CentreProvider';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { childBands, listsLoaded } from '@/lib/lists/centreLists.mjs';
+import ListsNotice from '@/lib/lists/ListsNotice';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
@@ -22,6 +25,9 @@ export default function Dismissal() {
   // confirmation waits while it loads; when it is unavailable the pickup is recorded and the
   // e-mail is refused with a French message.
   const identity = useCentre();
+  // The « enfant » age bands of the centre's lists (plan EDL-r2): the children shown here.
+  const lists = useCentreLists();
+  const children = childBands(lists);
   const refusal = identityRefusal(identity);
   const [logs, setLogs] = useState([]);
   const [todayCount, setTodayCount] = useState(null);
@@ -34,9 +40,9 @@ export default function Dismissal() {
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
 
-  const load = () => Promise.all([
+  const load = () => (!listsLoaded(lists) ? Promise.resolve(setLoading(lists.status !== 'unavailable')) : Promise.all([
     entities.DismissalLog.listAll('-created_date'),
-    entities.Student.filter({ age_category: 'Young Learners (6-12)', status: ACTIVE_STUDENT_STATUSES }),
+    children.length ? entities.Student.filter({ age_category: children, status: ACTIVE_STUDENT_STATUSES }) : Promise.resolve([]),
     getBrowserClient().rpc('count_today_dismissals'),
   ])
     .then(async ([l, s, countResult]) => {
@@ -53,9 +59,9 @@ export default function Dismissal() {
       setTodayCount(null);
       toast.error('Journal des sorties indisponible. Rechargez la page pour réessayer.');
     })
-    .finally(() => setLoading(false));
+    .finally(() => setLoading(false)));
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [lists]);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,6 +145,7 @@ export default function Dismissal() {
 
   return (
     <div className="p-8">
+      <ListsNotice lists={lists} className="mb-4" />
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold">Sortie des jeunes apprenants</h1>

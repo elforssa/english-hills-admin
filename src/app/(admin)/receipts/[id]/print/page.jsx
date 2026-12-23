@@ -13,7 +13,8 @@ import { receiptSettingsQuery } from '@/lib/receiptSettings.mjs';
 import { useCentre } from '@/lib/centre/CentreProvider';
 import { IDENTITY_UNAVAILABLE_MESSAGE } from '@/lib/centre/documents.mjs';
 import CentreLogo from '@/lib/centre/CentreLogo';
-import { programmeName } from '@/lib/programCatalog.mjs';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { programmeName } from '@/lib/lists/centreLists.mjs';
 import { useAuth } from '@/context/AuthContext';
 import { hasCapability } from '@/lib/roleAccess.mjs';
 import { toast } from 'sonner';
@@ -30,6 +31,7 @@ const C = RECEIPT_WORDING.common;
 const stacked = (lines) => lines.map((line, index) => <Fragment key={index}>{index > 0 && <br />}{line}</Fragment>);
 
 export default function ReceiptPrint() {
+  const lists = useCentreLists();
   const { id } = useParams();
   const router = useRouter();
   const { role } = useAuth();
@@ -43,7 +45,7 @@ export default function ReceiptPrint() {
   // produce a receipt without the centre's parts (invariant 6; review note 1 of PR 1).
   const identity = useCentre();
   const settingsQuery = useQuery(receiptSettingsQuery(getBrowserClient()));
-  const { refusal, branding, downloadReceiptPDF, printReceiptPDF } = receiptPdfActions(identity, settingsQuery);
+  const { refusal, branding, downloadReceiptPDF, printReceiptPDF } = receiptPdfActions(identity, settingsQuery, lists);
   useEffect(() => {
     getBrowserClient().from('receipts').select('*').eq('id', id).single().then(({ data, error }) => {
       setReceipt(data || null); setLoadError(error?.message || '');
@@ -118,7 +120,7 @@ export default function ReceiptPrint() {
 
       <div className="receipt-body flex-1 space-y-3 px-7 pb-4 sm:px-9">
         <ReceiptSection title={W.learner}><div className="grid grid-cols-2 gap-x-5 gap-y-2"><Data label={W.name} value={receipt.nom_prenom} wide /><Data label={W.phone} value={receiptPhone(receipt)} /><Data label={W.email} value={receipt.email} /></div></ReceiptSection>
-        <ReceiptSection title={W.sessionSection}><div className="grid grid-cols-2 gap-x-5 gap-y-2"><Data label={C.session} value={programmeName(receipt.session_type) || (receipt.legacy ? W.legacySession : '')} /><Data label={C.schoolYear} value={schoolYear} /><Data label={C.level} value={receipt.niveau} /><Data label={C.service} value={receiptServiceDescription(receipt)} wide /></div></ReceiptSection>
+        <ReceiptSection title={W.sessionSection}><div className="grid grid-cols-2 gap-x-5 gap-y-2"><Data label={C.session} value={programmeName(lists, receipt.session_type) || (receipt.legacy ? W.legacySession : '')} /><Data label={C.schoolYear} value={schoolYear} /><Data label={C.level} value={receipt.niveau} /><Data label={C.service} value={receiptServiceDescription(receipt, lists)} wide /></div></ReceiptSection>
         <ReceiptSection title={W.payment}><div className="overflow-hidden rounded-xl border border-slate-200"><Row label={W.gross} value={`${money(amounts.gross)} MAD`} />{amounts.discount > 0 && <Row label={C.discount} value={`${W.discountSign}${money(amounts.discount)} MAD`} />}<Row label={C.net} value={`${money(amounts.net)} MAD`} strong /><Row label={W.paidBefore} value={`${money(amounts.paidBefore)} MAD`} /><Row label={C.paidToday} value={`${money(amounts.payment)} MAD`} emphasis="paid" /><Row label={C.balance} value={`${money(amounts.balance)} MAD`} emphasis={amounts.balance > 0 ? 'due' : 'settled'} /></div><div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-600">{receipt.mode_paiement && <span><b>{W.method}</b> {receipt.mode_paiement}</span>}{receipt.transaction_reference && <span className="break-all"><b>{W.reference}</b> {receipt.transaction_reference}</span>}</div></ReceiptSection>
         <div className="grid break-inside-avoid grid-cols-2 gap-10 pt-3 text-[9px] font-bold uppercase tracking-wide text-slate-400"><div><p>{W.signature}</p><div className="mt-7 border-b border-slate-300" /></div><div className="text-right"><p>{W.stamp}</p><div className="mt-7 border-b border-slate-300" /></div></div>
       </div>

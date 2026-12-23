@@ -17,7 +17,10 @@ import { Plus, Edit, Trash2, Users, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { ALL_LEVELS, SESSION_TYPES, getLevelsForSession, isOnlineSessionType, programmeName } from '@/lib/academicPrograms';
+import { isOnlineSessionType } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import ListsNotice from '@/lib/lists/ListsNotice';
+import { allLevels, currentTerm, defaultProgramme, isIndividualProgramme, levelsFor, listsRefusal, programmeName, proposedGroupCategory, sessionTypes, termNames } from '@/lib/lists/centreLists.mjs';
 import { CLASS_DAYS, classDaysText, initialClassDays, normalizeClassDays } from '@/lib/academic/classDays.mjs';
 import PersonLink from '@/components/PersonLink';
 import ProgrammePill from '@/components/operational/ProgrammePill';
@@ -45,12 +48,20 @@ function groupSaveErrorMessage(error) {
 function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCount = 0 }) {
   // The year is edited as 2026/2027 and stored as 2026-2027 (D-H5a: a new group
   // proposes the school year of today's centre date).
+  // A new group opens on the centre's default programme, its first level and the current term (plan EDL-r2).
+  const lists = useCentreLists();
   const [form, setForm] = useState(() => {
-    const initial = group || { name: '', session_type: 'Yearly', niveau: 'Pre-Child', categorie: 'Enfants', teacher_id: '', salle: '', jours: '', horaire: '', capacite_max: 12, terme: 'Sept–Déc', annee: groupYear(currentSchoolYear()), date_debut: '', date_fin: '' };
+    const def = defaultProgramme(lists);
+    const initial = group || { name: '', session_type: def, niveau: levelsFor(lists, def)[0] || '', categorie: 'Enfants', teacher_id: '', salle: '', jours: '', horaire: '', capacite_max: 12, terme: currentTerm(lists), annee: groupYear(currentSchoolYear()), date_debut: '', date_fin: '' };
     // RWR-r5 §6.3 (141): the class days are ticked; a group still without them starts from
     // what its « jours » text reads as.
     return { ...initial, school_year: (initial.annee || '').replace('-', '/'), date_debut: initial.date_debut || '', date_fin: initial.date_fin || '', class_days: initialClassDays(initial) };
   });
+  // Opened before the lists arrived: the new group takes the defaults once they are read.
+  useEffect(() => {
+    if (group || !lists.status || lists.status !== 'loaded') return;
+    setForm(f => (f.session_type ? f : { ...f, session_type: defaultProgramme(lists), niveau: levelsFor(lists, defaultProgramme(lists))[0] || '', terme: f.terme || currentTerm(lists) }));
+  }, [group, lists]);
   const toggleDay = day => setForm(f => ({ ...f, class_days: f.class_days.includes(day) ? f.class_days.filter(d => d !== day) : [...f.class_days, day] }));
   const levelLocked = Boolean(form.id) && memberCount > 0;
   // CDC (128, D4): a closed course keeps its dates, year, programme, level and capacity until reopened.
@@ -61,27 +72,29 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
   // schedule and capacity are set on the online course page.
   const online = isOnlineSessionType(form.session_type);
   // CDC (Q4 = A): an in-person One-to-One is a course of one with a neutral name (OA3).
-  const oneToOne = form.session_type === 'One-to-One';
-  const proposedName = (f) => oneToOneGroupName(f.niveau, f.date_debut);
-  const withProposal = (before, after) => (after.session_type === 'One-to-One' && (!before.name || before.name === proposedName(before))
+  const oneToOne = isIndividualProgramme(lists, form.session_type);
+  const proposedName = (f) => oneToOneGroupName(f.niveau, f.date_debut, programmeName(lists, f.session_type));
+  const withProposal = (before, after) => (isIndividualProgramme(lists, after.session_type) && (!before.name || before.name === proposedName(before))
     ? { ...after, name: proposedName(after) } : after);
   const setCourse = (k, v) => setForm(f => withProposal(f, { ...f, [k]: v }));
   const changeSession = (sessionType) => {
-    const [firstLevel] = getLevelsForSession(sessionType);
+    const [firstLevel] = levelsFor(lists, sessionType);
+    const category = proposedGroupCategory(lists, sessionType);
     setForm(f => withProposal(f, {
       ...f,
       session_type: sessionType,
       niveau: firstLevel,
       // Q4 = A: One-to-One has capacity 1; leaving it gives a group's capacity back.
       capacite_max: capacityAfterProgrammeChange({ from: f.session_type, to: sessionType, capacity: f.capacite_max,
-        savedCapacity: group?.capacite_max, savedProgramme: group?.session_type }),
-      ...(sessionType === 'Adults' ? { categorie: 'Adultes' } : {}),
-      ...(sessionType === 'One-to-One' ? { categorie: 'Particulier' } : {}),
+        savedCapacity: group?.capacite_max, savedProgramme: group?.session_type, lists }),
+      ...(category ? { categorie: category } : {}),
       ...(isOnlineSessionType(sessionType) ? { teacher_id: '', salle: '', date_debut: '', date_fin: '' } : {}),
     }));
   };
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const refusal = listsRefusal(lists);
+    if (refusal) { toast.error(refusal); return; }
     // H5: the same rule as the database (two consecutive years).
     if (!isSchoolYear(form.school_year.trim())) {
       toast.error('Année scolaire invalide : utilisez le format 2026/2027 (deux années consécutives).');
@@ -92,7 +105,7 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
     const datesError = courseDatesError({ sessionType: form.session_type, schoolYear: form.school_year.trim(),
       dateDebut: form.date_debut, dateFin: form.date_fin,
       previous: group ? { sessionType: group.session_type, schoolYear: (group.annee || '').replace('-', '/'),
-        dateDebut: group.date_debut || '', dateFin: group.date_fin || '' } : null });
+        dateDebut: group.date_debut || '', dateFin: group.date_fin || '' } : null, lists });
     if (datesError) { toast.error(datesError); return; }
     setSaving(true);
     const payload = { name: form.name, langue: form.langue || 'Anglais', session_type: form.session_type,
@@ -125,6 +138,7 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
           <DialogTitle>{form.id ? 'Modifier le groupe' : 'Nouveau groupe'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
+          <ListsNotice lists={lists} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {closed && <p className="col-span-2 rounded-md border border-border bg-muted p-3 text-sm">
               <Lock size={13} className="mr-1 inline" /> Cours clôturé : les dates, l’année, le programme, le niveau et la capacité ne changent plus. Rouvrez le cours pour les modifier.
@@ -133,27 +147,27 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
               {/* OA3: a group name never contains a learner's name. */}
               <p className="mt-1 text-xs text-muted-foreground">N’indiquez jamais le nom d’un apprenant dans le nom du groupe.</p></div>
             <div><label htmlFor="group-session" className={labelClass}>Session *</label>
-              <select id="group-session" className={inputClass} value={form.session_type || 'Yearly'} onChange={e => changeSession(e.target.value)} required disabled={levelLocked || closed}>
+              <select id="group-session" className={inputClass} value={form.session_type || defaultProgramme(lists)} onChange={e => changeSession(e.target.value)} required disabled={levelLocked || closed || Boolean(listsRefusal(lists))}>
                 {/* §6.5 (OD-9 A): reception never creates or moves a group to an online programme (save_receptionist_group refuses it). */}
-                {SESSION_TYPES.filter(session => !receptionist || !isOnlineSessionType(session) || session === group?.session_type).map(session => <option key={session} value={session}>{programmeName(session)}</option>)}
+                {sessionTypes(lists, form.session_type).filter(session => !receptionist || !isOnlineSessionType(session) || session === group?.session_type).map(session => <option key={session} value={session}>{programmeName(lists, session)}</option>)}
               </select>
             </div>
             <div><label htmlFor="group-level" className={labelClass}>Niveau</label>
               <select id="group-level" className={inputClass} value={form.niveau} onChange={e => setCourse('niveau', e.target.value)} disabled={levelLocked || closed}>
-                {getLevelsForSession(form.session_type || 'Yearly', form.niveau).map(n => <option key={n}>{n}</option>)}
+                {levelsFor(lists, form.session_type || defaultProgramme(lists), form.niveau).map(n => <option key={n}>{n}</option>)}
               </select>
             </div>
             {levelLocked && <p className="col-span-2 -mt-2 text-xs text-muted-foreground">{reassignFirst}</p>}
             {/* CDC (D1, Q1 = A): course dates, required for the short programmes. */}
             {!online && <>
-              <div><label htmlFor="group-date-debut" className={labelClass}>Date de début{courseDatesRequired(form.session_type) ? ' *' : ''}</label>
+              <div><label htmlFor="group-date-debut" className={labelClass}>Date de début{courseDatesRequired(form.session_type, lists) ? ' *' : ''}</label>
                 <input id="group-date-debut" type="date" className={inputClass} value={form.date_debut} disabled={closed}
-                  required={courseDatesRequired(form.session_type)} onChange={e => setCourse('date_debut', e.target.value)} /></div>
-              <div><label htmlFor="group-date-fin" className={labelClass}>Date de fin{courseDatesRequired(form.session_type) ? ' *' : ''}</label>
+                  required={courseDatesRequired(form.session_type, lists)} onChange={e => setCourse('date_debut', e.target.value)} /></div>
+              <div><label htmlFor="group-date-fin" className={labelClass}>Date de fin{courseDatesRequired(form.session_type, lists) ? ' *' : ''}</label>
                 <input id="group-date-fin" type="date" className={inputClass} value={form.date_fin} disabled={closed}
-                  required={courseDatesRequired(form.session_type)} onChange={e => set('date_fin', e.target.value)} /></div>
+                  required={courseDatesRequired(form.session_type, lists)} onChange={e => set('date_fin', e.target.value)} /></div>
               <p className="col-span-2 -mt-2 text-xs text-muted-foreground">
-                {courseDatesRequired(form.session_type)
+                {courseDatesRequired(form.session_type, lists)
                   ? 'Obligatoires pour ce programme. Entre le 1er juin et le 31 août de l’année scolaire du groupe. Le cours apparaît « à clôturer » après sa date de fin.'
                   : 'Facultatives (Annuel : « Clôturer l’année » le termine). Entre le 1er juin et le 31 août de l’année scolaire du groupe.'}
                 {oneToOne ? ' Cours individuel : la date de fin est la fin prévue du forfait, repoussable tant que le cours est ouvert.' : ''}
@@ -185,7 +199,7 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
               {oneToOne && <p className="mt-1 text-xs text-muted-foreground">Un cours individuel a une capacité de 1.</p>}</div>
             <div><label className={labelClass}>Terme</label>
               <select className={inputClass} value={form.terme} onChange={e => set('terme', e.target.value)}>
-                {['Sept–Déc','Jan–Mar','Avr–Juin','Été'].map(t => <option key={t}>{t}</option>)}
+                {termNames(lists, form.terme).map(t => <option key={t}>{t}</option>)}
               </select>
             </div>
             {/* H5: the school year (1 September to 31 August); placement checks it. */}
@@ -209,6 +223,7 @@ export default function Groups() {
   // N7: other screens' cached groups, learners and enrollments follow a group change.
   const invalidate = () => invalidateAfterLearnerSave(queryClient);
   const { role } = useAuth();
+  const lists = useCentreLists();
   const [groups, setGroups] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -296,7 +311,7 @@ export default function Groups() {
   const filtered = groups.filter(g => (
     inView(g)
     && (!filterTerme || g.terme === filterTerme)
-    && (!filterSession || (g.session_type || 'Yearly') === filterSession)
+    && (!filterSession || (g.session_type || defaultProgramme(lists)) === filterSession)
     && (!filterLevel || g.niveau === filterLevel)
   ));
   const datesOf = (g) => {
@@ -336,15 +351,15 @@ export default function Groups() {
         </select>
         <select className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={filterSession} onChange={e => { setFilterSession(e.target.value); setFilterLevel(''); }}>
           <option value="">Toutes les sessions</option>
-          {SESSION_TYPES.map(session => <option key={session} value={session}>{programmeName(session)}</option>)}
+          {sessionTypes(lists).map(session => <option key={session} value={session}>{programmeName(lists, session)}</option>)}
         </select>
         <select className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={filterLevel} onChange={e => setFilterLevel(e.target.value)}>
           <option value="">Tous les niveaux</option>
-          {(filterSession ? getLevelsForSession(filterSession) : ALL_LEVELS).map(level => <option key={level}>{level}</option>)}
+          {(filterSession ? levelsFor(lists, filterSession) : allLevels(lists)).map(level => <option key={level}>{level}</option>)}
         </select>
         <select className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={filterTerme} onChange={e => setFilterTerme(e.target.value)}>
           <option value="">Tous les termes</option>
-          {['Sept–Déc','Jan–Mar','Avr–Juin','Été'].map(t => <option key={t}>{t}</option>)}
+          {termNames(lists).map(t => <option key={t}>{t}</option>)}
         </select>
       </div>
 
@@ -368,7 +383,7 @@ export default function Groups() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <ContextLink href={`/groups/${g.id}`} className="font-semibold text-sm text-primary hover:underline">{g.name}</ContextLink>
-                      <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Users size={11} /> {counts[g.id] || 0} apprenant{(counts[g.id] || 0) > 1 ? 's' : ''} · <ProgrammePill sessionType={g.session_type || 'Yearly'} /> · {g.categorie}</p>
+                      <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Users size={11} /> {counts[g.id] || 0} apprenant{(counts[g.id] || 0) > 1 ? 's' : ''} · <ProgrammePill sessionType={g.session_type || defaultProgramme(lists)} /> · {g.categorie}</p>
                       <PersonLink kind="teacher" id={g.teacher_id} className="text-xs">{teacherName(g.teacher_id)}</PersonLink>
                       <p className="text-xs text-muted-foreground">{g.jours} {g.horaire} {g.salle ? `· ${g.salle}` : ''}</p>
                       <p className="text-xs text-muted-foreground">{datesOf(g)}</p>
@@ -410,7 +425,7 @@ export default function Groups() {
                       <td className="px-4 py-3 text-muted-foreground">
                         <span className="inline-flex items-center gap-1"><Users size={13} /> {counts[g.id] || 0}</span>
                       </td>
-                      <td className="px-4 py-3 text-muted-foreground"><ProgrammePill sessionType={g.session_type || 'Yearly'} /></td>
+                      <td className="px-4 py-3 text-muted-foreground"><ProgrammePill sessionType={g.session_type || defaultProgramme(lists)} /></td>
                       <td className="px-4 py-3"><span className="inline-block whitespace-nowrap rounded-full px-2 py-1 text-xs font-bold text-white bg-primary">{g.niveau}</span></td>
                       <td className="px-4 py-3 text-muted-foreground">{datesOf(g)}</td>
                       <td className="px-4 py-3 text-muted-foreground">{g.categorie}</td>
