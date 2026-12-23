@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-23) with the [new centre scripts plan](../plans/new-centre-scripts.md), revision NCS-r3 (item 4 of the SaaS queue; corrected after two independent reviews). Not approved and not implemented; decisions D1–D15 of the plan are open. It becomes « Accepted » when the first centre other than English Hills has been set up and one release has reached every centre through the scripts.
+**Proposed** (2026-12-23) with the [new centre scripts plan](../plans/new-centre-scripts.md), revision NCS-r3 (item 4 of the SaaS queue; corrected after two independent reviews). **Approved by the owner for architecture only on 2026-12-23** at head `5b521d6416bf6d1439193d0d9e73d720129a018e` ([approval record](../plans/new-centre-scripts.md#approval-record)), with D1–D15 = A, as this record assumes. Not implemented. It becomes « Accepted » when the first centre other than English Hills has been set up and one release has reached every centre through the scripts.
 
 ## Date
 
