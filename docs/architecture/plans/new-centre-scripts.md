@@ -1,19 +1,592 @@
-> **Status: DRAFT IN PROGRESS, ARCHITECTURE ONLY** (revision NCS-r1, 2026-12-23; Tier 3; item 4 of the SaaS queue). Written from `origin/main` `0430f79f684b65ef3087a786ec7eb50dacdde45f` by the architecture session; no script, no migration file, no application code and no Production access. **Nothing here is approved.** The plan is being written; this first commit only opens the draft pull request.
+> **Status: PROPOSED, ARCHITECTURE ONLY** (revision NCS-r1, 2026-12-23; Tier 3; item 4 of the SaaS queue). Written from `origin/main` `0430f79f684b65ef3087a786ec7eb50dacdde45f` by the architecture session; no script, no migration file, no application code and no Production access. No account, project, domain or paid resource was created. **Nothing here is approved:** decisions D1–D14 are open, and the implementation, migration 150, every Production read, every backup, every release, the upgrade to Supabase Pro, the creation of any centre and every merge each need the owner's own explicit approval.
 
 # Owner summary
 
-**A « new center » script and an « update all centers » script.** Item 4 of the SaaS queue in the [SaaS decisions brief](../../saas-decisions-brief.md). Being written.
+**Two scripts: one that prepares a new centre, one that updates every centre.** This is item 4 of the SaaS queue in the [SaaS decisions brief](../../saas-decisions-brief.md), the last step before the pilot. Items 3(a) to 3(d) made the application read each centre's own switches, identity, receipt settings and lists from its own database. What is still missing is the way to **create** such a database for another centre without ever touching English Hills, and the way to **send the same update to every centre** once there is more than one. Today both would be done by hand, from memory, by a session that rewrites its tools for each release. After this work they are two reviewed scripts with fixed refusals, tested on synthetic centres, and a written list of the few things that stay in your hands.
 
 ## What will change
 
+- **A « new center » script.** From a filled-in sheet (the centre's name, contacts, logo, receipt prefix, programmes, levels, age bands, terms, opening hours), it builds the centre's database from the same migrations as English Hills, replaces every English Hills starting value, switches off everything a client centre does not have, sets the e-mail texts and the receipt e-mail function, and then **proves** the centre is ready before anyone can sign in. It refuses to finish while anything of English Hills is left: the prefix « EH », a programme the centre did not choose, the name on a page.
+- **An « update all centers » script.** For each release it checks every centre first without changing anything, then applies the migration to one centre after another in a fixed order: a demonstration centre with invented data, then English Hills, then each client. It stops at the first failure. Only when every centre has the new database is the code merged, and the merge then reaches every centre at once.
+- **A register of centres** that says which centres exist and where. It holds no secret and no personal data, and it lives in your private folder, not in the repository (D4).
+- **A mark inside each database** that says which centre it is and whether it is « being set up » or « in use » (D5). It is what lets the database itself refuse the « new center » script once a centre is in use. English Hills' database is marked « in use » from the first minute.
+- **The release tools enter the repository.** The checks that compare a database with a clean build, and the file that wraps a migration in its guards, have so far been rewritten by each release session. They become reviewed files, as the backup tools did in November.
+- **Nothing changes for English Hills' staff.** No screen changes. English Hills' database receives one small migration (the mark, and one safety rule on receipts that today exists only in Production).
+
 ## What staff/users will be able to do
+
+- **You (the supplier):** prepare a centre in an afternoon by following a checklist where the script does the long part and tells you, step by step, what it is waiting for; see on one page the state of every centre (which version, any difference); release an update to all centres with the same approvals as today.
+- **A new centre's director:** receives one e-mail with a link, chooses a password, and arrives in an application that already carries the centre's name, logo, receipt prefix, programmes and opening hours. The first receipt is number 00001 of the centre's own series.
+- **English Hills' staff and every other user:** nothing new.
 
 ## What remains restricted
 
+- **The « new center » script can never write to English Hills or to a centre in use.** Four independent barriers, any one of which is enough: the access key it runs with reaches only the new project; the register entry must say « being set up »; the database's own mark must say « being set up » for the same centre; and the database refuses to enter that state unless it is empty. The last two are enforced by the database, not by the script.
+- **Once a centre is handed over, the script is finished with it for good.** Later changes are made by the director in Paramètres, or by a release.
+- **No secret and no personal data enters the repository, the register, a log or a conversation.** Keys stay in the platforms' own protected stores. The director's e-mail address is typed by you, once, in the Supabase dashboard; no script reads it.
+- **You keep the acts that cost money or create an identity:** the Supabase plan, creating a project, the hosting project and its secret settings, the domain, the e-mail sender, the director's account (D3).
+- **A client centre has no CRM and no online classes.** The CRM switch is off and cannot be turned on by the director; the online keys are simply not installed. The CRM could not work for a client today in any case: two of its scheduled jobs accept only English Hills' address (finding 6).
+- **One codebase, one version.** There is no per-centre branch and no per-centre patch. A centre that differs from the others in anything but its settings is an error the status page reports.
+- **The online classroom is not touched.**
+
 ## UI impact
+
+None in the application. The scripts are command-line tools for the operator.
 
 ## Database impact
 
+- **One small migration (150, next free number at implementation), in every centre including English Hills** (D5, D12): a one-row table that holds the centre's mark, with a guard that allows only « set up » → « in use » and refuses to open a database that already holds accounts or records; and the rule « every receipt has a number », which Production already has since October and which no migration creates. It rewrites and deletes no row.
+- **In a new centre's database only**, while it is empty and being set up, the script replaces the starting rows the migrations write for English Hills (identity, logo, receipt settings, lists, old settings rows), sets the eight module switches, puts the receipt counter at zero so the first receipt is 00001 (D11), stops the CRM's scheduled job, and publishes the opening hours.
+- **Nothing else.** No change to payments, receipts, roles or any rule.
+
 ## Important security decisions
 
+- **The database says what it is.** A script never trusts a file alone to know its target: before every write, in the same transaction, it reads the database's own mark and stops unless it names the expected centre in the expected state.
+- **Dry run first, always.** Every step that writes exists in two forms: one that does everything and then cancels, and one that keeps the result. The second runs only after the first has passed on the same target.
+- **Wherever the director has a command, the script uses that same command** (the lists, the identity, the receipt settings, the hours), so the same checks apply as on the screens. They are entered in the first director's name at the handover, from the sheet the centre approved, and written in the centre's activity log (D6). Direct writes are kept for the few values that have no command by design.
+- **Each centre has its own secrets, never copied from English Hills.** A copied value is not only a mistake: with English Hills' receipt address, another centre's receipt e-mails would be sent through English Hills' function.
+- **The first director's password is known to nobody.** The account is created without a usable password; the director sets one through the link.
+- **A release reaches clients only after it has passed on invented data and on your own centre.**
+
 ## Risks / owner review points
+
+1. **The 149 migrations have only ever been applied, one by one over two years, to one hosted project.** That the whole chain builds a correct database on a new hosted project today is likely but unproven: the platform's versions, extensions and rights have moved. The first real run is on a demonstration centre with invented data (D7); any difference from English Hills' structure stops the work before a client exists.
+2. **A code change reaches every centre at the same moment** (D8). The merge deploys all centres together, as it deploys English Hills today. A bug you would have seen alone is now seen by clients too. The remedy is the hosting's instant rollback, per centre. The alternative, holding clients back and promoting them by hand, is described and not recommended now.
+3. **One centre can hold back everybody's release.** The code is merged only when every centre has the new database. If one centre's data stops a migration, the others wait. The script therefore checks every centre before changing the first one.
+4. **Costs** (D9), read in the public price pages on 2026-12-23: Supabase Pro is 25 USD a month for the organisation, which covers English Hills' database; each further centre adds about 10 USD a month. The brief's « about 10 USD per centre » is confirmed. Hosting for commercial use needs Vercel's paid plan, 20 USD a month for all centres together. Three centres (English Hills, the demonstration centre, one client) come to about 65 USD a month, plus 20 USD when the e-mail volume outgrows the free tier.
+5. **Supabase Pro's daily backup does not cover everything.** It keeps seven days, restores a database in place while the centre is offline, and **does not contain uploaded files** (learners' documents, portfolios). Your manual backup does not contain them either. That gap exists at English Hills today; it is recorded here and is not solved by this item.
+6. **The first settings are written in the first director's name** (D6). The centre's activity log will show « programmes added, hours published » at the handover time, under the director's name, before the director's first sign-in. It is the truth of whose settings they are, and the handover note says so; the alternative needs new database rules.
+7. **Three things are proven only by the first real use in each centre:** the e-mail key in the hosting, the e-mail key of the receipt function, and the director's access e-mail arriving. The script proves that each setting exists and that everything around it works; it cannot send a real e-mail to nobody. The demonstration centre proves the procedure end to end with your own mailbox.
+8. **The scripts drive the platforms through their command-line tool, which is changing.** The installed version is 2.121; the public documentation now describes version 3, with other option names and a confirmation question before each remote write. The tool's version is pinned and checked; changing it is a reviewed change.
+9. **Editable lists are not finished.** The « new center » script can be built once pull request 2 of item 3(d) is merged, and no centre, not even the demonstration one, is created before pull request 3 is released: until then the screens still show English Hills' typed lists whatever the database holds.
+10. **Still open in the brief and needed before the first client, not before the implementation:** the product's name and domain (D2).
+
+---
+
+# What the brief asks for
+
+The coordinator's brief for item 4: an architecture plan, documents only, for a « new center » script and an « update all centers » script. It must collect in one table the requirements the released plans left to item 4, each with its source and its proof; verify each against the code; and settle or put to the owner: what is automated and what stays manual; where the register lives; how the script can never write to English Hills or to a centre in use; how migrations and Edge Functions reach every centre; how a centre is proved ready; the running cost, checked in current public documentation; the split into pull requests, whether a migration is needed, tiers, gates, recovery and stop conditions; and an implementation contract. No Production access, no account or paid resource, no change to the online module, and no real name, e-mail, phone number or project identifier.
+
+From the [brief](../../saas-decisions-brief.md), which is authoritative: one separate database per centre, the same code (Architecture 1); one repository, no fork, settings only (2); Morocco only (3); Supabase Pro with backups before the first client (4); clients onboarded and billed by hand at first (5); version 1 is « Essentiel » only, the CRM stays English Hills', online is a later add-on; after item 4 comes a pilot with one centre.
+
+# Verified current state
+
+## Baseline and evidence limits
+
+- Baseline: `origin/main` `0430f79f684b65ef3087a786ec7eb50dacdde45f` (migration 149 merged and released; pull requests 2 and 3 of item 3(d) not merged).
+- Everything below about the database comes from reading the migrations, their latest definitions, and the test scripts. **No database was run and Production was not read.** What Production holds is quoted from [CURRENT_STATE](../../ai/CURRENT_STATE.md) and [WORKFLOWS](../../ai/WORKFLOWS.md) as recorded evidence, not verified here.
+- Prices and platform capabilities were read on the suppliers' public pages on 2026-12-23 ([sources](#running-cost)). Nothing was signed into or created. Two points could not be read and are marked.
+- The Supabase command-line tool installed on the owner's computer is 2.121.0; the public reference describes version 3.
+
+## What a database built from the migrations contains
+
+A database built from migrations 001–149 alone (no seed file exists; `supabase/config.toml` names `./seed.sql`, which is absent, and CI resets with `--no-seed`) is not empty of English Hills:
+
+| Content | State after 149 | Source |
+| --- | --- | --- |
+| Identity record | English Hills' name, short name, tagline, e-mail, phone, address, website, `staff_email_domain` | [147](../../../supabase/migrations/147_centre_identity.sql) seed |
+| Logo | English Hills' logo, stored as bytes in `centre_logo` | 147 |
+| Receipt settings | Prefix `EH` and English Hills' two lines | [148](../../../supabase/migrations/148_receipt_template_settings.sql) |
+| Receipt counter | One row, series key `EH`, **value 1** (finding 1) | [026](../../../supabase/migrations/026_drop_dead_backend_and_receipt_numbering.sql), [122](../../../supabase/migrations/122_finance_corrections_numbering_guardrails.sql) |
+| Programmes, levels, age bands, terms | 11 programmes (7 of English Hills, 4 system lines), 37 level names, 4 bands, 4 terms | [149](../../../supabase/migrations/149_editable_lists.sql) |
+| Module switches | Eight rows, **all available and enabled**, the CRM included | [146](../../../supabase/migrations/146_module_switches.sql) |
+| Old settings | Seven `app_config` rows of migration 001: `current_term`, `current_year` and five identity rows | 001 |
+| Opening hours | **None.** `crm_followup_policies` is empty | [136](../../../supabase/migrations/136_crm_one_next_action.sql) |
+| Prices | None | 140 |
+| Scheduled jobs | Four; `crm-intake-primary` **active**, failing every five minutes without its secrets; two CRM jobs inactive; `online-evidence-purge` active and harmless | [095](../../../supabase/migrations/095_crm_intake_pg_cron_scheduler.sql), [100](../../../supabase/migrations/100_crm_lifecycle_scheduler.sql), [114](../../../supabase/migrations/114_crm_meta_insights_live_sync.sql), [130](../../../supabase/migrations/130_online_session_evidence.sql) |
+| CRM provider contract | One append-only row naming English Hills' CRM | 106 |
+| People, learners, groups, receipts | None | — |
+
+## What lives outside the database, per centre
+
+| Where | What | Today at English Hills |
+| --- | --- | --- |
+| Hosting (Vercel) | Five settings the application cannot run without: the database address and public key (fixed **when the application is built**, so one build serves one centre), the privileged database key, the e-mail key and the sending address. Optional: error reporting. About twenty more belong to the CRM and the online module only | One project, deployed from `main`, region `dub1` fixed in the shared `vercel.json` |
+| Supabase Auth settings | Site address, allowed return addresses, custom e-mail server, sending limits, four e-mail templates and subjects | Set by hand in the dashboard; values recorded in [SECURITY_RULES](../../ai/SECURITY_RULES.md) and CURRENT_STATE |
+| Supabase function | `sendReceiptEmail`, with its own e-mail key, sending address and call token; deployed with the « no JWT check » setting, which is not written in the repository | Deployed by hand at each release that changes it |
+| Database vault | The address and token the receipt trigger uses to call that function; the CRM's scheduler secrets | Stored by hand |
+| Supabase API settings | Row limit 1000, exposed schemas | As `supabase/config.toml` |
+
+`scripts/render-auth-templates.mjs` (item 3(b)) writes the four templates and subjects from an identity file and applies nothing; its test proves the output for English Hills equals the committed files byte for byte.
+
+## What exists for releases today
+
+- The [guarded release wrapper](../../ai/WORKFLOWS.md#guarded-release-wrapper): preconditions, the migration verbatim, the ledger row, postconditions, a dry run ending in `DRYRUN_OK` and a rollback, then the apply. It runs through `supabase db query --linked --project-ref <ref> -f <file>` as `postgres`.
+- The [backup and restore proof](../../ai/WORKFLOWS.md#production-backup-and-restore-proof) and its reviewed tools in [`scripts/release-kit/`](../../../scripts/release-kit/README.md).
+- The [local stack guard](../../ai/WORKFLOWS.md#local-stack-guard-follow-ups-142), which refuses a script whose target is not the session's own local stack.
+- The closest rehearsal of a second centre: `scripts/test-lists-second-centre.sql` builds another centre's lists through the director's commands, in a transaction that is rolled back. It does not cover the identity, the logo, the prefix, the switches, the hours, the scheduled job, the old settings rows or the online programmes.
+
+## Findings
+
+**Finding 1 — a new centre's first receipt would be number 00002.** Migration 026 leaves the old sequence at 1 « already used » in an empty database, and migration 122 seeds the counter from it, so the counter starts at 1 and the first receipt takes 2. The walk-through of item 3(a) on a fresh local database recorded exactly that (`EH-2026-00002`, [implementation record](module-switches.md#browser-walk-throughs-private-local-stack-synthetic-data-2026-12-05)). The counter has no command and no guard. The series key stays `EH` in every centre: it is an internal key written into the numbering function of 148, not the printed prefix, and must not be renamed. → D11.
+
+**Finding 2 — the release tools are not in the repository.** The wrapper's two files and the nine « catalog digest » queries (functions, relations, columns, constraints, policies, triggers, indexes, schemas) have been written again by each release session; only their results are recorded. The backup tools had the same weakness until plan TPF-r1 copied them into `scripts/release-kit/`. An « update all centers » script cannot rest on tools that exist only in a session's memory.
+
+**Finding 3 — opening hours need an author who is a person.** [Item 3(a)](module-switches.md#what-happens-in-a-centre-that-starts-with-the-crm-off) asks item 4 to publish default opening hours, because booking a placement test and creating a prospect both fail without them. The hours are published by `crm_create_followup_policy`, director only; each version records its author as a mandatory link to a profile, versions can never be changed, and that profile can then never be deleted. The « Horaires du centre » card cannot publish the first version either: it draws only after reading the current hours, which raises when there are none. So the hours cannot be published while the centre has no account. → D6.
+
+**Finding 4 — no command can retire the two online programmes.** [Item 3(d)](editable-lists.md#relation-to-the-other-outcomes) asks item 4 to « retire the two online programmes unless the centre has the online add-on ». `catalogue_save_programme` refuses every change on an online line except « Proposé aux prospects ». The guard on the table protects only the code and the system role, so a direct write by the operator works. The requirement can be met, but not through a command.
+
+**Finding 5 — « online » is not a module switch.** The switches table has eight keys and none is the online module, which is opened by deployment settings (`ONLINE_LEARNING_LIVE_ENABLED` and the video keys) and stays closed when they are absent. « Online off » for a client centre therefore means: those settings do not exist in its hosting, and its two programmes are retired.
+
+**Finding 6 — the CRM cannot be turned on for another centre without a migration.** The lifecycle and insights scheduler functions of migrations 100 and 114 accept exactly one address, English Hills'. For another centre the correct address is refused. This agrees with the brief (the CRM is English Hills' only) and is recorded so that nobody makes the CRM « available » to a client by a setting alone.
+
+**Finding 7 — `receipts_number_required` and its tests.** As [item 3(c)](receipt-template.md#findings) found, the rule `check (receipt_number is not null)` exists only in Production (data step D1 of Batch E, `supabase/manual/batch_e_d1_historical_receipt_numbers.sql`) and in every catalog comparison since as « the Production-only constraint ». Three tests insert an unnumbered receipt on purpose, not one: `scripts/test-finance-batch-e.sql`, `scripts/test-finance-batch-e-concurrency.py` and `scripts/test-receipt-settings-148-upgrade.mjs`. → D12.
+
+**Finding 8 — the old settings rows are still read.** `current_term`, `current_year` and `center_info` are read by the settings page until pull request 3 of item 3(d) replaces the « Terme actuel » tab. The script must not remove them from a centre built before that release.
+
+**Finding 9 — the region is not a free choice.** `vercel.json` is shared by every hosting project of the repository and fixes the functions' region to `dub1`, chosen to sit beside English Hills' database in Ireland. A new centre's Supabase project must be created in the same region (`eu-west-1`), or every page pays a longer round trip.
+
+**Finding 10 — two Auth settings that a script would get wrong by default.** A custom e-mail server set through the platform's API keeps the built-in limit of two e-mails an hour until the limit is set too; set in the dashboard it becomes thirty. And pushing the repository's `supabase/config.toml` to a hosted project would send local addresses and English Hills' subjects. The script sets named values one by one and never pushes that file.
+
+**Finding 11 — uploaded files are in no backup.** Supabase's daily backups and `supabase db dump` both cover the database only; the objects of the `documents` and `portfolios` buckets are not included. Recorded as an owner review point and a follow-up; not solved here.
+
+**Finding 12 — sign-ups are open at English Hills' Auth,** as recorded at the release of the e-mail links in November (« sign-ups ON, confirm e-mail ON »). A new account gets a « pending » profile with no access. A new centre is set the same way, because it is what the application was verified with; whether to close sign-ups is a pilot-checklist question, not decided here.
+
+No finding contradicts the brief. Findings 3, 4 and 7 correct the wording of three released plans without changing their intent.
+
+# Requirements collected from the released plans
+
+Each line was checked against the code at the baseline. « Proof » is what the script reads, read-only, before it agrees to finish.
+
+| # | Requirement | Source | Verified in the code | How the script meets it | Proof before the handover |
+| --- | --- | --- | --- | --- | --- |
+| R1 | Module `available` and `enabled` set per centre | [module-switches](module-switches.md#relation-to-the-other-essentiel-outcomes) (« Item 4 … sets `available` and `enabled` per centre »; « `available` has no command ») | Yes: 146 seeds eight rows on/on; `available` has no command, no trigger; table owner writes directly | Direct write: every switch not on the sheet gets `available = false, enabled = false`; version 1 clients: all eight off | The eight rows equal the sheet; `crm` is off |
+| R2 | Default opening hours published | module-switches, risk 1 and « What happens in a centre that starts with the CRM off » | Yes, with finding 3: needs a director profile as author | At the handover, through `crm_create_followup_policy` in the first director's name (D6) | A current policy exists; a booking check in a cancelled transaction passes |
+| R3 | The CRM intake job left unscheduled | module-switches, same section | Yes: 095 schedules it active; no migration unschedules | `cron.unschedule('crm-intake-primary')`; the two other CRM jobs stay inactive | Job list equals the expected list for the centre's switches |
+| R4 | Identity, logo and `staff_email_domain` replaced | [branding-contacts](branding-contacts.md#relation-to-the-other-outcomes) | Yes: 147 seeds English Hills' values; `staff_email_domain` has no command by design; the logo is a row, not a file | `staff_email_domain`: direct write. Identity and logo: `set_centre_identity`, `set_centre_logo` at the handover | No field equals English Hills' seed; the logo's fingerprint equals the sheet's file |
+| R5 | Auth e-mail templates and subjects rendered and applied | branding-contacts, same line; D7 there | Yes: `scripts/render-auth-templates.mjs` renders, applies nothing | Rendered from the sheet; the four templates and four subjects set through the platform's Auth settings | Read back and compared byte for byte with the rendering; no « English Hills » in any |
+| R6 | The deployment's sending address and site address set | branding-contacts, same line and inventory rows F and L | Yes: `RESEND_FROM_ADDRESS`; the site address is Supabase Auth's « Site URL », which every e-mail link uses | Site address and return addresses set in Auth; sending address set by the owner in the hosting and in the function's secrets (manual, D3) | Auth settings read back; the hosting's setting names listed; the public pages answer on the address |
+| R7 | Receipt prefix and lines set before the first payment; refuse to finish on « EH » | [receipt-template](receipt-template.md#relation-to-the-other-outcomes), risk 3 | Yes: prefix `^[A-Z][A-Z0-9]{1,5}$`, locked by the guard once a receipt row exists | `set_receipt_settings` at the handover | Prefix equals the sheet's and is not `EH`; zero receipts; a number drawn in a cancelled transaction is `<prefix>-<year>-00001` |
+| R8 | `receipts_number_required` exists in a new centre | receipt-template, finding 5 (« it should also create … with the historical-numbering test adjusted ») | Yes, with finding 7: three tests, not one | Migration 150 (D12), so every database has it | The constraint exists and is valid |
+| R9 | Lists replaced while the database is empty | [editable-lists](editable-lists.md#relation-to-the-other-outcomes), risk 7 | Yes: 149 seeds English Hills' lists; the commands refuse an item in use, and nothing is in use | The director's own commands (`catalogue_add_*`, `catalogue_save_*`, `catalogue_delete_*`) at the handover, as `scripts/test-lists-second-centre.sql` does | Each list equals the sheet's exactly, apart from R10 |
+| R10 | The four system lines kept | editable-lists, same line | Yes: `Other`, `Legacy`, `Online`, `Online One-to-One`, and the history level `CECRL`; the guards refuse their deletion | Never touched, except R12 | The four lines and `CECRL` present with their roles |
+| R11 | Default programme and current term chosen | editable-lists, same line | Yes: exactly one of each, checked at commit; `catalogue_add_programme` cannot set the default, `catalogue_save_programme` can | Added, then marked, then English Hills' former default deleted | One default programme and one current term, both the sheet's |
+| R12 | The two online programmes retired unless the centre has the add-on | editable-lists, same line | Finding 4: no command | Direct write `active = false` on the two lines; never for a centre whose sheet says « online » | Both inactive; the hosting has no `ONLINE_*` setting (finding 5) |
+| R13 | The old `app_config` rows removed | editable-lists D13 | Finding 8: still read until pull request 3 of item 3(d) | Direct delete of the seven rows, **only** when the code at the release being installed no longer reads them | No row of the seven left |
+| R14 | Refuse to finish while a list holds an English Hills item the centre did not choose | editable-lists, same line | — | The proof compares with the sheet, not with a list of English Hills' names | As R9 |
+| R15 | First receipt is 00001 | Finding 1 (new) | Counter starts at 1 | Direct write of the counter to 0, guarded: zero receipts and value 1 (D11) | As R7 |
+| R16 | Each centre's own secrets, none copied | Finding in « outside the database » (new) | The receipt trigger reads its address and token from the vault | A new random token generated for the centre; the address built from the centre's own project | The stored address contains the centre's own project reference (compared, not shown) |
+
+# Scope and non-goals
+
+**In scope:** the two scripts and their tests; the register's form; the mark in each database (migration 150); the release tools as reviewed files; the operator's checklist of manual steps; the rule that ties a database release to the shared code.
+
+**Not in scope:** creating any centre, project, domain or account; choosing the pilot centre; the product's name, domain and price; billing; any screen; the help guide for another centre; making the CRM or the online module work for another centre; closing sign-ups; a backup of uploaded files; a dashboard across centres (the brief accepts having none); moving a centre from one project to another; deleting a centre.
+
+# Options considered
+
+## One hosting project per centre, or one for all (D1)
+
+The application takes its database address when it is built, in a public setting. One build therefore serves one database. Serving several centres from one deployment would mean choosing the database from the request's address in the middleware and in every server and browser client, which the [audit](../../saas-audit.md) rated as real work and which would put every centre's privileged key in one process. Vercel's documentation names both models and confirms that settings are scoped by environment, not by domain. One project per centre, all connected to the same repository (up to 150 projects per repository on the paid plan), needs no code change and keeps each centre's keys apart. **Chosen: one project per centre.**
+
+## Where the mark of « which centre, what state » lives (D5)
+
+- *A file on the operator's computer only.* The script would know its progress, the database would not. A wrong register line would be caught only by counting rows, and after the first account exists an « empty » test can no longer tell a centre being set up from one in use. Rejected as the only barrier.
+- *A row in `app_config`.* That table is the weak one the earlier items moved away from. Rejected.
+- *A one-row table without any API access, with a guard that the database itself enforces.* **Chosen.** It costs one migration.
+
+## How the first settings are entered (D6)
+
+- *Direct writes as the operator for everything.* The lists' commands carry rules that the tables alone do not (how a code is made from a name, names that differ only by accents, the bookkeeping of level names). Copying those rules into a script would create a second source for them. Rejected for anything that has a command.
+- *New « operator » commands in the database.* A second door to every setting, to review and keep in step for ever. Rejected.
+- *Letting the operator pass the director check during set-up.* Needs the director check of the lists re-created and the hours' mandatory author made optional in a CRM table whose versions are immutable. Possible; more database surface for a cosmetic gain (option B of D6).
+- *The director's own commands, called in the first director's name once that account exists.* This is what the existing second-centre test does. **Chosen.**
+
+## How the migrations reach a new, empty project
+
+- *`supabase db push`.* The standard tool, but it selects its target from the checkout's linked state and a database password, and [AGENTS](../../../AGENTS.md) forbids running it automatically against a linked project. Its ledger rows also have another shape than the wrapper's, so a centre built with it could not be compared row by row with the repository.
+- *The wrapper's own method, file by file.* Each migration in one transaction with its ledger row holding the file's exact text, through the same transport as every release since migration 117. Every row of a new centre's ledger can then be compared with the file's fingerprint for ever. **Chosen**, with a test that a local database built this way has the same nine digests as one built by the CLI, and a stop if any migration cannot run this way.
+
+## How the code follows the database (D8)
+
+Described under [the release rule](#the-release-rule-for-a-shared-codebase).
+
+# Design
+
+## The parts
+
+| Part | What it is | Where |
+| --- | --- | --- |
+| Register | One private file listing the centres | Owner's private folder, outside the repository (D4) |
+| Centre sheet | One private file per centre with everything the script enters, and the logo file | Same private folder |
+| State record | One private file per centre written by the scripts after each verified step: ledger fingerprints, the nine digests, the function's version, fingerprints of the Auth templates | Same private folder |
+| Mark | One row in each database: centre key and state | `centre_security.deployment` (migration 150) |
+| Reference settings | The platform settings every centre must have, with no secret: Auth values, API values, the names of the hosting settings that must exist and those that must not | Repository |
+| Release tools | The nine digest queries, the wrapper generator, the target guard, the transport | Repository, `scripts/centres/` |
+| `centres status` | Read-only report on every centre | Repository |
+| `centres new` | The « new center » script | Repository |
+| `centres update` | The « update all centers » script | Repository |
+
+## The register and the centre sheet (D4)
+
+**The register** holds, per centre: a short neutral key (lower-case letters and digits, for example `c03`; English Hills is `home`, the demonstration centre `demo`); its kind (`home`, `demo`, `client`); its state (`planned`, `setup`, `live`, `suspended`, `closed`); the Supabase project reference; the hosting project's name; the centre's address on the web; whether it has the online add-on; the date it was created. **It holds no key, password or token, no person's name, e-mail or phone number, and not the centre's commercial name** (that is in the sheet). The repository holds its schema, a validator and a synthetic example. The scripts read its path from an environment variable and refuse a register that sits inside a git checkout.
+
+**The centre sheet** holds what the centre told you: name, short name, tagline, the centre's public e-mail, phones and address (a company's contact details, as printed on its receipts), the staff e-mail domain, the receipt prefix and two lines, programmes with their levels and rules, age bands, terms, the default programme and the current term, the opening hours for each weekday, and the switches. The repository holds the schema and a synthetic example. The sheet's fingerprint is written in the mark at the first step, so a sheet changed between two runs is noticed and refused.
+
+**The director's e-mail address is in neither file.** The owner types it once in the Supabase dashboard.
+
+**Secrets** stay where the platforms keep them: the hosting's protected settings, the function's secrets, the database vault, and the owner's password manager for the originals. The one secret the script creates itself, the token between the receipt trigger and the function, is generated on the operator's computer, sent to its two destinations and never written to a file, a log or the screen. A test runs every step with marker values in place of secrets and fails if any appears in the output.
+
+## The mark in each database (migration 150)
+
+One table, `centre_security.deployment`, one row, no API privilege, row security on:
+
+- `centre_key` (empty until set, then fixed for ever);
+- `state`: `live` or `setup`;
+- `sheet_sha256`, `steps` (the names and times of completed set-up steps), `opened_at`, `sealed_at`.
+
+The migration inserts the row as **`live` with no key**: a database is « in use » unless it has been explicitly opened for set-up. A guard, which applies to every session including the operator's, allows only:
+
+1. **Enrol:** give a key to a `live` database that has none. Used once, for English Hills (`home`).
+2. **Open:** `live` without key → `setup` with a key, **only if the database is empty**: no row in `auth.users`, `profiles`, learners, groups, enrollments, charges, receipts, and the receipt counter at 0 or 1. The guard itself counts.
+3. **Progress:** while `setup`, add a completed step.
+4. **Seal:** `setup` → `live`, once. There is no way back.
+
+Nothing else: no delete, no truncate, no change of key, no `live` → `setup` for a database that has a key or any data. The application does not read this table; nothing on screen depends on it.
+
+The same migration adds `receipts_number_required` where it is missing (D12), written as Production's own definition, `check (receipt_number is not null)`, validated. In Production it exists already and the migration leaves it as it is; the pre-check of the release reads its definition first, and a different definition stops the release. The three tests of finding 7 are adjusted in the same pull request: each drops the constraint inside its own transaction before inserting its unnumbered receipt.
+
+## How a script chooses and checks its target
+
+Every remote call names the project reference explicitly, taken from the register line of the centre named on the command line; nothing is ever read from the checkout's linked state. Then:
+
+1. **Credential.** `centres new` runs with a Supabase access token limited to the one new project (the dashboard offers tokens scoped to chosen projects). With that token English Hills is out of reach whatever the script does. `centres update` runs with a token limited to the projects of the centres named in the approval.
+2. **Register.** `centres new` accepts only a line of kind `demo` or `client` in state `setup`; it has no code path for `home`. It refuses a reference that appears on two lines.
+3. **Handshake.** Every file that writes starts, in its own transaction, with a block that reads the mark and raises unless it shows the expected key and state. For `centres new`: no key and `live` before the opening step, then the centre's key and `setup`. For `centres update`: the centre's key and `live`.
+4. **The database's own guard** (above), which holds even if the three others fail.
+5. **The operator types the centre's key** to confirm each step that writes.
+6. **Local targets** go through the existing local stack guard and are named `local:<stack>`; a local name can never resolve to a remote project and the reverse.
+
+## The « new center » script
+
+Steps in order. « Dry » means the step has a form that does everything and cancels, ending in the sentinel `DRYRUN_OK`, which runs first. Every step is safe to run again: it first reads what is there and does nothing when the result is already as wanted. After an interruption the script reads the mark's list of completed steps and continues.
+
+| Step | Who | What | Confirmed by |
+| --- | --- | --- | --- |
+| N0 | Owner | Fills the sheet with the centre; chooses the key | The validator accepts the sheet; no English Hills value in it |
+| N1 | Owner | Creates the Supabase project in `eu-west-1` in the organisation on the Pro plan; adds the register line in state `setup`; creates the scoped token | `centres new check`: the project answers, its reference equals the register's, the token reaches only it, the extensions the migrations need are available, the vault exists |
+| N2 | Script, dry then real | Builds the database: migrations 001 to the current ceiling, one transaction each, ledger rows in the wrapper's form | Ledger equals the repository file by file; the nine digests equal a clean local build at the same ceiling; every difference explained or stop |
+| N3 | Script, dry then real | Opens: mark → `setup` with the key and the sheet's fingerprint | The guard accepted (the database was empty) |
+| N4 | Script, dry then real | Operator-only values, one transaction: the eight switches (R1); `staff_email_domain` (R4); the counter to 0 (R15); `crm-intake-primary` unscheduled (R3); the online programmes retired (R12); the old settings rows deleted when allowed (R13) | Read back |
+| N5 | Script | Platform settings from the reference file: API row limit and schemas; Auth site address, return addresses, sign-up and confirmation settings, sending limits; the four templates and subjects rendered from the sheet (R5, R6) | Read back and compared |
+| N6 | Owner | E-mail: verifies the sending address at the e-mail supplier, creates a sending-only key for this centre, enters the e-mail server in Supabase Auth | The script reads back that a custom server is set and the limit is the reference value (finding 10); it never reads the key |
+| N7 | Script, then owner | Deploys `sendReceiptEmail` with the « no JWT check » setting; generates the call token and stores it in the function's secrets and in the vault with the centre's own function address (R16). The owner enters the function's e-mail key and sending address | The function's version is recorded; the vault address contains the centre's reference; the secret names exist |
+| N8 | Owner | Hosting: creates the project from the repository, enters the five settings as protected values (the keys copied from this centre's Supabase project, never from another project), deploys | `centres new check-hosting`: the setting names required exist, none of the forbidden names (`CRM_*`, `ONLINE_*`) exists, the deployment is Ready on the current `main` commit |
+| N9 | Owner | Creates the first director's account in the Supabase dashboard, **without sending an e-mail** and with a password nobody keeps | The script counts exactly one account and one « pending » profile; it never shows the address |
+| N10 | Script, dry then real | The handover settings, one transaction: promotes that profile to director; then, in the director's name, through the director's commands: identity and logo (R4), receipt settings (R7), lists with default programme and current term (R9–R11, R14), opening hours (R2) | Read back; the activity log holds the entries |
+| N11 | Owner | Attaches the centre's address to the hosting project | The public pages answer on the address |
+| N12 | Script, read-only | The readiness proof (below) | Every line passes |
+| N13 | Script, dry then real | Seals: mark → `live`; the register line → `live` | From now on `centres new` refuses this centre |
+| N14 | Owner | Sends the director the access e-mail from the dashboard; revokes the scoped token | The director confirms the first sign-in |
+
+The address is attached (N11) only after the identity is the centre's own (N10), so nobody can see « English Hills » on the new address. Between N8 and N10 the hosting's own technical address, which is published nowhere, would still show the starting identity; the centre's address does not exist yet. Between N9 and N14 the director's account cannot sign in: it has no known password and has received no link.
+
+**Refusals of `centres new`,** each tested: the register line is not `setup`, or is of kind `home`; the reference appears twice; the token can reach another project; the mark is `live` with a key, or `setup` with another key; the database is not empty at the opening; the sheet's fingerprint differs from the mark's; the sheet contains the prefix `EH` or any of English Hills' seed values; the ceiling of the repository checkout is not the one every `live` centre is at; the CLI's version is not the pinned one; a dry run of the same step on the same target has not passed in this run; more than one account exists at N10.
+
+**When set-up goes wrong** beyond a simple re-run, the centre is not repaired by hand. Nothing real is in it: the owner deletes the project and starts again at N1.
+
+## The readiness proof
+
+Read-only, repeatable, and the same list `centres status` later uses for drift. It answers one question: can this centre be handed over?
+
+- **Database:** ledger at the fleet's ceiling and equal to the repository; nine digests equal to a clean build; every line R1–R16 of the [requirements table](#requirements-collected-from-the-released-plans); exactly one director, one account, no other profile; zero business rows; no value anywhere equal to English Hills' seed identity, logo fingerprint, prefix or lines.
+- **In a transaction that is cancelled,** with invented data: a learner, a group, an enrollment with a payment, and its receipt, whose number must be `<prefix>-<year>-00001`; a placement-test booking inside the opening hours. This proves the rules work on the centre's own lists. Nothing is kept; the counter is unchanged afterwards, which the proof also checks.
+- **Platform:** Auth settings and the four templates equal the rendering; the function deployed at the recorded version with the « no JWT check » setting; the vault address is the centre's own; the scheduled jobs are the expected ones.
+- **Hosting, anonymously over the web:** the sign-in page answers on the centre's address and shows the centre's name and logo (which the server reads with the privileged key, so this also proves that key belongs to this project); a protected page redirects to the sign-in page; the security headers are present; the three CRM scheduler addresses answer « skipped, module off »; the deployment is Ready on the expected commit.
+- **Not proven, and said so in the report** (risk 7): the two e-mail keys and the delivery of the access e-mail.
+
+## What is tested with synthetic data on local stacks only
+
+Everything a script does inside a database is tested on private local stacks, never on a hosted project:
+
+- **Build equivalence:** a private stack built file by file has the same nine digests as one built by the CLI.
+- **A whole new centre:** steps N2–N4, N10, N12 and N13 on an empty private stack with the synthetic sheet, then the existing second-centre checks and a browser walk-through (sign-in, a learner, a payment, the receipt PDF, no English Hills value on any page).
+- **Interruption:** the run is killed after each step in turn and started again; the end state is the same.
+- **Every refusal** listed above, including a stack that holds the usual test fixture (« in use »), a stack already sealed, and a stack marked `home`.
+- **The mark's guard** as plain SQL: every forbidden transition, as the operator.
+- **`centres update`:** three private stacks one migration behind; a clean run; a run where the second centre fails its pre-check (nothing is changed anywhere); a run where the second centre fails at the apply (the first stays upgraded, the second is unchanged, the third untouched, the script says so and stops); a second apply (refused by the ledger guard); a centre changed by hand (reported as drift, the run refused).
+- **No secret in any output** (marker values).
+- **The platform calls** (Auth settings, function deployment, hosting checks) cannot run locally. Their request bodies are built by pure functions tested against recorded shapes, with no network. Their first real execution is on the demonstration centre, as an owner-approved operation.
+
+## The « update all centers » script
+
+`centres update` generalises the guarded wrapper: one pair of files, generated once per release from the reviewed migration by the reviewed generator, run against each centre. Because every centre is at the same ceiling with the same structure, the same preconditions and digests apply to all.
+
+| Step | What | Changes anything? |
+| --- | --- | --- |
+| U0 | `centres status` on every centre: ledger, digests, mark, function version, comparison with each state record. Any centre behind, ahead or different: stop | No |
+| U1 | The release's own data pre-checks on **every** centre (counts only), so that a centre whose data would stop the migration is found before the first one changes | No |
+| U2 | Backups as the [rule](#backups-per-centre) says | No |
+| U3 | Rehearsal on private local stacks: dry run, apply, second apply refused | Local only |
+| U4 | The demonstration centre: dry run (`DRYRUN_OK`), apply, post-checks, state record | Yes |
+| U5 | English Hills, inside the approved window: the same | Yes |
+| U6 | Each client centre in register order: the same. **Stop at the first failure** | Yes |
+| U7 | `centres status` again: every centre at the new ceiling, no difference | No |
+| U8 | The merge, as the owner's approval says; then, per centre, the deployment is Ready on the merged commit and the anonymous checks pass | Code |
+| U9 | The function, when the release changes it: redeployed per centre in the same order, before or after the merge as the release's plan says; version recorded | Function |
+
+**One approval names** the release, the migration's fingerprint, the window and the centres by key. The script refuses a centre that is not named.
+
+**A failure at U4–U6** leaves the failed centre exactly as it was (one transaction, cancelled), the centres before it upgraded and working with the current code, and the centres after it untouched. The merge waits. What happens next (correct and continue, or put the upgraded centres back with the release's prepared restore script) is the owner's decision, each with its own approval.
+
+**Version drift** means any of: a ledger that is not the fleet's ceiling; a digest that differs from a clean build; a ledger row, function version or Auth template that differs from the centre's state record; a scheduled job that should not exist. Drift is never corrected by hand in a centre. `centres status` reports it and `centres update` refuses to start; the correction is a reviewed change or a re-run of the reviewed step.
+
+## The release rule for a shared codebase
+
+All hosting projects build from `main`. A merge therefore reaches every centre within minutes. The rule that keeps this safe is the one the releases already follow, now made binding:
+
+1. **Database first, everywhere.** A change that needs a migration is merged only after `centres update` has brought every `live` centre to the new ceiling (U7).
+2. **The running code must work on the new database,** since each centre runs the old code on the new database between its own apply and the merge. A migration that cannot satisfy this is split in two releases.
+3. **A migration must be right for any centre's data.** No migration may assume English Hills' rows, names or counts. Its data-dependent guards are written as pre-checks that run per centre (U1), and it is tested on the synthetic second centre as well as on the usual fixture.
+4. **A change without a migration** reaches all centres at the merge. After it, U8's checks run for every centre.
+
+## Backups per centre
+
+- **Before the first client:** the organisation is on Supabase Pro, which gives every project a daily backup kept seven days (brief, Architecture 4). It is the net for accidents between releases. Its limits are in risk 5.
+- **Before a release that deletes data or drops objects,** your rule stays as it is and applies to every centre that holds real data: a full dump with the reviewed kit and a restore proof (D10). The script runs the kit per centre into a private folder per centre; nothing in the recipe changes.
+- **Before any other release:** the objects to be replaced are identical in every centre (the digests prove it), so one export from the repository's clean build serves all; the daily backup is the second net.
+- **A restored project** (a restore in place, or Supabase's « restore to a new project », which copies neither the function, nor the Auth settings, nor the keys) is brought back to working order by re-running steps N5, N7 and the proof of `centres new` in a repair mode limited to those platform steps. This is the only case where the script touches a `live` centre, it writes nothing in the database, and it needs its own approval.
+
+## Running cost
+
+Read on the suppliers' public pages on 2026-12-23. USD, before tax.
+
+| Item | Price | Source |
+| --- | --- | --- |
+| Supabase Pro, per organisation | 25 a month, including 10 of compute credit, which covers one smallest (« Micro ») database | `supabase.com/pricing` |
+| Each further project, Micro | 0.01344 an hour, about 10 a month | `supabase.com/docs/guides/platform/manage-your-usage/compute` |
+| Disk | 8 GB included per project, then 0.125 per GB a month | `supabase.com/docs/guides/platform/manage-your-usage/disk-size` |
+| Storage, traffic, active users | Shared by all projects of the organisation: 100 GB files, 250 GB traffic, 100 000 users included | `supabase.com/pricing`, `…/platform/billing-on-supabase` |
+| Daily backups on Pro | Last 7 days; database only, no uploaded files; restore in place, project offline meanwhile | `supabase.com/docs/guides/platform/backups` |
+| Point-in-time recovery (optional) | About 100 a month **per project**, and it replaces the daily backups | `…/manage-your-usage/point-in-time-recovery` |
+| Free plan | No backup, paused after a week without activity, two projects: not usable for a client | `supabase.com/pricing` |
+| Vercel Pro | 20 a month per developer seat, with 20 of usage included; unlimited projects, 150 per repository. The free plan is for non-commercial use only | `vercel.com/pricing`, `vercel.com/docs/limits`, `vercel.com/legal/terms` |
+| Resend | Free: 3 000 e-mails a month, 100 a day, 3 sending domains. Pro: 20 a month for 50 000, 10 domains. Keys can be limited to sending from one domain | `resend.com/pricing`, `resend.com/docs/api-reference/api-keys/create-api-key` |
+
+| Situation | Supabase | Hosting | E-mail | Per month |
+| --- | --- | --- | --- | --- |
+| English Hills alone, on Pro | 25 | 20 | 0 | about 45 |
+| + demonstration centre | 35 | 20 | 0 | about 55 |
+| + one client | 45 | 20 | 0 to 20 | about 65 to 85 |
+| Each further client | +10 | 0 | 0 | +10 |
+
+Not read and to confirm at the time: whether Supabase's daily backups include sign-in data (the « restore to a new project » page says accounts are copied); which plan each of the owner's accounts is on today. With Supabase's spending cap on (the default), passing a shared quota blocks that usage for **every** centre of the organisation until the next month; the quotas are far above what a few centres use.
+
+# Security review points
+
+1. **Wrong target.** The worst error is a write to English Hills or to a live client. Barriers: scoped credential, register state, handshake in the same transaction, the database's own guard, typed confirmation, dry run first. Reviewed as a whole: no path may skip the handshake, and the guard must hold against the operator role.
+2. **The mark's guard is security code.** It runs as the definer on a table with no API access; it must refuse by default, count emptiness itself, and never be bypassed by a setting.
+3. **Acting in the director's name.** N10 sets the request's identity to the first director's inside one transaction on the operator's connection. It is limited to that transaction, to that one profile, to a database in `setup`, and it is the last write before the seal. The same technique is never available on a `live` centre: the handshake refuses.
+4. **Secrets.** None in the repository, the register, the sheet, the state record, a log or the session. The script creates one (the receipt token) and reads none. Keys are never copied between centres; the proof compares the vault address with the centre's reference without showing either.
+5. **Personal data.** The scripts print counts and fingerprints only. The director's address is typed by the owner in the dashboard. Backups of a client's data are the client's data: private folder per centre, never mixed, destroyed at the retention date.
+6. **The access token.** A token that can create projects or reach every project is not needed by either script and must not be used. The owner creates projects by hand.
+7. **A client centre's Auth is open to sign-ups,** as English Hills' is (finding 12): a stranger can create a « pending » account with no access. Unchanged by this plan; recorded for the pilot checklist.
+8. **Supplier access.** After the handover the supplier holds no account in the centre. He still holds the platform: the database, the keys and the backups of every centre. That is inherent to the model and belongs in the contract with each client, outside this plan.
+9. **The release tools are Tier 3 files.** A change to the digest queries, the generator, the guard or the transport is a reviewed change of release tooling, as for the release kit.
+
+# Invariants
+
+1. `centres new` writes only to a database whose mark is `setup` with the key of the register line it was given, or performs the single opening of an empty database.
+2. A database that holds an account or a business row can never enter `setup`.
+3. A sealed centre never returns to `setup`; a key never changes.
+4. No script writes to a centre before a dry run of the same step has passed on that centre in the same run.
+5. Every `live` centre is at the same ledger ceiling with the same nine digests as a clean build, except during a release between its own apply and the last centre's.
+6. Code that needs a migration is merged only when every `live` centre has it.
+7. A centre differs from another only by its rows, its platform settings of the reference list, and its secrets.
+8. No secret and no personal data in the repository, the register, the state records or any output.
+9. A centre is handed over only with a passing readiness proof at the exact repository commit and sheet fingerprint recorded in its mark.
+10. English Hills' behaviour, screens, receipts and data are unchanged by this item.
+
+# Test strategy
+
+As listed under [what is tested on local stacks](#what-is-tested-with-synthetic-data-on-local-stacks-only), plus, for migration 150: the usual upgrade test from 149 (the mark is `live` without key on a database with the fixture and on an empty one; `receipts_number_required` is added where missing and left alone where present and identical; a different definition raises); the restore script puts 149's state back; the policy manifest, the anonymous-privileges ratchet and the receptionist classification fixtures gain the new table with no access for any API role; the release kit's restore proof is run once on a local dump that includes the mark. CI runs the SQL and unit parts; the suites that need several private stacks are run locally by the implementer and their output recorded, as for earlier rehearsals.
+
+# Suggested split into pull requests
+
+| PR | Tier | Content | Database | Waits for |
+| --- | --- | --- | --- | --- |
+| **1 — the mark** | 3 (migration on Production; a rule on receipts) | Migration 150 and its restore script; its tests; the three adjusted tests of finding 7; fixtures | 150, released to English Hills with the existing wrapper, then the one-line enrolment as `home` | Nothing in item 3(d): pull requests 2 and 3 there carry no migration |
+| **2 — the release tools and `centres status` / `centres update`** | 3 (release tooling) | The nine digest queries, the wrapper generator, the target guard, the transport, the register and state-record schemas with validators and synthetic examples, `centres status`, `centres update`, their tests | None | PR 1 merged |
+| **3 — `centres new`** | 3 (set-up of a database that will hold payments; Auth settings; a deployed function) | The sheet's schema and validator, the reference settings, steps N1–N14, the readiness proof, their tests and the walk-through | None | PR 2; **pull request 2 of item 3(d) merged** (the walk-through needs screens that read the lists). Step R13 and the final acceptance wait for **pull request 3 of item 3(d)** |
+| **4 — the operator's guide and closeout** | 3 by consequence (release instructions) | [WORKFLOWS](../../ai/WORKFLOWS.md): the two procedures and the release rule; [SECURITY_RULES](../../ai/SECURITY_RULES.md); the manual-steps checklist; the records of the operations below | None | The operations |
+
+A migration **is** needed (D5, D12). If D5 = B and D12 = B, there is none, PR 1 disappears, and the barriers of `centres new` are reduced to the first three.
+
+# Release sequence and owner gates
+
+Each line is its own approval. None is given by approving this plan.
+
+| Gate | What | Notes |
+| --- | --- | --- |
+| G0 | Approval of this plan with D1–D14 answered | Architecture only |
+| G1 | PR 1: independent review, then the release of 150 on English Hills (pre-checks, dry run, apply, post-checks), the merge, and the enrolment of English Hills as `home` | 150 deletes nothing and drops nothing: no full backup is required by the standing rule; the pre-check reads the existing constraint's definition |
+| G2 | PR 2: independent review, merge. Then `centres status` on English Hills, read-only | First use of the reviewed digest queries on Production: their result must equal the last release record's |
+| G3 | PR 3: independent review, merge | After pull request 2 of item 3(d) |
+| G4 | Supabase Pro for the organisation; Vercel's paid plan if not already | Owner, by hand; paid |
+| G5 | The demonstration centre: N1–N14 with the synthetic sheet and the owner's own mailbox | After pull request 3 of item 3(d) is released. First real run; proves risk 1 |
+| G6 | One release through `centres update` on the two centres (the next real migration, or a rehearsal migration if none is due) | Proves U0–U9 on hosted projects |
+| G7 | PR 4, closeout | Records G1–G6 |
+| — | The first client centre | Its own decision, with the pilot (item 5); needs D2 |
+
+# Recovery, and what becomes irreversible when
+
+- **Migration 150** is undone by its restore script (drops the mark table; drops the constraint only where 150 created it). Nothing in the application depends on it.
+- **A centre being set up** is recovered by re-running a step or by deleting the project. Nothing is irreversible before N13.
+- **N13 (seal)** is irreversible by design. **N10** fixes two things for good once the centre works: the author of the first opening hours, and, at the first receipt, the prefix.
+- **A failed update** changes nothing in the failed centre. Centres already upgraded are put back only with the release's own restore script and approval.
+- **A bad deployment** is undone per centre with the hosting's instant rollback, which needs no rebuild.
+- **A lost register** is rebuilt from the platforms' project lists and each database's mark; this is why the key is in the database.
+
+# Stop conditions
+
+Stop and report, without correcting by hand, when:
+
+1. A migration of the chain cannot be applied file by file to an empty hosted project, or needs a right the hosted operator role lacks.
+2. The nine digests of a new hosted project differ from a clean local build in anything not explained by the platform's own version.
+3. Any handshake, guard or dry run fails, on any centre.
+4. `centres status` shows drift on any centre.
+5. The existing `receipts_number_required` in Production is not exactly the expected definition.
+6. A step would need a secret to pass through the script, a file or the conversation, other than the one token the script creates.
+7. A step would need a token that reaches more than the named centres.
+8. The pinned CLI version cannot do a step (for example the scoped token is refused by a command), or the platform's behaviour differs from what the reference settings assume.
+9. The readiness proof finds any English Hills value in a new centre.
+10. Anything would require changing the online module, a payment function or a screen.
+
+# Relation to the other outcomes
+
+- **Item 3(d), pull requests 2 and 3** (being built in another session): their end state is taken as [editable-lists](editable-lists.md) describes it. PR 1 and PR 2 here do not depend on them. PR 3 here waits for their pull request 2; step R13 and gate G5 wait for their pull request 3.
+- **Items 3(a)–3(c):** every requirement they left is in the [table](#requirements-collected-from-the-released-plans).
+- **CRM:** off for clients; finding 6 records why a setting is not enough.
+- **Online:** not touched; finding 5 records how « off » is obtained.
+- **Pilot checklist (item 5), added by this plan:** the product's name and domain (D2); the contract's clause on supplier access and backups; a backup of uploaded files (finding 11); closing sign-ups (finding 12); the help guide for another centre (already listed by items 3(a) and 3(b)); error reporting per centre (D14).
+
+# Documentation to update
+
+By the implementation pull requests, not by this plan: [WORKFLOWS](../../ai/WORKFLOWS.md) (the two procedures, the release rule, the per-centre backup), [SECURITY_RULES](../../ai/SECURITY_RULES.md) (the mark, the target rule, secrets per centre), [ARCHITECTURE](../../ai/ARCHITECTURE.md) (one project per centre), [CURRENT_STATE](../../ai/CURRENT_STATE.md) and [OWNER_DECISIONS](../../ai/OWNER_DECISIONS.md) at each gate, the [feature index](../FEATURE_INDEX.md), and `scripts/release-kit/README.md` if the kit gains a per-centre folder rule. This plan changes only itself, [ADR-025](../decisions/ADR-025-one-project-per-centre-and-fleet-releases.md) and their two index lines.
+
+# Owner decisions required
+
+Each is open. « Blocks » says what cannot start without the answer.
+
+**D1 — One hosting project per centre.**
+- **A (recommended): one Vercel project per centre, all from the same repository.** No code change; each centre's keys stay apart. Cost: nothing more on the paid plan; a few minutes of your hands per centre.
+- B: one deployment for all centres. Needs the application rewritten to choose its database from the address; all keys in one place.
+- Blocks PR 3.
+
+**D2 — The centres' addresses.**
+- **A (recommended): each centre gets a sub-address of one product domain you own** (for example `<centre>.<product domain>`). You control the DNS once; e-mails are sent from one verified domain; a centre is online the same day.
+- B: each centre brings its own domain. Their DNS, their delays, one verified sending domain each (the e-mail supplier's free tier allows three).
+- Needs the product's name and domain, still open in the brief. Blocks the first client, not the implementation; the demonstration centre can use a sub-address of a domain you already own.
+
+**D3 — What stays in your hands.**
+- **A (recommended): you create, the script configures and checks.** By hand: the plans, the Supabase project, the scoped token, the hosting project and its five protected settings, the address, the e-mail sender and keys, the director's account and the access e-mail. By script: everything inside the database, the Auth settings and templates, the function, every check. Cost: about an hour of your attention per centre, guided step by step.
+- B: the script also creates the projects and copies the keys through the platforms' interfaces. Saves that hour; needs a token that can create paid resources and read every key, on the computer where sessions run.
+- Blocks PR 3.
+
+**D4 — Where the register lives.**
+- **A (recommended): a private file in your own folder, outside the repository,** next to the release kits; the repository holds only its form and an invented example. Cost: you keep a copy safe; a change to it is not reviewed, which is why the database's own mark exists.
+- B: in the repository, with neutral keys and project references only. Reviewed and versioned; but the list of your clients' addresses then lives in the code repository and in every copy of it.
+- Blocks PR 2.
+
+**D5 — A mark inside each database (migration 150).**
+- **A (recommended): yes.** The database itself refuses the « new center » script once in use, and a lost or wrong register cannot mislead it. Cost: one small migration released to English Hills.
+- B: no migration. The script relies on its register, its credential and a count of rows; after the first account exists, nothing in the database distinguishes « being set up » from « in use ».
+- Blocks PR 1.
+
+**D6 — In whose name the first settings are entered.**
+- **A (recommended): the first director's, at the handover,** through the same commands as the screens, from the sheet the centre approved. The activity log shows them under the director's name; the handover note says so. No database change.
+- B: as « the supplier », with no person's name. Needs the director check of the lists re-created and the hours' author made optional in a CRM table: more to migrate and review.
+- C: the director enters everything after the first sign-in. The centre opens with English Hills' lists and no hours, and the hours card must be repaired first (finding 3).
+- Blocks PR 3.
+
+**D7 — A permanent demonstration centre.**
+- **A (recommended): yes,** with invented data only. It is the first target of every update and of the « new center » script itself, and you can show it to a prospect. Cost: about 10 USD a month.
+- B: no. English Hills is the first target of every update, and the first client is the first real run of the « new center » script.
+- Blocks G5.
+
+**D8 — How the code reaches the centres.**
+- **A (recommended): the merge deploys every centre at once,** after the database is ready everywhere. One version, nothing to track. Cost: a fault in the code is seen by clients at the same time as by you; the remedy is the instant rollback.
+- B: clients' deployments wait for a manual promotion, so English Hills runs each change first. Cost: a promotion per centre for every change, and every migration must then work with two versions of the code for as long as you hold clients back.
+- Blocks PR 4 (the written rule). Can be revisited at the pilot.
+
+**D9 — Supabase plan and organisation.**
+- **A (recommended): one organisation on Pro for all centres, smallest database size, no point-in-time recovery.** 25 USD a month plus about 10 per further centre.
+- B: add point-in-time recovery for chosen centres: about 100 USD a month each.
+- C: a separate organisation per client: 25 USD a month each instead of 10, with separate invoices.
+- Blocks G4.
+
+**D10 — The manual backup rule for client centres.**
+- **A (recommended): the same rule everywhere.** Before a release that deletes data or drops objects, a full dump and restore proof for every centre with real data, run by the script. Cost: minutes per centre per such release, and clients' data in your private folder until the retention date.
+- B: the manual dump for English Hills only; clients rely on the platform's daily backup. Less handling of clients' data; the daily backup cannot be downloaded or proved without restoring a project.
+- Blocks the first release of that kind after the first client, not the implementation.
+
+**D11 — A new centre's first receipt number (finding 1).**
+- **A (recommended): 00001.** The script puts the counter at zero in the empty database, guarded.
+- B: leave it; the first receipt is 00002 and the centre is told why.
+- Blocks PR 3.
+
+**D12 — The rule « every receipt has a number » (finding 7).**
+- **A (recommended): in migration 150,** so every database has it and Production stops being a special case in every comparison.
+- B: the « new center » script adds it to new centres only; every centre then has a rule that no migration records.
+- C: leave it out of new centres. The numbering trigger still numbers every receipt; the second safety is missing.
+- Blocks PR 1.
+
+**D13 — The order of centres in an update.**
+- **A (recommended): the demonstration centre, then English Hills, then clients.** Your own centre takes the change before a paying client does.
+- B: the demonstration centre, then clients, then English Hills.
+- Blocks PR 2.
+
+**D14 — Error reports from client centres.**
+- **A (recommended): one separate error-reporting project for all client centres,** apart from English Hills'. Reports are not mixed with yours; a client's errors are not lost.
+- B: none for clients at first. Errors are known only when a client calls.
+- C: the same project as English Hills. Nothing in a report says which centre it came from.
+- Blocks nothing; needed at the first client.
+
+# Approval record
+
+None. This revision is proposed.
+
+## IMPLEMENTATION CONTRACT
+
+Binding once the owner has approved this plan and answered D1–D14; written for the recommended answers. A different answer changes the lines that name it and nothing else. Each pull request is Tier 3, has its own independent review of its exact head, and gives no release approval.
+
+### Scope
+
+Pull requests 1 to 4 of the [split](#suggested-split-into-pull-requests): migration 150; the release tools, `centres status` and `centres update`; `centres new` with its readiness proof; the operator's guide and closeout. Nothing else.
+
+### Prerequisites
+
+1. This plan approved, with the answers recorded in the approval record and in OWNER_DECISIONS.
+2. A fresh `origin/main`; the migration number is the next free one at that moment (150 is assumed here).
+3. For PR 3: pull request 2 of item 3(d) merged. For step R13 and gate G5: pull request 3 of item 3(d) released.
+4. No Production access for any implementation pull request. Each gate G1–G6 has its own approval.
+
+### Module manifest
+
+| PR | Files (new unless marked) |
+| --- | --- |
+| 1 | `supabase/migrations/150_centre_deployment_mark.sql`; `scripts/rollback/150_centre_deployment_mark_restore.sql`; `scripts/test-centre-mark.sql`; `scripts/test-centre-mark-150-upgrade.mjs`; changed: `scripts/test-finance-batch-e.sql`, `scripts/test-finance-batch-e-concurrency.py`, `scripts/test-receipt-settings-148-upgrade.mjs`, the policy-manifest, anonymous-privileges and receptionist-classification fixtures, `scripts/lib/upgrade-ceiling.sql` as the upgrade tests require |
+| 2 | `scripts/centres/README.md`; `scripts/centres/digests/*.sql` (nine); `scripts/centres/make-wrapper.mjs`; `scripts/centres/lib/target.mjs`, `transport.mjs`, `register.mjs`, `state.mjs`; `scripts/centres/schema/register.schema.json`, `state.schema.json`, `register.example.json`; `scripts/centres/status.mjs`; `scripts/centres/update.mjs`; `scripts/test-centres-tools.mjs`, `scripts/test-centres-update-local.mjs` |
+| 3 | `scripts/centres/new.mjs` and `scripts/centres/steps/*`; `scripts/centres/schema/sheet.schema.json`, `sheet.example.json`; `scripts/centres/reference-settings.json`; `scripts/centres/proof.mjs`; `scripts/test-centres-new-local.mjs`, `scripts/test-centres-new-browser.mjs`, `scripts/test-centres-secrets.mjs`; `scripts/render-auth-templates.mjs` unchanged and called as it is |
+| 4 | `docs/ai/WORKFLOWS.md`, `docs/ai/SECURITY_RULES.md`, `docs/ai/ARCHITECTURE.md`, `docs/ai/CURRENT_STATE.md`, `docs/ai/OWNER_DECISIONS.md`, `docs/architecture/FEATURE_INDEX.md`, this plan's records |
+
+Not to be changed by any of them: any file under `src/`, any existing migration, `supabase/functions/`, `supabase/config.toml`, `supabase/templates/`, `vercel.json`, the online module, any payment function, and the files of `scripts/release-kit/` unless the closeout adds the per-centre folder rule to its README.
+
+### Invariants
+
+The ten [invariants](#invariants) above, and: migration 150 rewrites and deletes no row; no script contains a project reference, an address, a key or a centre's name; no script has an option that skips the handshake, the dry run or the typed confirmation; the scripts run only with the pinned CLI version; every refusal has a test.
+
+### Acceptance
+
+1. **PR 1:** on a database with the fixture and on an empty one, after 150 the mark is `live` without key; every forbidden transition is refused as the operator; opening is refused when any counted table has a row; `receipts_number_required` exists and is valid in both; the restore script returns the 149 digests; the three adjusted tests pass; no API role has any privilege on the new table.
+2. **PR 2:** the nine digests of two private stacks built from the same ceiling are equal, and differ after a hand-made change, which `centres status` reports; the generated wrapper for a past migration equals, statement for statement, the wrapper's description in WORKFLOWS (preconditions, verbatim body, ledger row, postconditions, sentinel); the four `centres update` scenarios of the [local tests](#what-is-tested-with-synthetic-data-on-local-stacks-only) behave as written; a register inside a git checkout is refused; a local name cannot reach a remote and the reverse.
+3. **PR 3:** build equivalence holds; a synthetic centre is built from the example sheet to a passing readiness proof; killing the run after each step and restarting gives the same end state; every refusal listed for `centres new` has a passing test; the cancelled-transaction receipt is `<prefix>-<year>-00001` and the counter is unchanged after it; the browser walk-through shows no English Hills value; no marker secret appears in any output; the requirements table R1–R16 is covered line by line by a named check.
+4. **PR 4:** the procedures in WORKFLOWS match the scripts' steps one for one; the records of G1–G6 hold counts, fingerprints and times only.
+
+### Stop conditions
+
+The ten [stop conditions](#stop-conditions) above. Also stop and return to the owner if the implementation needs: a file under `src/`; a change to an existing migration or to the release kit's restore; a new route; a second migration; any step in a real centre; or a decision D1–D14 answered otherwise than recorded.
+
+### Docs and status reporting
+
+Each pull request adds its implementation record to this plan (what was built, deviations, changed assertions in existing tests and whether any now checks less, rehearsal outputs as counts and fingerprints) and reports with the [implementation handoff](../../../AGENTS.md#implementation-handoff) fields. Planned, implemented, merged, released and verified stay distinct states; a gate's record is written only after its own checks.
