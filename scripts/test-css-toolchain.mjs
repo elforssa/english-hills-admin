@@ -12,7 +12,7 @@ const parser = require('postcss-selector-parser');
 const results = {};
 // Preserve a pre-override differential baseline only when explicitly requested.
 if (!process.env.CSS_BASELINE_WRITE) {
-  assert.equal(require('postcss-selector-parser/package.json').version, '7.1.6');
+  assert.equal(require('postcss-selector-parser/package.json').version, '7.1.8');
   for (const consumer of ['tailwindcss', 'postcss-nested']) {
     const consumerRequire = createRequire(require.resolve(consumer));
     assert.equal(consumerRequire.resolve('postcss-selector-parser'), require.resolve('postcss-selector-parser'));
