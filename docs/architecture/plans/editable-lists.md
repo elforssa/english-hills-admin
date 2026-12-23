@@ -904,7 +904,7 @@ Branch `claude/feat-editable-lists-app-reads-b7880c`, from `origin/main` `0430f7
   - it cannot see a dynamic `import()`, a computed member or a call with a spread (these are listed when met; there are none);
   - 319 calls checked (234 lists-first);
   - the two `ReceiptForm` labels are run as the screen writes them, from their own source text, with the seed: « Programme annuel » in both places.
-  
+
   On `ff264e3` the scan fails on lines 412 and 416, and the labels show « » and « session non renseignée ». After the fix both parts pass.
 - **Notes:** deviations 8–10 above; `CentreListsProvider` now logs an unreadable read once per failure instead of on every render.
 - **Each changed screen compared with the base, call by call.** All 45 changed screen files (the online module, the help guide and `settings/page.jsx` left out), about 237 helper calls on added lines. The base `src/lib` (from `0430f79`) and the new one were run side by side with the seed: 58 checks, 1,661 comparisons. Inputs: every seed programme code with the four system lines, empty, null and unknown values, the four age bands, level and term values, and 14 stored service lines. Checked: each screen's own expression with its fallback (« Programme à préciser », « Programme non renseigné », « session non renseignée », the raw code), every option list's values, labels and order, the defaults, the teacher form's level sections, the import example and the academic report. Result: no display difference other than B1, with these findings:
