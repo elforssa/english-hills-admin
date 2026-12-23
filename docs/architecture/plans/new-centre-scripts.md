@@ -399,7 +399,7 @@ Not read and to confirm at the time: whether Supabase's daily backups include si
 
 # Test strategy
 
-As listed under [what is tested on local stacks](#what-is-tested-with-synthetic-data-on-local-stacks-only), plus, for migration 150: the usual upgrade test from 149 (the mark is `live` without key on a database with the fixture and on an empty one; `receipts_number_required` is added where missing and left alone where present and identical; a different definition raises); the restore script puts 149's state back; the policy manifest, the anonymous-privileges ratchet and the receptionist classification fixtures gain the new table with no access for any API role; the release kit's restore proof is run once on a local dump that includes the mark. CI runs the SQL and unit parts; the suites that need several private stacks are run locally by the implementer and their output recorded, as for earlier rehearsals.
+As listed under [what is tested on local stacks](#what-is-tested-with-synthetic-data-on-local-stacks-only), plus, for migration 150: the usual upgrade test from 149 (the mark is `live` without key on a database with the fixture and on an empty one; `receipts_number_required` is added where missing and left alone where present and identical; a different definition raises); the restore script puts 149's state back, keeping the receipt rule; the policy manifest, the anonymous-privileges ratchet and the receptionist classification fixtures gain the new table with no access for any API role; the release kit's restore proof is run once on a local dump that includes the mark. CI runs the SQL and unit parts; the suites that need several private stacks are run locally by the implementer and their output recorded, as for earlier rehearsals.
 
 # Suggested split into pull requests
 
@@ -430,7 +430,7 @@ Each line is its own approval. None is given by approving this plan.
 
 # Recovery, and what becomes irreversible when
 
-- **Migration 150** is undone by its restore script (drops the mark table; drops the constraint only where 150 created it). Nothing in the application depends on it.
+- **Migration 150** is undone by its restore script, which drops the mark table and leaves the receipt rule in place (Production had it before 150, and nothing is lost by keeping it elsewhere). Nothing in the application depends on the mark.
 - **A centre being set up** is recovered by re-running a step or by deleting the project. Nothing is irreversible before N13.
 - **N13 (seal)** is irreversible by design. **N10** fixes two things for good once the centre works: the author of the first opening hours, and, at the first receipt, the prefix.
 - **A failed update** changes nothing in the failed centre. Centres already upgraded are put back only with the release's own restore script and approval.
@@ -578,7 +578,7 @@ The ten [invariants](#invariants) above, and: migration 150 rewrites and deletes
 
 ### Acceptance
 
-1. **PR 1:** on a database with the fixture and on an empty one, after 150 the mark is `live` without key; every forbidden transition is refused as the operator; opening is refused when any counted table has a row; `receipts_number_required` exists and is valid in both; the restore script returns the 149 digests; the three adjusted tests pass; no API role has any privilege on the new table.
+1. **PR 1:** on a database with the fixture and on an empty one, after 150 the mark is `live` without key; every forbidden transition is refused as the operator; opening is refused when any counted table has a row; `receipts_number_required` exists and is valid in both; the restore script returns the 149 digests plus the receipt rule; the three adjusted tests pass; no API role has any privilege on the new table.
 2. **PR 2:** the nine digests of two private stacks built from the same ceiling are equal, and differ after a hand-made change, which `centres status` reports; the generated wrapper for a past migration equals, statement for statement, the wrapper's description in WORKFLOWS (preconditions, verbatim body, ledger row, postconditions, sentinel); the four `centres update` scenarios of the [local tests](#what-is-tested-with-synthetic-data-on-local-stacks-only) behave as written; a register inside a git checkout is refused; a local name cannot reach a remote and the reverse.
 3. **PR 3:** build equivalence holds; a synthetic centre is built from the example sheet to a passing readiness proof; killing the run after each step and restarting gives the same end state; every refusal listed for `centres new` has a passing test; the cancelled-transaction receipt is `<prefix>-<year>-00001` and the counter is unchanged after it; the browser walk-through shows no English Hills value; no marker secret appears in any output; the requirements table R1–R16 is covered line by line by a named check.
 4. **PR 4:** the procedures in WORKFLOWS match the scripts' steps one for one; the records of G1–G6 hold counts, fingerprints and times only.
