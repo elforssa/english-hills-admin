@@ -24,6 +24,8 @@ import { receiptServiceDescription, receiptServiceSummary } from '@/lib/receiptP
 import { ageCategoryLabel, dossierLabel } from '@/lib/ui/presentation.mjs';
 import { formatPhoneFr } from '@/lib/phone.mjs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { isChildBand } from '@/lib/lists/centreLists.mjs';
 
 // asset: references use the authenticated signer; legacy refs remain compatible until backfill.
 async function openStoredFile(stored) {
@@ -44,6 +46,7 @@ const NOTIF_TYPE_LABELS = {
 };
 
 export default function ParentPortal() {
+  const lists = useCentreLists();
   const { user: sessionUser, modules } = useAuth();
   // Module switches (plan MSW-r2, layer 5): tabs of a module that is off are not drawn
   // and their data is not requested.
@@ -65,7 +68,7 @@ export default function ParentPortal() {
   const centre = useCentre();
   // Receipt PDFs are built from the centre's identity and the receipt settings (plan RTP-r1).
   const receiptSettings = useQuery(receiptSettingsQuery(getBrowserClient()));
-  const { downloadReceiptPDF } = receiptPdfActions(centre, receiptSettings);
+  const { downloadReceiptPDF } = receiptPdfActions(centre, receiptSettings, lists);
   const officeMailto = mailtoHref(centre.email);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('overview');
@@ -184,7 +187,7 @@ export default function ParentPortal() {
   const presentCount = attendance.filter(a => a.status === 'Présent').length;
   const absentCount = attendance.filter(a => a.status === 'Absent').length;
   const attendanceRate = attendance.length > 0 ? Math.round((presentCount / attendance.length) * 100) : 0;
-  const isYoungLearner = selectedStudent?.age_category === 'Young Learners (6-12)';
+  const isYoungLearner = isChildBand(lists, selectedStudent?.age_category);
 
   const balanceDue = charges.reduce((sum, charge) => sum + (charge.voided ? 0 : Number(charge.balance || 0)), 0);
 
@@ -289,7 +292,7 @@ export default function ParentPortal() {
                 </div>
                 <div>
                   <p className="font-bold text-lg">{selectedStudent.full_name}</p>
-                  <p className="text-muted-foreground text-sm">{ageCategoryLabel(selectedStudent.age_category)} · Niveau {selectedStudent.niveau_cefr || '—'}</p>
+                  <p className="text-muted-foreground text-sm">{ageCategoryLabel(selectedStudent.age_category, lists)} · Niveau {selectedStudent.niveau_cefr || '—'}</p>
                   <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">{dossierLabel(selectedStudent.status)}</span>
                 </div>
               </div>
@@ -382,7 +385,7 @@ export default function ParentPortal() {
                 <div>
                   <button type="button" onClick={() => setPreviewReceipt(r)} className="inline-flex min-h-10 items-center text-left text-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{r.receipt_number || `Reçu du ${r.date}`}</button>
                   <p className="text-xs text-muted-foreground">{r.date}</p>
-                  <p className="text-xs text-muted-foreground">{receiptServiceSummary(r)} · {receiptServiceDescription(r) || 'Reçu historique'} · {r.mode_paiement}</p>
+                  <p className="text-xs text-muted-foreground">{receiptServiceSummary(r, lists)} · {receiptServiceDescription(r, lists) || 'Reçu historique'} · {r.mode_paiement}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">

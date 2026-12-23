@@ -20,10 +20,11 @@ async function openStoredFile(stored) {
 }
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { getLevelsForSession } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import ListsNotice from '@/lib/lists/ListsNotice';
+import { currentTerm, defaultProgramme, levelsFor, listsRefusal, termNames } from '@/lib/lists/centreLists.mjs';
 
 const PROJECT_TYPES = ['Oral Presentation', 'Written Essay', 'Audio Recording', 'Video Project', 'PDF Document', 'Other'];
-const TERMES = ['Sept–Déc', 'Jan–Mar', 'Avr–Juin', 'Été'];
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
@@ -38,16 +39,19 @@ const TYPE_ICONS = {
 };
 
 function PortfolioModal({ students, onSave, onClose }) {
+  const lists = useCentreLists();
   const [form, setForm] = useState({
-    student_id: '', student_name: '', terme: 'Sept–Déc', annee: '2025-2026',
-    niveau: 'Pre-Child', project_type: 'Oral Presentation', title: '', description: '',
+    student_id: '', student_name: '', terme: currentTerm(lists), annee: '2025-2026',
+    niveau: levelsFor(lists, defaultProgramme(lists))[0] || '', project_type: 'Oral Presentation', title: '', description: '',
     file_url: '', teacher_note: '', visible_to_parent: true, visible_to_student: true,
   });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Opened before the lists arrived: the current term and the default programme's first level once they are read (plan EDL-r2).
+  useEffect(() => { if (currentTerm(lists)) setForm(f => (f.terme ? f : { ...f, terme: currentTerm(lists), niveau: f.niveau || levelsFor(lists, defaultProgramme(lists))[0] || '' })); }, [lists]);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const selectedStudent = students.find(student => student.id === form.student_id);
-  const availableLevels = getLevelsForSession(selectedStudent?.session_type || 'Yearly', form.niveau);
+  const availableLevels = levelsFor(lists, selectedStudent?.session_type || defaultProgramme(lists), form.niveau);
 
   const handleStudentChange = (id) => {
     const s = students.find(s => s.id === id);
@@ -76,6 +80,7 @@ function PortfolioModal({ students, onSave, onClose }) {
   };
 
   const handleSubmit = async (e) => {
+    if (listsRefusal(lists)) { e.preventDefault(); toast.error(listsRefusal(lists)); return; }
     e.preventDefault();
     setSaving(true);
     try {
@@ -96,6 +101,7 @@ function PortfolioModal({ students, onSave, onClose }) {
           <DialogTitle>Ajouter un projet portfolio</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
+          <ListsNotice lists={lists} />
           <div>
             <label className={labelClass}>Apprenant *</label>
             <select className={inputClass} value={form.student_id} onChange={e => handleStudentChange(e.target.value)} required>
@@ -107,7 +113,7 @@ function PortfolioModal({ students, onSave, onClose }) {
             <div>
               <label className={labelClass}>Terme</label>
               <select className={inputClass} value={form.terme} onChange={e => set('terme', e.target.value)}>
-                {TERMES.map(t => <option key={t}>{t}</option>)}
+                {termNames(lists, form.terme).map(t => <option key={t}>{t}</option>)}
               </select>
             </div>
             <div>
@@ -166,6 +172,7 @@ function PortfolioModal({ students, onSave, onClose }) {
 }
 
 export default function Portfolios() {
+  const lists = useCentreLists();
   const { role } = useAuth();
   // Teachers create and correct; deletion is management only (Q2 = A).
   const canDelete = hasCapability(role, 'canDeleteAcademicRecords');
@@ -234,7 +241,7 @@ export default function Portfolios() {
         </select>
         <select className="border border-border rounded-md px-3 py-2 text-sm bg-white flex-1 sm:flex-none" value={filterTerme} onChange={e => setFilterTerme(e.target.value)}>
           <option value="">Tous les termes</option>
-          {TERMES.map(t => <option key={t}>{t}</option>)}
+          {termNames(lists).map(t => <option key={t}>{t}</option>)}
         </select>
       </div>
 

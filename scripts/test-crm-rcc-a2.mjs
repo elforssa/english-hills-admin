@@ -7,6 +7,9 @@ import { commandError, casablancaInstant } from '../src/lib/crm/presentation.mjs
 import { ENROLLMENT_REASONS, YEAR_REASONS, EAP_REASONS, FALLBACK_REASONS, UNCERTAIN_MESSAGE, DEFINITE_GENERIC_MESSAGE, PAID_LINK_REFUSED_MESSAGE, PAYMENT_CONFLICT_MESSAGE, isDefiniteRejection, enrollmentReason, enrollmentFailure, paymentFailure } from '../src/lib/crm/enrollmentErrors.mjs';
 import { ARCHIVED_PRE_ENROLLMENT_NOTE, casablancaToday, casablancaNowInput, birthDateReason, enrollmentAction, studentHref, enrollmentParam, enrollmentSuccess, placementLine } from '../src/lib/crm/enrollmentActions.mjs';
 import { EAP_REASON_TEXT } from '../src/lib/academic/membershipActions.mjs';
+import { listsFromAnswer as listsFromSeed } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): English Hills' values now reach the code through the centre's lists.
+const LISTS = listsFromSeed(JSON.parse((await import('node:fs')).readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
 
 // The closed plan §1 vocabulary, the migration's hints and the browser table agree.
 const PLAN = ['lead_unavailable','lead_already_enrolled','lead_not_qualified','program_invalid','school_year_invalid','notes_too_long','initial_status_not_permitted',
@@ -195,18 +198,18 @@ for (const bad of [null, undefined, '', 'x', 'a2000000-0000-0000-0000-0000000000
 // result names the receipt, the 100 % discount or the paid link (Q12), and the group.
 const enrolled = { student_name: 'Adam', session_type: 'Yearly', school_year: '2026/2027', status: 'Confirmed', group_name: null };
 const paidResult = { lead: { status: 'CONVERTED' }, enrollment: enrolled, receipt_id: 'r', receipt_number: '2026-0443', free_enrollment: false, replayed_enrollment: false, replayed_payment: false };
-const paidView = enrollmentSuccess(paidResult, 'request', { placement: null });
+const paidView = enrollmentSuccess(paidResult, 'request', { lists: LISTS, placement: null });
 assert.equal(paidView.heading, 'Inscription confirmée · reçu 2026-0443');assert.equal(paidView.learner, 'Adam · Programme annuel · 2026/2027');
 assert.equal(paidView.group, 'Groupe à affecter');assert.equal(paidView.intro, null);assert.match(paidView.lead, /Prospect converti/);
-assert.equal(enrollmentSuccess({ ...paidResult, receipt_id: null, receipt_number: null, free_enrollment: true }, 'request').heading, 'Inscription confirmée sans paiement (remise 100 %)');
-assert.equal(enrollmentSuccess({ ...paidResult, receipt_id: null, receipt_number: null }, 'request', { linkedPaid: true }).heading, 'Inscription payée rattachée');
-assert.match(enrollmentSuccess({ ...paidResult, replayed_enrollment: true, replayed_payment: true }, 'request').intro, /déjà enregistrée/);
-assert.equal(enrollmentSuccess(paidResult, 'request', { placement: { status: 'placed', name: 'Kids A' } }).group, 'Groupe : Kids A');
-assert.equal(enrollmentSuccess(paidResult, 'request', { placement: { status: 'failed', message: 'Ce groupe est complet.' } }).group,
+assert.equal(enrollmentSuccess({ ...paidResult, receipt_id: null, receipt_number: null, free_enrollment: true }, 'request', { lists: LISTS }).heading, 'Inscription confirmée sans paiement (remise 100 %)');
+assert.equal(enrollmentSuccess({ ...paidResult, receipt_id: null, receipt_number: null }, 'request', { lists: LISTS, linkedPaid: true }).heading, 'Inscription payée rattachée');
+assert.match(enrollmentSuccess({ ...paidResult, replayed_enrollment: true, replayed_payment: true }, 'request', { lists: LISTS }).intro, /déjà enregistrée/);
+assert.equal(enrollmentSuccess(paidResult, 'request', { lists: LISTS, placement: { status: 'placed', name: 'Kids A' } }).group, 'Groupe : Kids A');
+assert.equal(enrollmentSuccess(paidResult, 'request', { lists: LISTS, placement: { status: 'failed', message: 'Ce groupe est complet.' } }).group,
   'Groupe non affecté : Ce groupe est complet. Apprenant inscrit — groupe à affecter.', 'a placement refusal never reads as a payment failure');
 assert.equal(placementLine(null, { ...enrolled, group_name: 'Teens B' }), 'Groupe : Teens B', 'a linked Validated enrollment keeps its group');
 for (const status of ['Submitted','Trial','Under Review','Confirmed']) {
-  const found = enrollmentSuccess({ lead: { status: 'QUALIFIED' }, enrollment: { ...enrolled, status } }, 'discovered');
+  const found = enrollmentSuccess({ lead: { status: 'QUALIFIED' }, enrollment: { ...enrolled, status } }, 'discovered', { lists: LISTS });
   assert.equal(found.heading, 'Inscription déjà rattachée');
   assert(!/reçu|remise|payée rattachée/.test(JSON.stringify(found)), `discovered ${status} never claims this request's payment`);
 }

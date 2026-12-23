@@ -4,6 +4,7 @@
 // rows that already went in are replays. Any edit to the file changes every id.
 // Pure: the import page holds the state, the node tests exercise these rules.
 import { STUDENT_MESSAGES, categoryFits } from './academic/learnerRules.mjs';
+import { defaultProgramme } from './lists/centreLists.mjs';
 export const IMPORT_NAMESPACE = 'english-hills/student-import/v1';
 export const IDENTICAL_FILE_WARNING = 'Seul un fichier identique est reconnu : si le fichier est modifié, même d’un caractère, les lignes déjà importées seront créées une seconde fois.';
 export const IMPORT_FINISHED = 'Import terminé';
@@ -59,10 +60,10 @@ export function importFailureReason(error) {
 }
 
 // RWR-r5 §6.4 (141): a row whose age category does not fit its programme (the column
-// default « Yearly » when the file names none) is a row error before anything is sent;
-// the database refuses it anyway (student.category_level).
-export function categoryProblem(data) {
-  return data.age_category && !categoryFits(data.age_category, data.session_type || 'Yearly')
+// default, the centre's default programme, when the file names none) is a row error before
+// anything is sent; the database refuses it anyway (student.category_level).
+export function categoryProblem(data, lists) {
+  return data.age_category && !categoryFits(data.age_category, data.session_type || defaultProgramme(lists), lists)
     ? `age_category: ${STUDENT_MESSAGES['student.category_level']}` : null;
 }
 
@@ -70,4 +71,35 @@ export function categoryProblem(data) {
 export function rowStatus(outcome) {
   if (outcome.status === 'deleted') return { state: 'failed', reason: 'Créé puis supprimé : demandez à l’administration de le restaurer' };
   return { state: 'imported', replayed: outcome.status !== 'created' };
+}
+
+// Plan EDL-r2: a programme or an age band in the file is its stored value or its name on screen
+// (case and accents ignored); the row keeps the stored value. Any other value is kept as written
+// and refused by the row check.
+const fold = value => String(value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export function importListValue(lists, field, value) {
+  const text = String(value ?? '').trim();
+  if (!text) return text;
+  const choices = field === 'session_type' ? (lists?.programmes || []).filter(p => p.system_line !== 'history').map(p => [p.code, p.label])
+    : field === 'age_category' ? (lists?.ageBands || []).map(b => [b.code, b.label]) : null;
+  if (!choices) return text;
+  const exact = choices.find(([code]) => code === text);
+  if (exact) return exact[0];
+  const named = choices.find(([code, label]) => fold(code) === fold(text) || fold(label) === fold(text));
+  return named ? named[0] : text;
+}
+
+// The example file, built from the centre's lists: a learner of the default programme (its tenth
+// level, or its last, and the first band that fits it apart from the « enfant » ones), then an adult
+// learner of the first adult programme (its second level, the first band that fits it).
+export function importSampleCsv(lists) {
+  const programmes = (lists?.programmes || []).filter(p => p.active && p.system_line == null);
+  const def = defaultProgramme(lists);
+  const adult = programmes.find(p => p.audience === 'adultes' && p.code !== def)?.code || def;
+  const levels = code => (programmes.find(p => p.code === code)?.levels || []).filter(l => l.active).map(l => l.level);
+  const band = (code, childToo) => (lists?.ageBands || []).filter(b => b.active && (childToo || !b.is_child)).find(b => categoryFits(b.code, code, lists))?.code || '';
+  const first = levels(def), second = levels(adult);
+  return 'full_name,email,parent_email,telephone,session_type,niveau_cefr,age_category,status\n'
+    + `Amal El Idrissi,amal@example.com,parent@example.com,+212612345670,${def},${first[Math.min(9, first.length - 1)] || ''},${band(def, false)},Enrolled\n`
+    + `Yassine Bennani,,parent2@example.com,+212612345671,${adult},${second[Math.min(1, second.length - 1)] || ''},${band(adult, true)},Trial\n`;
 }

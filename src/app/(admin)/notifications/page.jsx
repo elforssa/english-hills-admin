@@ -12,6 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import { hasCapability } from '@/lib/roleAccess.mjs';
 import { identityRefusal, staffMessageEmail } from '@/lib/centre/documents.mjs';
 import { useCentre } from '@/lib/centre/CentreProvider';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
@@ -30,6 +31,7 @@ const TYPE_COLORS = {
 
 // RPW-r2 item 23: a learner's family; a free address only for management (canMessageAnyAddress).
 function SendNotifModal({ students, anyAddress, onSave, onClose }) {
+  const lists = useCentreLists();
   // Invariant 11 (BRC-r4): the send waits for the centre's identity, and refuses without it.
   const identity = useCentre();
   const refusal = identityRefusal(identity);
@@ -51,7 +53,7 @@ function SendNotifModal({ students, anyAddress, onSave, onClose }) {
     setStudent(s); setTargets(null);
     if (!s) return;
     try {
-      setTargets(await learnerNoticeTargets(s));
+      setTargets(await learnerNoticeTargets(s, lists));
     } catch {
       toast.error('Impossible de charger les comptes famille de cet apprenant.');
     }

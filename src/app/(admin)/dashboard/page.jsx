@@ -22,6 +22,7 @@ import { getTeacherOperations } from '@/lib/teacher-directory';
 import { isPathClosed } from '@/lib/modules.mjs';
 import { useCentre } from '@/lib/centre/CentreProvider';
 import { addressLine } from '@/lib/centre/identity.mjs';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 
 // A failed count reports like the entity reads it replaces (console + error toast).
 async function countRows(entityName, query) {
@@ -37,6 +38,7 @@ async function countRows(entityName, query) {
 }
 
 export default function Dashboard() {
+  const lists = useCentreLists();
   const centre = useCentre(); // the address line under the title (plan BRC-r4 PR 2, group B)
   const router = useRouter();
   const { user, role, modules } = useAuth();
@@ -344,7 +346,7 @@ export default function Dashboard() {
                     <div className="flex-1 min-w-0">
                       {r.student_id ? <ContextLink href={`/students/${r.student_id}`} className="block text-sm font-semibold text-primary truncate hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{r.nom_prenom}</ContextLink> : <p className="text-sm font-semibold text-foreground truncate">{r.nom_prenom}</p>}
                       <Link href={recordHref(`/receipts/${r.id}/print`, '/dashboard')} className="inline-flex min-h-8 items-center text-xs text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{r.receipt_number || `#${r.id.slice(-8).toUpperCase()}`}</Link>
-                      <p className="text-xs text-muted-foreground">{receiptServiceSummary(r)} · {receiptServiceDescription(r) || 'Reçu historique'} · {r.date}</p>
+                      <p className="text-xs text-muted-foreground">{receiptServiceSummary(r, lists)} · {receiptServiceDescription(r, lists) || 'Reçu historique'} · {r.date}</p>
                     </div>
                     <div className="text-right flex-shrink-0">
                       <p className="text-sm font-bold text-foreground">{money(receiptAmounts(r).payment)} MAD</p>

@@ -12,7 +12,8 @@ import FormField from '@/components/operational/FormField';
 import { ReadState } from './CrmShared';
 import ScrollRow from './ScrollRow';
 import { useNestedLayerEscapeGuard } from './useNestedLayerEscapeGuard';
-const selectedLabel = value => { try { return programmeLabel(JSON.parse(value)?.value); } catch { return 'Filtre invalide'; } };
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+const selectedLabel = (value, lists) => { try { return programmeLabel(JSON.parse(value)?.value, lists); } catch { return 'Filtre invalide'; } };
 const sourceLabel = value => { try { return JSON.parse(value)?.value || 'Non précisé'; } catch { return 'Filtre invalide'; } };
 // One bounded facet read shared by its select and its value search/paging.
 function useFacet(kind) {
@@ -21,8 +22,9 @@ function useFacet(kind) {
   return { kind, label: kind === 'source' ? 'Source' : 'Programme', query, search, setSearch, cursors, setCursors };
 }
 function FacetSelect({ facet, selected, onChange }) {
+  const lists = useCentreLists();
   const { kind, label, query } = facet;
-  return <div className="min-w-0 flex-1 basis-48"><FormField label={label}><select disabled={query.isPending || query.isError || !Array.isArray(query.data?.rows)} className="operational-control" value={selected} onChange={e => onChange(e.target.value)}><option value="">{kind === 'source' ? 'Toutes les sources' : 'Tous les programmes'}</option>{selected && !query.data?.rows?.some(row => JSON.stringify(row) === selected) && <option value={selected}>{selectedLabel(selected)} (sélectionné)</option>}{query.data?.rows?.map(row => <option key={JSON.stringify(row)} value={JSON.stringify(row)}>{kind === 'program' ? programmeLabel(row.value) : row.value || 'Non précisé'}{kind === 'source' ? ` · ${CHANNEL_LABELS[row.kind] || 'Canal non précisé'}` : row.kind === 'interest' ? ' · Intérêt déclaré' : row.kind === 'session' ? ' · Programme d’inscription' : ''}</option>)}</select></FormField>
+  return <div className="min-w-0 flex-1 basis-48"><FormField label={label}><select disabled={query.isPending || query.isError || !Array.isArray(query.data?.rows)} className="operational-control" value={selected} onChange={e => onChange(e.target.value)}><option value="">{kind === 'source' ? 'Toutes les sources' : 'Tous les programmes'}</option>{selected && !query.data?.rows?.some(row => JSON.stringify(row) === selected) && <option value={selected}>{selectedLabel(selected, lists)} (sélectionné)</option>}{query.data?.rows?.map(row => <option key={JSON.stringify(row)} value={JSON.stringify(row)}>{kind === 'program' ? programmeLabel(row.value, lists) : row.value || 'Non précisé'}{kind === 'source' ? ` · ${CHANNEL_LABELS[row.kind] || 'Canal non précisé'}` : row.kind === 'interest' ? ' · Intérêt déclaré' : row.kind === 'session' ? ' · Programme d’inscription' : ''}</option>)}</select></FormField>
     {(query.isError || (!query.isPending && !Array.isArray(query.data?.rows))) && <ReadState query={query} available={Array.isArray(query.data?.rows)}/>}
   </div>;
 }
@@ -38,6 +40,7 @@ export function OpportunityTabs({ view, onSelect, compact = false }) {
   return <ScrollRow aria-label="Vues des opportunités" role="navigation" className="text-foreground">{Object.entries(OPPORTUNITY_TABS).map(([key, label]) => <Button key={key} variant={opportunityTab(view) === key ? 'secondary' : 'ghost'} className={`${compact ? 'h-7' : 'h-9'} shrink-0 px-3 text-sm`} aria-pressed={opportunityTab(view) === key} onClick={() => onSelect(key)}>{label}</Button>)}</ScrollRow>;
 }
 export default function OpportunityFilters({ filters, setFilter, layout, onReset, contact, band, toggle, tabs }) {
+  const lists = useCentreLists();
   const [staffOffset, setStaffOffset] = useState(0), [search, setSearch] = useState(filters.q), [notice,setNotice] = useState('');
   const [panelOpen, setPanelOpen] = useState(false), [sheetOpen, setSheetOpen] = useState(false);
   const sentSearch = useRef(filters.q), searchTimer = useRef(null), updateFilter = useRef(setFilter), filtersButton = useRef(null);
@@ -66,7 +69,7 @@ export default function OpportunityFilters({ filters, setFilter, layout, onReset
     filters.q && { key: 'q', label: `Recherche : ${filters.q}`, remove: clearSearch },
     filterView && { key: 'view', label: `Vue : ${OPPORTUNITY_FILTER_VIEWS[filterView]}`, remove: () => setFilter('view', '') },
     !ownerScoped && filters.owner !== 'all' && { key: 'owner', label: `Responsable : ${ownerLabel}`, remove: () => setFilter('owner', '') },
-    filters.program && { key: 'program', label: `Programme : ${selectedLabel(filters.program)}`, remove: () => setFilter('program', '') },
+    filters.program && { key: 'program', label: `Programme : ${selectedLabel(filters.program, lists)}`, remove: () => setFilter('program', '') },
     filters.channel && { key: 'channel', label: `Canal : ${CHANNEL_LABELS[filters.channel] || 'Canal non précisé'}`, remove: () => setFilter('channel', '') },
     filters.source && { key: 'source', label: `Source : ${sourceLabel(filters.source)}`, remove: () => setFilter('source', '') },
     filters.stage && { key: 'stage', label: `Statut : ${STATUS[filters.stage] || 'Statut non précisé'}`, remove: () => setFilter('stage', '') }

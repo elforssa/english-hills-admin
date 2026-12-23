@@ -6,10 +6,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { getBrowserClient } from '@/lib/supabase';
-import { SESSION_TYPES, getLevelsForSession, groupMatchesEnrollment } from '@/lib/academicPrograms';
+import { groupMatchesEnrollment } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import ListsNotice from '@/lib/lists/ListsNotice';
+import { toast } from 'sonner';
+import { catalogueName, defaultProgramme, enrollableTypes, levelsFor, listsRefusal } from '@/lib/lists/centreLists.mjs';
 import { schoolYearOfGroup } from '@/lib/enrollmentWorkflow.mjs';
 import { crmRpc, useCrmRead, useCrmRefresh } from '@/lib/crm/queries';
-import { CLOSED_ENROLLMENT_STATUSES, ENROLLMENT_STATUS, PAID_ENROLLMENT_STATUSES, PROGRAMS, enrollmentSchoolYear } from '@/lib/crm/enrollment.mjs';
+import { CLOSED_ENROLLMENT_STATUSES, ENROLLMENT_STATUS, PAID_ENROLLMENT_STATUSES, enrollmentSchoolYear } from '@/lib/crm/enrollment.mjs';
 import { ENROLLMENT_REASONS, enrollmentFailure } from '@/lib/crm/enrollmentErrors.mjs';
 import { isRecordConflict } from '@/lib/conflictErrors.mjs';
 import { birthDateReason, casablancaToday, enrollmentSuccess } from '@/lib/crm/enrollmentActions.mjs';
@@ -27,7 +31,6 @@ import { Pager, ReadState } from './CrmShared';
 import DialogStickyFooter, { FOOTER_ALERT, STICKY_DIALOG } from './DialogStickyFooter';
 const input = 'min-h-11 w-full rounded-md border bg-white px-3 py-2 text-sm';
 // « Autre » is collected without an enrollment (eap.program_not_enrollable).
-const ENROLLABLE = SESSION_TYPES.filter(s => s !== 'Other');
 // A field reason marks its control invalid and describes it with the inline message.
 function Field({ label, name, failure, children }) { const id = useId(); const [control, ...help] = Children.toArray(children); const invalid = !!name && failure?.field === name; return <div className="space-y-1 text-sm"><label htmlFor={id} className="block font-medium">{label}</label>{cloneElement(control, { id, ...(name ? { 'data-field': name } : {}), 'aria-invalid': invalid || undefined, 'aria-describedby': invalid ? `${id}-error` : undefined })}{help}{invalid && <p id={`${id}-error`} className="text-sm text-red-800">{failure.fieldMessage || failure.message}</p>}</div>; }
 function Amount({ label, value, accent }) { return <div className={`p-2 text-center ${accent ? 'bg-blue-50' : 'bg-white'}`}><p className="text-xs text-slate-500">{label}</p><p className="font-semibold">{money(value)} MAD</p></div>; }
@@ -56,7 +59,10 @@ function paymentIssues(form, { role, today, commitment, choiceNeeded }) {
 }
 function EnrollmentForm({ lead, context, refetchContext, onClose, setBusy }) {
   const { role } = useAuth();
-  const session = context.session_type && ENROLLABLE.includes(context.session_type) ? context.session_type : 'Yearly';
+  // The programmes an enrollment may name and the default one come from the centre's lists (plan EDL-r2).
+  const lists = useCentreLists();
+  const ENROLLABLE = enrollableTypes(lists);
+  const session = context.session_type && ENROLLABLE.includes(context.session_type) ? context.session_type : defaultProgramme(lists);
   const today = localBusinessDate();
   // linked_student is authoritative: that learner only, no candidates, no new learner.
   const liveLinked = context.linked_student || null;
@@ -66,7 +72,7 @@ function EnrollmentForm({ lead, context, refetchContext, onClose, setBusy }) {
   const [frozen, setFrozen] = useState(null);
   const { linked, linkedActive } = frozen?.view || live;
   const [form, setForm] = useState(() => ({ name: context.learner_name || '', birth: context.birth_date || '', choice: linkedActive ? 'existing' : '', student: linkedActive ? { id: linked.id, name: linked.name, birth_date: linked.birth_date } : null,
-    session, year: enrollmentSchoolYear(), level: getLevelsForSession(session).includes(context.recommended_level) ? context.recommended_level : '',
+    session, year: enrollmentSchoolYear(), level: levelsFor(lists, session).includes(context.recommended_level) ? context.recommended_level : '',
     group: '', enrollment: null, mode: 'pay', confirmNew: false,
     gross: '', discount: '', reasonCode: '', reasonText: '', dueDate: '', amount: '', paymentDate: today, method: 'Espèces', reference: '', note: '',
     // RWR-r5 C1: the unlinked commitment collected, an explicit new session, or « Réserver sans paiement » (OD-2 = A).
@@ -119,7 +125,7 @@ function EnrollmentForm({ lead, context, refetchContext, onClose, setBusy }) {
   const linkedElsewhere = form.choice === 'existing' && !form.enrollment && completePage && liveRows.length > 0 && liveRows.every(en => en.already_linked);
   const selectedGroup = groups.data?.rows.find(g => g.id === form.group);
   const groupShown = !form.enrollment?.group_name;
-  const levels = getLevelsForSession(form.session, form.level);
+  const levels = levelsFor(lists, form.session, form.level);
   const linking = form.mode === 'link' && !!form.enrollment;
   const isBlocked = !!blocked && (blocked.intent === null || blocked.intent === JSON.stringify(form));
   // §5.4 (owner decision 2026-11-26): the catalogue price of the programme and year
@@ -188,6 +194,7 @@ function EnrollmentForm({ lead, context, refetchContext, onClose, setBusy }) {
   async function submit(e) {
     e.preventDefault();
     if (locked.current) return;
+    if (listsRefusal(lists)) { toast.error(listsRefusal(lists)); return; }
     if (step === 1 && birthIssue) return fail(reasonFailure(birthIssue), 1);
     if (step < 3) { setFailure(null);setStep(x => x + 1); return; }
     // An uncertain request is resent byte-identically with the same key: the server replays it.
@@ -258,13 +265,13 @@ function EnrollmentForm({ lead, context, refetchContext, onClose, setBusy }) {
       <div className="flex justify-end"><Button onClick={onClose}>Terminé</Button></div></div>;
   }
   if (result) {
-    const view = enrollmentSuccess(result.data, result.origin, { linkedPaid: result.linkedPaid, placement: result.placement }), receipt = result.data.receipt_id;
+    const view = enrollmentSuccess(result.data, result.origin, { linkedPaid: result.linkedPaid, placement: result.placement, lists }), receipt = result.data.receipt_id;
     return <div className="space-y-4"><div role="status" className="space-y-2"><p className="font-semibold">{view.heading}</p>{view.intro && <p className="text-sm">{view.intro}</p>}{view.status && <p className="text-sm">{view.status}</p>}<p className="text-sm">{view.learner}</p>{view.group && <p className="text-sm">{view.group}</p>}{view.lead && <p className="text-sm text-slate-500">{view.lead}</p>}</div>
       <div className="flex flex-wrap justify-end gap-2">{receipt && <Button asChild variant="outline"><Link href={`/receipts/${receipt}/print`}>Ouvrir le reçu</Link></Button>}<Button onClick={onClose}>Terminé</Button></div></div>;
   }
   const learnerName = form.student?.name || form.name;
-  const summary = <div className="space-y-1 rounded-lg border p-3 text-sm"><p className="font-semibold">{learnerName}</p><p>{form.choice === 'new' ? 'Création d’un nouvel apprenant' : linkedActive ? 'Apprenant rattaché à ce prospect' : 'Utilisation de l’apprenant sélectionné'}</p><p>{PROGRAMS[form.session]} · {form.year}</p>{form.enrollment && <p>{ENROLLMENT_STATUS[form.enrollment.status] || 'Inscription existante'}</p>}{(form.enrollment?.level || form.level) && <p>Niveau : {form.enrollment?.level || form.level}</p>}{form.enrollment?.group_name ? <p>{form.enrollment.group_name}</p> : selectedGroup ? <p>Groupe après encaissement : {selectedGroup.name}</p> : <p>Groupe à affecter</p>}</div>;
-  return <form ref={formRef} onSubmit={submit} className="space-y-4"><p className="text-xs font-semibold uppercase tracking-wider text-blue-800">{step} / 3 · {['Apprenant', 'Inscription', linking ? 'Vérification' : 'Paiement'][step - 1]}</p>
+  const summary = <div className="space-y-1 rounded-lg border p-3 text-sm"><p className="font-semibold">{learnerName}</p><p>{form.choice === 'new' ? 'Création d’un nouvel apprenant' : linkedActive ? 'Apprenant rattaché à ce prospect' : 'Utilisation de l’apprenant sélectionné'}</p><p>{catalogueName(lists, form.session)} · {form.year}</p>{form.enrollment && <p>{ENROLLMENT_STATUS[form.enrollment.status] || 'Inscription existante'}</p>}{(form.enrollment?.level || form.level) && <p>Niveau : {form.enrollment?.level || form.level}</p>}{form.enrollment?.group_name ? <p>{form.enrollment.group_name}</p> : selectedGroup ? <p>Groupe après encaissement : {selectedGroup.name}</p> : <p>Groupe à affecter</p>}</div>;
+  return <form ref={formRef} onSubmit={submit} className="space-y-4"><ListsNotice lists={lists} /><p className="text-xs font-semibold uppercase tracking-wider text-blue-800">{step} / 3 · {['Apprenant', 'Inscription', linking ? 'Vérification' : 'Paiement'][step - 1]}</p>
     <fieldset disabled={saving || isFrozen} className="space-y-4">
       {step === 1 && <><div className="rounded-lg bg-slate-50 p-3 text-sm"><p className="font-medium">{context.contact_name}</p><p>{context.phone ? formatPhoneFr(context.phone) : null}{context.email ? ` · ${context.email}` : ''}</p>{context.age != null && <p>Âge connu : {context.age} ans</p>}</div>
         {linked ? linkedActive ? <div className="space-y-1 rounded-lg border p-3 text-sm"><p className="font-semibold">Apprenant rattaché à ce prospect : {linked.name}{linked.birth_date ? ` · ${linked.birth_date}` : ''}</p><p className="text-slate-500">Ce prospect est déjà rattaché à cet apprenant ; l’inscription sera créée pour lui. Pour changer d’apprenant, contactez la direction.</p></div>
@@ -279,7 +286,7 @@ function EnrollmentForm({ lead, context, refetchContext, onClose, setBusy }) {
         {form.choice === 'new' && candidates.data?.total > 0 && <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" data-field="confirmNew" aria-invalid={shown?.field === 'confirmNew' || undefined} checked={form.confirmNew} onChange={e => set('confirmNew', e.target.checked)} />J’ai vérifié les correspondances : il s’agit d’un autre apprenant.</label>}
       </>}</>}
       {step === 2 && <><p className="text-sm font-medium">{learnerName}</p>{context.program_interest && <p className="text-sm text-slate-500">Projet : {context.program_interest}</p>}{context.recommended_level && <p className="text-sm text-slate-500">Résultat du test : {context.recommended_level}. Choisissez un niveau compatible avec le programme.</p>}
-        <div className="grid gap-3 sm:grid-cols-2"><Field label="Programme" name="session" failure={shown}><select className={input} value={form.session} onChange={e => { const next = e.target.value;setForm(f => ({ ...f, session: next, level: getLevelsForSession(next).includes(context.recommended_level) ? context.recommended_level : '', group: '', enrollment: null, mode: 'pay', newSession: false }));setGroupOffset(0);setEnrollmentOffset(0);setFailure(null); }}>{ENROLLABLE.map(s => <option key={s} value={s}>{PROGRAMS[s]}</option>)}</select></Field><Field label="Année scolaire" name="year" failure={shown}><input className={input} required pattern="[0-9]{4}/[0-9]{4}" value={form.year} readOnly={Boolean(schoolYearOfGroup(selectedGroup))} title={schoolYearOfGroup(selectedGroup) ? 'L’année scolaire suit le groupe choisi.' : undefined} onChange={e => { setForm(f => ({ ...f, year: e.target.value, enrollment: null, mode: 'pay' }));setEnrollmentOffset(0);setFailure(null); }} /></Field></div>
+        <div className="grid gap-3 sm:grid-cols-2"><Field label="Programme" name="session" failure={shown}><select className={input} value={form.session} onChange={e => { const next = e.target.value;setForm(f => ({ ...f, session: next, level: levelsFor(lists, next).includes(context.recommended_level) ? context.recommended_level : '', group: '', enrollment: null, mode: 'pay', newSession: false }));setGroupOffset(0);setEnrollmentOffset(0);setFailure(null); }}>{ENROLLABLE.map(s => <option key={s} value={s}>{catalogueName(lists, s)}</option>)}</select></Field><Field label="Année scolaire" name="year" failure={shown}><input className={input} required pattern="[0-9]{4}/[0-9]{4}" value={form.year} readOnly={Boolean(schoolYearOfGroup(selectedGroup))} title={schoolYearOfGroup(selectedGroup) ? 'L’année scolaire suit le groupe choisi.' : undefined} onChange={e => { setForm(f => ({ ...f, year: e.target.value, enrollment: null, mode: 'pay' }));setEnrollmentOffset(0);setFailure(null); }} /></Field></div>
         {form.choice === 'existing' && <ReadState query={enrollments}><div className="space-y-2">{rows.map(en => <div key={en.id} className="rounded-lg border p-3 text-sm"><p className="font-medium">{ENROLLMENT_STATUS[en.status] || 'Statut à vérifier'}</p><p>{en.school_year}{en.level ? ` · ${en.level}` : ''}{en.group_name ? ` · ${en.group_name}` : ''}</p>
           {CLOSED_ENROLLMENT_STATUSES.includes(en.status) ? <p className="mt-2 text-slate-500">Historique : une nouvelle inscription peut être encaissée.</p> : en.already_linked ? <Button type="button" size="sm" variant="outline" className="mt-2" disabled>Déjà rattachée à un prospect</Button>
             : !charges.isSuccess ? <p className="mt-2 text-slate-500">{charges.isError ? <>Montants indisponibles. <button type="button" className="underline" onClick={() => charges.refetch()}>Réessayer</button></> : 'Vérification des montants…'}</p>
@@ -289,7 +296,7 @@ function EnrollmentForm({ lead, context, refetchContext, onClose, setBusy }) {
           {liveRows.length > 0 && !form.enrollment && <p className="text-sm">{linkedElsewhere ? ENROLLMENT_REASONS.existing_enrollment_linked_elsewhere.message : 'Choisissez l’inscription existante pour éviter un doublon.'}</p>}</div></ReadState>}
         <Pager offset={enrollmentOffset} total={enrollments.data?.total || 0} size={5} onChange={setEnrollmentOffset} />
         {!form.enrollment && <Field label="Niveau proposé" name="level" failure={shown}><select className={input} value={form.level} onChange={e => { setForm(f => ({ ...f, level: e.target.value, group: '' }));setGroupOffset(0);setFailure(null); }}><option value="">À définir</option>{levels.map(l => <option key={l}>{l}</option>)}</select></Field>}
-        {groupShown && <><Field label="Groupe (facultatif)" name="group" failure={shown}><select className={input} value={form.group} onChange={e => { const g = groups.data?.rows.find(x => x.id === e.target.value);setForm(f => ({ ...f, group: e.target.value, level: f.enrollment ? f.level : g?.niveau || f.level, ...(schoolYearOfGroup(g) && !f.enrollment ? { year: schoolYearOfGroup(g) } : {}) }));setFailure(null); }}><option value="">À affecter plus tard</option>{groups.data?.rows.filter(g => groupMatchesEnrollment(g, { session_type: form.session, level: form.enrollment?.level || form.level }, null) && (!form.enrollment || !schoolYearOfGroup(g) || schoolYearOfGroup(g) === form.year)).map(g => <option key={g.id} value={g.id}>{g.name} · {g.niveau}{courseEndedSuffix(g)}</option>)}</select><span className="block text-xs text-slate-500">L’affectation suit l’encaissement ; un groupe complet ou refusé n’annule jamais le paiement.</span></Field>
+        {groupShown && <><Field label="Groupe (facultatif)" name="group" failure={shown}><select className={input} value={form.group} onChange={e => { const g = groups.data?.rows.find(x => x.id === e.target.value);setForm(f => ({ ...f, group: e.target.value, level: f.enrollment ? f.level : g?.niveau || f.level, ...(schoolYearOfGroup(g) && !f.enrollment ? { year: schoolYearOfGroup(g) } : {}) }));setFailure(null); }}><option value="">À affecter plus tard</option>{groups.data?.rows.filter(g => groupMatchesEnrollment(g, { session_type: form.session, level: form.enrollment?.level || form.level }, null, defaultProgramme(lists)) && (!form.enrollment || !schoolYearOfGroup(g) || schoolYearOfGroup(g) === form.year)).map(g => <option key={g.id} value={g.id}>{g.name} · {g.niveau}{courseEndedSuffix(g)}</option>)}</select><span className="block text-xs text-slate-500">L’affectation suit l’encaissement ; un groupe complet ou refusé n’annule jamais le paiement.</span></Field>
           {groups.isError && <p role="alert" className="text-sm">Groupes indisponibles. <button type="button" onClick={() => groups.refetch()}>Réessayer</button></p>}<Pager offset={groupOffset} total={groups.data?.total || 0} size={50} onChange={setGroupOffset} /></>}
       </>}
       {step === 3 && linking && <>{summary}<p className="rounded-lg bg-slate-50 p-3 text-sm">Cette inscription est déjà payée. Son rattachement termine le suivi commercial de ce prospect ; aucun reçu n’est émis. Le serveur vérifie le paiement.</p></>}

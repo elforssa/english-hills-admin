@@ -5,7 +5,7 @@ import {
   ACTIVE_STUDENT_STATUSES, LIVE_ENROLLMENT_STATUSES, MEMBERSHIP_STATUSES, groupMemberIds, studentNeedsGroup,
 } from './enrollmentWorkflow.mjs';
 import { openCourses } from './academic/courseClose.mjs';
-import { programmeName } from './programCatalog.mjs';
+import { defaultProgramme, programmeName } from './lists/centreLists.mjs';
 
 export const ATTENDANCE_STATUSES = ['Présent', 'Absent', 'Retard', 'Justifié'];
 
@@ -76,29 +76,31 @@ export async function loadAcademicSources(entities, groups, chunkSize = 100) {
 
 // CDC (D4): a closed course counts neither as a group without a teacher nor in the
 // occupancy (in person, its closed mark; online, closedOnlineIds).
-export function academicOperationsData({ students, teachers, groups: allGroups, enrollments, sessionFilter = '', sessionTypes, closedOnlineIds = null }) {
+// `lists`: the centre's lists (names; a row without a programme belongs to the default one).
+export function academicOperationsData({ students, teachers, groups: allGroups, enrollments, sessionFilter = '', sessionTypes, closedOnlineIds = null, lists }) {
+  const fallback = defaultProgramme(lists);
   const groups = openCourses(allGroups, closedOnlineIds);
   const active = new Set(ACTIVE_STUDENT_STATUSES);
   const membersByGroup = new Map(groups.map((group) => [group.id, groupMemberIds(students, enrollments, group.id)]));
 
-  const sessionGroups = groups.filter((group) => !sessionFilter || (group.session_type || 'Yearly') === sessionFilter);
+  const sessionGroups = groups.filter((group) => !sessionFilter || (group.session_type || fallback) === sessionFilter);
   const activeStudents = students.filter((student) => active.has(student.status));
-  const sessionStudents = activeStudents.filter((student) => !sessionFilter || (student.session_type || 'Yearly') === sessionFilter);
+  const sessionStudents = activeStudents.filter((student) => !sessionFilter || (student.session_type || fallback) === sessionFilter);
   const unassignedGroups = sessionGroups
     .filter((group) => !group.teacher_id)
-    .map((group) => ({ id: group.id, label: `${group.name} · ${programmeName(group.session_type || 'Yearly')} · ${group.niveau}` }));
+    .map((group) => ({ id: group.id, label: `${group.name} · ${programmeName(lists, group.session_type || fallback)} · ${group.niveau}` }));
   const studentsWithoutGroup = activeStudents
-    .filter((student) => studentNeedsGroup(student, enrollments, sessionFilter))
+    .filter((student) => studentNeedsGroup(student, enrollments, sessionFilter, fallback))
     .map((student) => {
       const pending = enrollments.filter(e => e.student_id === student.id && e.status === 'Confirmed' && !e.group_id
-        && (!sessionFilter || (e.session_type || student.session_type || 'Yearly') === sessionFilter));
-      const sessions = pending.map(e => [programmeName(e.session_type || student.session_type || 'Yearly'), e.school_year].filter(Boolean).join(' · '));
-      return { id: student.id, label: `${student.full_name} · ${sessions.length ? sessions.join(' / ') : programmeName(student.session_type || 'Yearly')}` };
+        && (!sessionFilter || (e.session_type || student.session_type || fallback) === sessionFilter));
+      const sessions = pending.map(e => [programmeName(lists, e.session_type || student.session_type || fallback), e.school_year].filter(Boolean).join(' · '));
+      return { id: student.id, label: `${student.full_name} · ${sessions.length ? sessions.join(' / ') : programmeName(lists, student.session_type || fallback)}` };
     });
 
   const sessionRows = sessionTypes.map((sessionType) => {
-    const rowGroups = groups.filter((group) => (group.session_type || 'Yearly') === sessionType);
-    const rowStudents = activeStudents.filter((student) => (student.session_type || 'Yearly') === sessionType);
+    const rowGroups = groups.filter((group) => (group.session_type || fallback) === sessionType);
+    const rowStudents = activeStudents.filter((student) => (student.session_type || fallback) === sessionType);
     const assigned = rowGroups.filter((group) => group.teacher_id).length;
     const capacity = rowGroups.reduce((sum, group) => sum + Number(group.capacite_max || 0), 0);
     const occupied = rowGroups.reduce((sum, group) => sum + (membersByGroup.get(group.id)?.size || 0), 0);

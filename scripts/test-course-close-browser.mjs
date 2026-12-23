@@ -26,7 +26,10 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { chromium, expect } from '@playwright/test';
 import { assertLocalFeatureBranch } from './lib/assert-local-feature-branch.mjs';
-import { programmeName } from '../src/lib/programCatalog.mjs';
+import { listsFromAnswer, programmeName as listName } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): the programme names on screen come from the centre's lists.
+const LISTS = listsFromAnswer(JSON.parse(readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
+const programmeName = (code) => listName(LISTS, code);
 import { assertLocalStack } from './lib/local-stack.mjs';
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 assertLocalFeatureBranch(new URL('../', import.meta.url));

@@ -2,7 +2,7 @@
 // book_student_placement_test and update_placement_test_result. The server holds every
 // rule; these helpers only decide what a form offers and how a refusal reads.
 import { CENTRE_UTC_OFFSET_MINUTES, centreDate } from '../centreClock.mjs';
-import { getLevelsForSession } from '../programCatalog.mjs';
+import { defaultProgramme, levelsFor } from '../lists/centreLists.mjs';
 import { programmeAllowsAge } from './learnerRules.mjs';
 
 const TIME = /^([01]?\d|2[0-3])[:h]([0-5]\d)/;
@@ -46,9 +46,10 @@ export function studentTestActions(test, now = new Date()) {
 
 // The levels a result may recommend: the learner's programme levels (programme_levels),
 // none when the learner's age is outside the programme's audience. The current value
-// stays shown so an old row is never silently changed.
-export function levelsForTest(programme, age, current = '') {
-  const levels = programmeAllowsAge(programme || 'Yearly', age) ? getLevelsForSession(programme || 'Yearly') : [];
+// stays shown so an old row is never silently changed. No programme: the centre's default one.
+export function levelsForTest(programme, age, current = '', lists) {
+  const code = programme || defaultProgramme(lists);
+  const levels = programmeAllowsAge(code, age, lists) ? levelsFor(lists, code) : [];
   return current && !levels.includes(current) ? [current, ...levels] : levels;
 }
 

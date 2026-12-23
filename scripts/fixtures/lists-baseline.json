@@ -1,0 +1,5311 @@
+{
+  "description": "Recordings of the base commit 0430f79f684b65ef3087a786ec7eb50dacdde45f (plan EDL-r2, PR 2, « Recordings first »). Made by scripts/record-lists-baseline.mjs; compared by scripts/test-lists-client.mjs.",
+  "base_commit": "0430f79f684b65ef3087a786ec7eb50dacdde45f",
+  "screens": {
+    "Groupes (formulaire)": {
+      "director": "groups.form.session.staff",
+      "admin": "groups.form.session.staff",
+      "receptionist": "groups.form.session.receptionist"
+    },
+    "Groupes (filtres)": {
+      "all": [
+        "groups.filter.session",
+        "groups.filter.level.none",
+        "levels.byProgramme",
+        "terms"
+      ]
+    },
+    "Apprenants (filtres, modification en ligne)": {
+      "all": [
+        "students.filter.session",
+        "students.filter.level.none",
+        "students.filter.ageCategory",
+        "students.inline.session",
+        "levels.withCurrent"
+      ]
+    },
+    "Fiche apprenant": {
+      "all": [
+        "studentForm.session",
+        "studentForm.ageCategory.byProgramme",
+        "levels.withCurrent",
+        "studentForm.new.session"
+      ]
+    },
+    "Import CSV": {
+      "director": [
+        "import.*"
+      ],
+      "admin": [
+        "import.*"
+      ]
+    },
+    "Inscription (EnrollmentModal)": {
+      "all": [
+        "levels.withCurrent"
+      ]
+    },
+    "Encaissement (ReceiptForm)": {
+      "director": "receiptForm.session",
+      "admin": "receiptForm.session",
+      "receptionist": "receiptForm.session"
+    },
+    "CRM « Inscrire et encaisser »": {
+      "director": "crmEnrollment.session",
+      "admin": "crmEnrollment.session",
+      "receptionist": "crmEnrollment.session"
+    },
+    "CRM fiche et nouveau prospect": {
+      "director": "prospect.session.*",
+      "admin": "prospect.session.*",
+      "receptionist": "prospect.session.*"
+    },
+    "Analyse marketing, formulaires Meta": {
+      "director": [
+        "marketing.programme",
+        "intake.session"
+      ]
+    },
+    "Rapports": {
+      "director": "report.session",
+      "admin": "report.session"
+    },
+    "Notes, portail enseignant, portfolios, certificats, emploi du temps": {
+      "all": [
+        "terms",
+        "terms.default",
+        "levels.withCurrent"
+      ]
+    },
+    "Enseignants": {
+      "director": "teacherForm.levelSections",
+      "admin": "teacherForm.levelSections",
+      "receptionist": "teacherForm.levelSections"
+    },
+    "Tests de niveau": {
+      "all": [
+        "placement.levels.noProspect",
+        "levelsForTest"
+      ]
+    }
+  },
+  "pickers": {
+    "groups.form.session.staff": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      },
+      {
+        "value": "Online One-to-One",
+        "label": "Cours individuel en ligne"
+      }
+    ],
+    "groups.form.session.receptionist": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      }
+    ],
+    "groups.form.session.receptionist.onlineGroup": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      }
+    ],
+    "groups.filter.session": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      },
+      {
+        "value": "Online One-to-One",
+        "label": "Cours individuel en ligne"
+      }
+    ],
+    "groups.filter.level.none": [
+      "Pre-Child",
+      "Child 1",
+      "Child 2",
+      "Child 3",
+      "Child 4",
+      "Child 5",
+      "Child 6",
+      "Junior 1",
+      "Junior 2",
+      "Junior 3",
+      "Junior 4",
+      "Junior 5",
+      "Junior 6",
+      "Beginning 1",
+      "Beginning 2",
+      "Beginning 3",
+      "Beginning 4",
+      "Beginning 5",
+      "Beginning 6",
+      "Intermediate 1",
+      "Intermediate 2",
+      "Intermediate 3",
+      "Intermediate 4",
+      "Intermediate 5",
+      "Intermediate 6",
+      "Advanced 1",
+      "Advanced 2",
+      "Advanced 3",
+      "Advanced 4",
+      "Advanced 5",
+      "A1",
+      "A2",
+      "B1",
+      "B2",
+      "C1",
+      "C2"
+    ],
+    "students.filter.session": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      },
+      {
+        "value": "Online One-to-One",
+        "label": "Cours individuel en ligne"
+      }
+    ],
+    "students.filter.level.none": [
+      "Pre-Child",
+      "Child 1",
+      "Child 2",
+      "Child 3",
+      "Child 4",
+      "Child 5",
+      "Child 6",
+      "Junior 1",
+      "Junior 2",
+      "Junior 3",
+      "Junior 4",
+      "Junior 5",
+      "Junior 6",
+      "Beginning 1",
+      "Beginning 2",
+      "Beginning 3",
+      "Beginning 4",
+      "Beginning 5",
+      "Beginning 6",
+      "Intermediate 1",
+      "Intermediate 2",
+      "Intermediate 3",
+      "Intermediate 4",
+      "Intermediate 5",
+      "Intermediate 6",
+      "Advanced 1",
+      "Advanced 2",
+      "Advanced 3",
+      "Advanced 4",
+      "Advanced 5",
+      "A1",
+      "A2",
+      "B1",
+      "B2",
+      "C1",
+      "C2"
+    ],
+    "students.inline.session": [
+      "Yearly",
+      "Adults",
+      "Summer Camp",
+      "Communication Junior",
+      "Communication Adult",
+      "One-to-One",
+      "Mise à niveau",
+      "Other",
+      "Online",
+      "Online One-to-One"
+    ],
+    "students.filter.ageCategory": [
+      {
+        "value": "Young Learners (6-12)",
+        "label": "Enfants (6-12 ans)"
+      },
+      {
+        "value": "Teens (13-17)",
+        "label": "Adolescents (13-17 ans)"
+      },
+      {
+        "value": "Adults (18+)",
+        "label": "Adultes (18 ans et plus)"
+      },
+      {
+        "value": "Corporate",
+        "label": "Entreprise"
+      }
+    ],
+    "studentForm.session": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      },
+      {
+        "value": "Online One-to-One",
+        "label": "Cours individuel en ligne"
+      }
+    ],
+    "studentForm.ageCategory.byProgramme": {
+      "Yearly": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        }
+      ],
+      "Adults": [
+        {
+          "value": "Adults (18+)",
+          "label": "Adultes (18 ans et plus)"
+        },
+        {
+          "value": "Corporate",
+          "label": "Entreprise"
+        }
+      ],
+      "Summer Camp": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        }
+      ],
+      "Communication Junior": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        }
+      ],
+      "Communication Adult": [
+        {
+          "value": "Adults (18+)",
+          "label": "Adultes (18 ans et plus)"
+        },
+        {
+          "value": "Corporate",
+          "label": "Entreprise"
+        }
+      ],
+      "One-to-One": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        },
+        {
+          "value": "Adults (18+)",
+          "label": "Adultes (18 ans et plus)"
+        },
+        {
+          "value": "Corporate",
+          "label": "Entreprise"
+        }
+      ],
+      "Mise à niveau": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        },
+        {
+          "value": "Adults (18+)",
+          "label": "Adultes (18 ans et plus)"
+        },
+        {
+          "value": "Corporate",
+          "label": "Entreprise"
+        }
+      ],
+      "Other": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        },
+        {
+          "value": "Adults (18+)",
+          "label": "Adultes (18 ans et plus)"
+        },
+        {
+          "value": "Corporate",
+          "label": "Entreprise"
+        }
+      ],
+      "Online": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        },
+        {
+          "value": "Adults (18+)",
+          "label": "Adultes (18 ans et plus)"
+        },
+        {
+          "value": "Corporate",
+          "label": "Entreprise"
+        }
+      ],
+      "Online One-to-One": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        },
+        {
+          "value": "Adults (18+)",
+          "label": "Adultes (18 ans et plus)"
+        },
+        {
+          "value": "Corporate",
+          "label": "Entreprise"
+        }
+      ],
+      "Legacy": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        },
+        {
+          "value": "Adults (18+)",
+          "label": "Adultes (18 ans et plus)"
+        },
+        {
+          "value": "Corporate",
+          "label": "Entreprise"
+        }
+      ],
+      "Code inconnu": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        },
+        {
+          "value": "Adults (18+)",
+          "label": "Adultes (18 ans et plus)"
+        },
+        {
+          "value": "Corporate",
+          "label": "Entreprise"
+        }
+      ],
+      "": [
+        {
+          "value": "Young Learners (6-12)",
+          "label": "Enfants (6-12 ans)"
+        },
+        {
+          "value": "Teens (13-17)",
+          "label": "Adolescents (13-17 ans)"
+        }
+      ]
+    },
+    "import.ageCategory.text": "Young Learners (6-12) (Enfants (6-12 ans)) / Teens (13-17) (Adolescents (13-17 ans)) / Adults (18+) (Adultes (18 ans et plus)) / Corporate (Entreprise)",
+    "import.session.text": "Yearly / Adults / Summer Camp / Communication Junior / Communication Adult / One-to-One / Mise à niveau / Other / Online / Online One-to-One (défaut : Yearly)",
+    "import.enum.session": [
+      "Yearly",
+      "Adults",
+      "Summer Camp",
+      "Communication Junior",
+      "Communication Adult",
+      "One-to-One",
+      "Mise à niveau",
+      "Other",
+      "Online",
+      "Online One-to-One"
+    ],
+    "import.enum.level": [
+      "Pre-Child",
+      "Child 1",
+      "Child 2",
+      "Child 3",
+      "Child 4",
+      "Child 5",
+      "Child 6",
+      "Junior 1",
+      "Junior 2",
+      "Junior 3",
+      "Junior 4",
+      "Junior 5",
+      "Junior 6",
+      "Beginning 1",
+      "Beginning 2",
+      "Beginning 3",
+      "Beginning 4",
+      "Beginning 5",
+      "Beginning 6",
+      "Intermediate 1",
+      "Intermediate 2",
+      "Intermediate 3",
+      "Intermediate 4",
+      "Intermediate 5",
+      "Intermediate 6",
+      "Advanced 1",
+      "Advanced 2",
+      "Advanced 3",
+      "Advanced 4",
+      "Advanced 5",
+      "A1",
+      "A2",
+      "B1",
+      "B2",
+      "C1",
+      "C2"
+    ],
+    "import.enum.ageCategory": [
+      "Young Learners (6-12)",
+      "Teens (13-17)",
+      "Adults (18+)",
+      "Corporate"
+    ],
+    "import.sample": [
+      "full_name,email,parent_email,telephone,session_type,niveau_cefr,age_category,status",
+      "Amal El Idrissi,amal@example.com,parent@example.com,+212612345670,Yearly,Junior 3,Teens (13-17),Enrolled",
+      "Yassine Bennani,,parent2@example.com,+212612345671,Adults,Beginning 2,Adults (18+),Trial"
+    ],
+    "receiptForm.session": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      },
+      {
+        "value": "Online One-to-One",
+        "label": "Cours individuel en ligne"
+      }
+    ],
+    "crmEnrollment.session": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      },
+      {
+        "value": "Online One-to-One",
+        "label": "Cours individuel en ligne"
+      }
+    ],
+    "prospect.session.loading": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      },
+      {
+        "value": "Online One-to-One",
+        "label": "Cours individuel en ligne"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      }
+    ],
+    "prospect.session.seed": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      },
+      {
+        "value": "Online One-to-One",
+        "label": "Cours individuel en ligne"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      }
+    ],
+    "prospect.session.seed.withRetiredCurrent": [
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      },
+      {
+        "value": "Online One-to-One",
+        "label": "Cours individuel en ligne"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      }
+    ],
+    "marketing.programme": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      }
+    ],
+    "intake.session": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      }
+    ],
+    "report.session": [
+      {
+        "value": "Yearly",
+        "label": "Programme annuel"
+      },
+      {
+        "value": "Adults",
+        "label": "Adultes"
+      },
+      {
+        "value": "Summer Camp",
+        "label": "Stage d’été"
+      },
+      {
+        "value": "Communication Junior",
+        "label": "Communication junior"
+      },
+      {
+        "value": "Communication Adult",
+        "label": "Communication adultes"
+      },
+      {
+        "value": "One-to-One",
+        "label": "Cours individuel"
+      },
+      {
+        "value": "Mise à niveau",
+        "label": "Mise à niveau"
+      },
+      {
+        "value": "Other",
+        "label": "Autre programme"
+      },
+      {
+        "value": "Online",
+        "label": "Cours en ligne"
+      },
+      {
+        "value": "Online One-to-One",
+        "label": "Cours individuel en ligne"
+      }
+    ],
+    "levels.byProgramme": {
+      "Yearly": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Adults": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Summer Camp": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    "levels.withCurrent": {
+      "Yearly|": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|A1": [
+        "A1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|C2": [
+        "C2",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|Pre-Child": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|Child 3": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|Junior 6": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|Beginning 1": [
+        "Beginning 1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|Advanced 5": [
+        "Advanced 5",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|CECRL": [
+        "CECRL",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|Niveau inconnu": [
+        "Niveau inconnu",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Adults|": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|A1": [
+        "A1",
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|C2": [
+        "C2",
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|Pre-Child": [
+        "Pre-Child",
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|Child 3": [
+        "Child 3",
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|Junior 6": [
+        "Junior 6",
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|Beginning 1": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|Advanced 5": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|CECRL": [
+        "CECRL",
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|Niveau inconnu": [
+        "Niveau inconnu",
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Summer Camp|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|C2": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|Pre-Child": [
+        "Pre-Child",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|Child 3": [
+        "Child 3",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|Junior 6": [
+        "Junior 6",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|Advanced 5": [
+        "Advanced 5",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|CECRL": [
+        "CECRL",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|Niveau inconnu": [
+        "Niveau inconnu",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    "levels.all": [
+      "Pre-Child",
+      "Child 1",
+      "Child 2",
+      "Child 3",
+      "Child 4",
+      "Child 5",
+      "Child 6",
+      "Junior 1",
+      "Junior 2",
+      "Junior 3",
+      "Junior 4",
+      "Junior 5",
+      "Junior 6",
+      "Beginning 1",
+      "Beginning 2",
+      "Beginning 3",
+      "Beginning 4",
+      "Beginning 5",
+      "Beginning 6",
+      "Intermediate 1",
+      "Intermediate 2",
+      "Intermediate 3",
+      "Intermediate 4",
+      "Intermediate 5",
+      "Intermediate 6",
+      "Advanced 1",
+      "Advanced 2",
+      "Advanced 3",
+      "Advanced 4",
+      "Advanced 5",
+      "A1",
+      "A2",
+      "B1",
+      "B2",
+      "C1",
+      "C2"
+    ],
+    "placement.levels.noProspect": [
+      "Pre-Child",
+      "Child 1",
+      "Child 2",
+      "Child 3",
+      "Child 4",
+      "Child 5",
+      "Child 6",
+      "Junior 1",
+      "Junior 2",
+      "Junior 3",
+      "Junior 4",
+      "Junior 5",
+      "Junior 6",
+      "Beginning 1",
+      "Beginning 2",
+      "Beginning 3",
+      "Beginning 4",
+      "Beginning 5",
+      "Beginning 6",
+      "Intermediate 1",
+      "Intermediate 2",
+      "Intermediate 3",
+      "Intermediate 4",
+      "Intermediate 5",
+      "Intermediate 6",
+      "Advanced 1",
+      "Advanced 2",
+      "Advanced 3",
+      "Advanced 4",
+      "Advanced 5",
+      "A1",
+      "A2",
+      "B1",
+      "B2",
+      "C1",
+      "C2"
+    ],
+    "teacherForm.levelSections": [
+      [
+        "Yearly",
+        [
+          "Pre-Child",
+          "Child 1",
+          "Child 2",
+          "Child 3",
+          "Child 4",
+          "Child 5",
+          "Child 6",
+          "Junior 1",
+          "Junior 2",
+          "Junior 3",
+          "Junior 4",
+          "Junior 5",
+          "Junior 6"
+        ]
+      ],
+      [
+        "Adults",
+        [
+          "Beginning 1",
+          "Beginning 2",
+          "Beginning 3",
+          "Beginning 4",
+          "Beginning 5",
+          "Beginning 6",
+          "Intermediate 1",
+          "Intermediate 2",
+          "Intermediate 3",
+          "Intermediate 4",
+          "Intermediate 5",
+          "Intermediate 6",
+          "Advanced 1",
+          "Advanced 2",
+          "Advanced 3",
+          "Advanced 4",
+          "Advanced 5"
+        ]
+      ],
+      [
+        "Autres programmes",
+        [
+          "A1",
+          "A2",
+          "B1",
+          "B2",
+          "C1",
+          "C2"
+        ]
+      ]
+    ],
+    "terms": [
+      "Sept–Déc",
+      "Jan–Mar",
+      "Avr–Juin",
+      "Été"
+    ],
+    "terms.screens": {
+      "src/app/(admin)/assessments/page.jsx": 2,
+      "src/app/(admin)/teacher-portal/page.jsx": 1,
+      "src/app/(admin)/groups/page.jsx": 2,
+      "src/app/(admin)/timetable/page.jsx": 1,
+      "src/app/(admin)/portfolios/page.jsx": 1,
+      "src/app/(admin)/certificates/page.jsx": 1
+    },
+    "terms.default": "Sept–Déc",
+    "terms.default.screens": {
+      "src/app/(admin)/assessments/page.jsx": 1,
+      "src/app/(admin)/teacher-portal/page.jsx": 1,
+      "src/app/(admin)/groups/page.jsx": 1,
+      "src/app/(admin)/portfolios/page.jsx": 1,
+      "src/app/(admin)/certificates/page.jsx": 1
+    }
+  },
+  "defaults": {
+    "groups.new": {
+      "session_type": "Yearly",
+      "niveau": "Pre-Child",
+      "terme": "Sept–Déc"
+    },
+    "groups.firstLevel": {
+      "Yearly": "Pre-Child",
+      "Adults": "Beginning 1",
+      "Summer Camp": "A1",
+      "Communication Junior": "A1",
+      "Communication Adult": "A1",
+      "One-to-One": "A1",
+      "Mise à niveau": "A1",
+      "Other": "A1",
+      "Online": "A1",
+      "Online One-to-One": "A1"
+    },
+    "studentForm.new.session": "Yearly",
+    "crmEnrollment.session": {
+      "Yearly": "Yearly",
+      "Adults": "Adults",
+      "Summer Camp": "Summer Camp",
+      "Communication Junior": "Communication Junior",
+      "Communication Adult": "Communication Adult",
+      "One-to-One": "One-to-One",
+      "Mise à niveau": "Mise à niveau",
+      "Other": "Yearly",
+      "Online": "Online",
+      "Online One-to-One": "Online One-to-One",
+      "Legacy": "Yearly",
+      "Code inconnu": "Yearly",
+      "": "Yearly",
+      "null": "Yearly"
+    }
+  },
+  "helpers": {
+    "programmeName": {
+      "Yearly": "Programme annuel",
+      "Adults": "Adultes",
+      "Summer Camp": "Stage d’été",
+      "Communication Junior": "Communication junior",
+      "Communication Adult": "Communication adultes",
+      "One-to-One": "Cours individuel",
+      "Mise à niveau": "Mise à niveau",
+      "Other": "Autre programme",
+      "Online": "Cours en ligne",
+      "Online One-to-One": "Cours individuel en ligne",
+      "Legacy": "Ancien solde",
+      "Code inconnu": "Code inconnu",
+      "": ""
+    },
+    "programmeName_null": "",
+    "programmeLabel": {
+      "Yearly": "Programme annuel",
+      "Adults": "Adultes",
+      "Summer Camp": "Stage d’été",
+      "Communication Junior": "Communication junior",
+      "Communication Adult": "Communication adultes",
+      "One-to-One": "Cours individuel",
+      "Mise à niveau": "Mise à niveau",
+      "Other": "Autre programme",
+      "Online": "Cours en ligne",
+      "Online One-to-One": "Cours individuel en ligne",
+      "Legacy": "Ancien solde",
+      "Code inconnu": "Code inconnu",
+      "": "Programme à préciser"
+    },
+    "programmeLabel_null": "Programme à préciser",
+    "serviceLine": {
+      "Yearly · 2026/2027": "Programme annuel · 2026/2027",
+      "Summer Camp · 2025/2026": "Stage d’été · 2025/2026",
+      "Online One-to-One · 2026/2027": "Cours individuel en ligne · 2026/2027",
+      "Other · 2026/2027": "Autre programme · 2026/2027",
+      "Autre · Examen Cambridge · 2026/2027": "Autre · Examen Cambridge · 2026/2027",
+      "Legacy · 2024/2025": "Ancien solde · 2024/2025",
+      "Code inconnu · 2026/2027": "Code inconnu · 2026/2027",
+      "Mise à niveau": "Mise à niveau",
+      "": "",
+      "Texte libre sans séparateur": "Texte libre sans séparateur"
+    },
+    "courseDatesRequired": {
+      "Yearly": false,
+      "Adults": true,
+      "Summer Camp": true,
+      "Communication Junior": false,
+      "Communication Adult": false,
+      "One-to-One": true,
+      "Mise à niveau": true,
+      "Other": false,
+      "Online": false,
+      "Online One-to-One": false,
+      "Legacy": false,
+      "Code inconnu": false,
+      "": false
+    },
+    "courseDatePrograms": [
+      "Mise à niveau",
+      "Adults",
+      "Summer Camp",
+      "One-to-One"
+    ],
+    "programmeUsesGroups": {
+      "Yearly": true,
+      "Adults": true,
+      "Summer Camp": true,
+      "Communication Junior": true,
+      "Communication Adult": true,
+      "One-to-One": true,
+      "Mise à niveau": true,
+      "Other": false,
+      "Online": true,
+      "Online One-to-One": true,
+      "Legacy": true,
+      "Code inconnu": true,
+      "": false
+    },
+    "isOnlineSessionType": {
+      "Yearly": false,
+      "Adults": false,
+      "Summer Camp": false,
+      "Communication Junior": false,
+      "Communication Adult": false,
+      "One-to-One": false,
+      "Mise à niveau": false,
+      "Other": false,
+      "Online": true,
+      "Online One-to-One": true,
+      "Legacy": false,
+      "Code inconnu": false,
+      "": false
+    },
+    "isAdultsProgramme": {
+      "Yearly": false,
+      "Adults": true,
+      "Summer Camp": false,
+      "Communication Junior": false,
+      "Communication Adult": true,
+      "One-to-One": false,
+      "Mise à niveau": false,
+      "Other": false,
+      "Online": false,
+      "Online One-to-One": false,
+      "Legacy": false,
+      "Code inconnu": false,
+      "": false
+    },
+    "programmeAllowsAge": {
+      "Yearly": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "Adults": [
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      "Summer Camp": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "Communication Junior": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "Communication Adult": [
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      "One-to-One": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "Mise à niveau": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "Other": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "Online": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "Online One-to-One": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "Legacy": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "Code inconnu": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "categoryFits": {
+      "Young Learners (6-12)": {
+        "Yearly": true,
+        "Adults": false,
+        "Summer Camp": true,
+        "Communication Junior": true,
+        "Communication Adult": false,
+        "One-to-One": true,
+        "Mise à niveau": true,
+        "Other": true,
+        "Online": true,
+        "Online One-to-One": true,
+        "Legacy": true,
+        "Code inconnu": true,
+        "": true
+      },
+      "Teens (13-17)": {
+        "Yearly": true,
+        "Adults": false,
+        "Summer Camp": true,
+        "Communication Junior": true,
+        "Communication Adult": false,
+        "One-to-One": true,
+        "Mise à niveau": true,
+        "Other": true,
+        "Online": true,
+        "Online One-to-One": true,
+        "Legacy": true,
+        "Code inconnu": true,
+        "": true
+      },
+      "Adults (18+)": {
+        "Yearly": false,
+        "Adults": true,
+        "Summer Camp": false,
+        "Communication Junior": false,
+        "Communication Adult": true,
+        "One-to-One": true,
+        "Mise à niveau": true,
+        "Other": true,
+        "Online": true,
+        "Online One-to-One": true,
+        "Legacy": true,
+        "Code inconnu": true,
+        "": true
+      },
+      "Corporate": {
+        "Yearly": false,
+        "Adults": true,
+        "Summer Camp": false,
+        "Communication Junior": false,
+        "Communication Adult": true,
+        "One-to-One": true,
+        "Mise à niveau": true,
+        "Other": true,
+        "Online": true,
+        "Online One-to-One": true,
+        "Legacy": true,
+        "Code inconnu": true,
+        "": true
+      },
+      "": {
+        "Yearly": true,
+        "Adults": true,
+        "Summer Camp": true,
+        "Communication Junior": true,
+        "Communication Adult": true,
+        "One-to-One": true,
+        "Mise à niveau": true,
+        "Other": true,
+        "Online": true,
+        "Online One-to-One": true,
+        "Legacy": true,
+        "Code inconnu": true,
+        "": true
+      },
+      "Catégorie inconnue": {
+        "Yearly": true,
+        "Adults": true,
+        "Summer Camp": true,
+        "Communication Junior": true,
+        "Communication Adult": true,
+        "One-to-One": true,
+        "Mise à niveau": true,
+        "Other": true,
+        "Online": true,
+        "Online One-to-One": true,
+        "Legacy": true,
+        "Code inconnu": true,
+        "": true
+      }
+    },
+    "categoryAges": {
+      "Young Learners (6-12)": [
+        6,
+        12
+      ],
+      "Teens (13-17)": [
+        13,
+        17
+      ],
+      "Adults (18+)": [
+        18,
+        120
+      ],
+      "Corporate": [
+        18,
+        120
+      ]
+    },
+    "ageCategoryLabel": {
+      "Young Learners (6-12)": "Enfants (6-12 ans)",
+      "Teens (13-17)": "Adolescents (13-17 ans)",
+      "Adults (18+)": "Adultes (18 ans et plus)",
+      "Corporate": "Entreprise",
+      "Catégorie inconnue": "Catégorie inconnue",
+      "": "—"
+    },
+    "childCategories": [
+      "Young Learners (6-12)"
+    ],
+    "levelsForTest": {
+      "Yearly|null|": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|null|Beginning 1": [
+        "Beginning 1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|null|A1": [
+        "A1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|9|": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|9|Beginning 1": [
+        "Beginning 1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|9|A1": [
+        "A1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|15|": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|15|Beginning 1": [
+        "Beginning 1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|15|A1": [
+        "A1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "Yearly|18|": [],
+      "Yearly|18|Beginning 1": [
+        "Beginning 1"
+      ],
+      "Yearly|18|A1": [
+        "A1"
+      ],
+      "Yearly|40|": [],
+      "Yearly|40|Beginning 1": [
+        "Beginning 1"
+      ],
+      "Yearly|40|A1": [
+        "A1"
+      ],
+      "Adults|null|": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|null|Beginning 1": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|null|A1": [
+        "A1",
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|9|": [],
+      "Adults|9|Beginning 1": [
+        "Beginning 1"
+      ],
+      "Adults|9|A1": [
+        "A1"
+      ],
+      "Adults|15|": [],
+      "Adults|15|Beginning 1": [
+        "Beginning 1"
+      ],
+      "Adults|15|A1": [
+        "A1"
+      ],
+      "Adults|18|": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|18|Beginning 1": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|18|A1": [
+        "A1",
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|40|": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|40|Beginning 1": [
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Adults|40|A1": [
+        "A1",
+        "Beginning 1",
+        "Beginning 2",
+        "Beginning 3",
+        "Beginning 4",
+        "Beginning 5",
+        "Beginning 6",
+        "Intermediate 1",
+        "Intermediate 2",
+        "Intermediate 3",
+        "Intermediate 4",
+        "Intermediate 5",
+        "Intermediate 6",
+        "Advanced 1",
+        "Advanced 2",
+        "Advanced 3",
+        "Advanced 4",
+        "Advanced 5"
+      ],
+      "Summer Camp|null|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|null|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|null|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|9|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|9|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|9|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|15|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|15|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|15|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Summer Camp|18|": [],
+      "Summer Camp|18|Beginning 1": [
+        "Beginning 1"
+      ],
+      "Summer Camp|18|A1": [
+        "A1"
+      ],
+      "Summer Camp|40|": [],
+      "Summer Camp|40|Beginning 1": [
+        "Beginning 1"
+      ],
+      "Summer Camp|40|A1": [
+        "A1"
+      ],
+      "Communication Junior|null|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|null|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|null|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|9|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|9|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|9|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|15|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|15|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|15|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Junior|18|": [],
+      "Communication Junior|18|Beginning 1": [
+        "Beginning 1"
+      ],
+      "Communication Junior|18|A1": [
+        "A1"
+      ],
+      "Communication Junior|40|": [],
+      "Communication Junior|40|Beginning 1": [
+        "Beginning 1"
+      ],
+      "Communication Junior|40|A1": [
+        "A1"
+      ],
+      "Communication Adult|null|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|null|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|null|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|9|": [],
+      "Communication Adult|9|Beginning 1": [
+        "Beginning 1"
+      ],
+      "Communication Adult|9|A1": [
+        "A1"
+      ],
+      "Communication Adult|15|": [],
+      "Communication Adult|15|Beginning 1": [
+        "Beginning 1"
+      ],
+      "Communication Adult|15|A1": [
+        "A1"
+      ],
+      "Communication Adult|18|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|18|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|18|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|40|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|40|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Communication Adult|40|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|null|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|null|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|null|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|9|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|9|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|9|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|15|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|15|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|15|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|18|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|18|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|18|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|40|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|40|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "One-to-One|40|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|null|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|null|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|null|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|9|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|9|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|9|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|15|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|15|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|15|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|18|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|18|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|18|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|40|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|40|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Mise à niveau|40|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|null|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|null|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|null|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|9|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|9|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|9|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|15|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|15|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|15|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|18|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|18|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|18|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|40|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|40|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Other|40|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|null|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|null|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|null|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|9|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|9|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|9|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|15|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|15|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|15|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|18|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|18|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|18|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|40|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|40|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online|40|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|null|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|null|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|null|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|9|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|9|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|9|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|15|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|15|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|15|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|18|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|18|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|18|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|40|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|40|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Online One-to-One|40|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|null|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|null|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|null|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|9|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|9|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|9|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|15|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|15|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|15|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|18|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|18|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|18|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|40|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|40|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Legacy|40|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|null|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|null|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|null|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|9|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|9|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|9|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|15|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|15|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|15|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|18|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|18|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|18|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|40|": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|40|Beginning 1": [
+        "Beginning 1",
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "Code inconnu|40|A1": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ],
+      "|null|": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "|null|Beginning 1": [
+        "Beginning 1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "|null|A1": [
+        "A1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "|9|": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "|9|Beginning 1": [
+        "Beginning 1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "|9|A1": [
+        "A1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "|15|": [
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "|15|Beginning 1": [
+        "Beginning 1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "|15|A1": [
+        "A1",
+        "Pre-Child",
+        "Child 1",
+        "Child 2",
+        "Child 3",
+        "Child 4",
+        "Child 5",
+        "Child 6",
+        "Junior 1",
+        "Junior 2",
+        "Junior 3",
+        "Junior 4",
+        "Junior 5",
+        "Junior 6"
+      ],
+      "|18|": [],
+      "|18|Beginning 1": [
+        "Beginning 1"
+      ],
+      "|18|A1": [
+        "A1"
+      ],
+      "|40|": [],
+      "|40|Beginning 1": [
+        "Beginning 1"
+      ],
+      "|40|A1": [
+        "A1"
+      ]
+    },
+    "learnerLine": {
+      "Yearly|named": "Apprenant · 30 ans",
+      "Yearly|unnamed": "Apprenant à préciser · 30 ans",
+      "Adults|named": "Apprenant · 30 ans",
+      "Adults|unnamed": "30 ans",
+      "Summer Camp|named": "Apprenant · 30 ans",
+      "Summer Camp|unnamed": "Apprenant à préciser · 30 ans",
+      "Communication Junior|named": "Apprenant · 30 ans",
+      "Communication Junior|unnamed": "Apprenant à préciser · 30 ans",
+      "Communication Adult|named": "Apprenant · 30 ans",
+      "Communication Adult|unnamed": "30 ans",
+      "One-to-One|named": "Apprenant · 30 ans",
+      "One-to-One|unnamed": "Apprenant à préciser · 30 ans",
+      "Mise à niveau|named": "Apprenant · 30 ans",
+      "Mise à niveau|unnamed": "Apprenant à préciser · 30 ans",
+      "Other|named": "Apprenant · 30 ans",
+      "Other|unnamed": "Apprenant à préciser · 30 ans",
+      "Online|named": "Apprenant · 30 ans",
+      "Online|unnamed": "Apprenant à préciser · 30 ans",
+      "Online One-to-One|named": "Apprenant · 30 ans",
+      "Online One-to-One|unnamed": "Apprenant à préciser · 30 ans",
+      "Legacy|named": "Apprenant · 30 ans",
+      "Legacy|unnamed": "Apprenant à préciser · 30 ans",
+      "Code inconnu|named": "Apprenant · 30 ans",
+      "Code inconnu|unnamed": "Apprenant à préciser · 30 ans",
+      "|named": "Apprenant · 30 ans",
+      "|unnamed": "Apprenant à préciser · 30 ans"
+    },
+    "groupMatchesSelection": {
+      "no session, Yearly": true,
+      "no session, Adults": false,
+      "Adults group, Adults": true
+    },
+    "groupMatchesEnrollment": {
+      "nothing, Yearly group": true,
+      "nothing, group without programme": true,
+      "student Adults, Yearly group": false,
+      "enrollment Adults no level": true
+    },
+    "categoryProblem": {
+      "Young Learners (6-12)|Yearly": null,
+      "Teens (13-17)|Yearly": null,
+      "Adults (18+)|Yearly": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Corporate|Yearly": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Young Learners (6-12)|Adults": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Teens (13-17)|Adults": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Adults (18+)|Adults": null,
+      "Corporate|Adults": null,
+      "Young Learners (6-12)|Summer Camp": null,
+      "Teens (13-17)|Summer Camp": null,
+      "Adults (18+)|Summer Camp": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Corporate|Summer Camp": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Young Learners (6-12)|Communication Junior": null,
+      "Teens (13-17)|Communication Junior": null,
+      "Adults (18+)|Communication Junior": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Corporate|Communication Junior": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Young Learners (6-12)|Communication Adult": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Teens (13-17)|Communication Adult": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Adults (18+)|Communication Adult": null,
+      "Corporate|Communication Adult": null,
+      "Young Learners (6-12)|One-to-One": null,
+      "Teens (13-17)|One-to-One": null,
+      "Adults (18+)|One-to-One": null,
+      "Corporate|One-to-One": null,
+      "Young Learners (6-12)|Mise à niveau": null,
+      "Teens (13-17)|Mise à niveau": null,
+      "Adults (18+)|Mise à niveau": null,
+      "Corporate|Mise à niveau": null,
+      "Young Learners (6-12)|Other": null,
+      "Teens (13-17)|Other": null,
+      "Adults (18+)|Other": null,
+      "Corporate|Other": null,
+      "Young Learners (6-12)|Online": null,
+      "Teens (13-17)|Online": null,
+      "Adults (18+)|Online": null,
+      "Corporate|Online": null,
+      "Young Learners (6-12)|Online One-to-One": null,
+      "Teens (13-17)|Online One-to-One": null,
+      "Adults (18+)|Online One-to-One": null,
+      "Corporate|Online One-to-One": null,
+      "Young Learners (6-12)|Legacy": null,
+      "Teens (13-17)|Legacy": null,
+      "Adults (18+)|Legacy": null,
+      "Corporate|Legacy": null,
+      "Young Learners (6-12)|Code inconnu": null,
+      "Teens (13-17)|Code inconnu": null,
+      "Adults (18+)|Code inconnu": null,
+      "Corporate|Code inconnu": null,
+      "Young Learners (6-12)|": null,
+      "Teens (13-17)|": null,
+      "Adults (18+)|": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau.",
+      "Corporate|": "age_category: La catégorie d’âge ne correspond pas au programme ou au niveau."
+    },
+    "studentNeedsGroup": {
+      "": true,
+      "Yearly": true,
+      "Adults": false
+    },
+    "fileAwaitsGroup": {
+      "": true,
+      "Yearly": true,
+      "Adults": true
+    },
+    "programmeBreakdown": "Code inconnu 1, Mise à niveau 3, Cours en ligne 2, Stage d’été 1",
+    "crmProgrammeLabels": {
+      "Yearly": "Programme annuel",
+      "Adults": "Adultes",
+      "Summer Camp": "Stage d’été",
+      "Communication Junior": "Communication junior",
+      "Communication Adult": "Communication adultes",
+      "One-to-One": "Cours individuel",
+      "Mise à niveau": "Mise à niveau",
+      "Online": "Cours en ligne",
+      "Online One-to-One": "Cours individuel en ligne",
+      "Other": "Autre programme"
+    },
+    "intakeSession": {
+      "Yearly": "Yearly",
+      "Adults": "Adults",
+      "Summer Camp": "Summer Camp",
+      "Communication Junior": "Communication Junior",
+      "Communication Adult": "Communication Adult",
+      "One-to-One": "One-to-One",
+      "Mise à niveau": "Mise à niveau",
+      "Other": "Other",
+      "Online": "Adults",
+      "Online One-to-One": "Adults",
+      "Legacy": "Adults",
+      "Code inconnu": "Adults",
+      "": "Adults"
+    }
+  },
+  "receipts": {
+    "buildServiceDescription": {
+      "Yearly": "Yearly · 2026/2027",
+      "Adults": "Adults · 2026/2027",
+      "Summer Camp": "Summer Camp · 2026/2027",
+      "Communication Junior": "Communication Junior · 2026/2027",
+      "Communication Adult": "Communication Adult · 2026/2027",
+      "One-to-One": "One-to-One · 2026/2027",
+      "Mise à niveau": "Mise à niveau · 2026/2027",
+      "Other": "Autre · Examen · 2026/2027",
+      "Online": "Online · 2026/2027",
+      "Online One-to-One": "Online One-to-One · 2026/2027",
+      "Legacy": "Legacy · 2026/2027",
+      "Code inconnu": "Code inconnu · 2026/2027",
+      "": ""
+    },
+    "receiptServiceSummary": {
+      "Yearly": "Programme annuel · 2026/2027",
+      "Adults": "Adultes · 2026/2027",
+      "Summer Camp": "Stage d’été · 2026/2027",
+      "Communication Junior": "Communication junior · 2026/2027",
+      "Communication Adult": "Communication adultes · 2026/2027",
+      "One-to-One": "Cours individuel · 2026/2027",
+      "Mise à niveau": "Mise à niveau · 2026/2027",
+      "Other": "Autre programme · 2026/2027",
+      "Online": "Cours en ligne · 2026/2027",
+      "Online One-to-One": "Cours individuel en ligne · 2026/2027",
+      "Legacy": "Ancien solde · 2026/2027",
+      "Code inconnu": "Code inconnu · 2026/2027",
+      "": "Historique · 2026/2027"
+    },
+    "receiptServiceDescription": {
+      "Yearly · 2026/2027": "Programme annuel · 2026/2027",
+      "Summer Camp · 2025/2026": "Stage d’été · 2025/2026",
+      "Online One-to-One · 2026/2027": "Cours individuel en ligne · 2026/2027",
+      "Other · 2026/2027": "Autre programme · 2026/2027",
+      "Autre · Examen Cambridge · 2026/2027": "Autre · Examen Cambridge · 2026/2027",
+      "Legacy · 2024/2025": "Ancien solde · 2024/2025",
+      "Code inconnu · 2026/2027": "Code inconnu · 2026/2027",
+      "Mise à niveau": "Mise à niveau",
+      "": "Reçu historique",
+      "Texte libre sans séparateur": "Texte libre sans séparateur"
+    },
+    "financeExportRow": [
+      {
+        "Session": "Programme annuel",
+        "Service": "Programme annuel · 2026/2027"
+      },
+      {
+        "Session": "Adultes",
+        "Service": "Adultes · 2026/2027"
+      },
+      {
+        "Session": "Stage d’été",
+        "Service": "Stage d’été · 2026/2027"
+      },
+      {
+        "Session": "Communication junior",
+        "Service": "Communication junior · 2026/2027"
+      },
+      {
+        "Session": "Communication adultes",
+        "Service": "Communication adultes · 2026/2027"
+      },
+      {
+        "Session": "Cours individuel",
+        "Service": "Cours individuel · 2026/2027"
+      },
+      {
+        "Session": "Mise à niveau",
+        "Service": "Mise à niveau · 2026/2027"
+      },
+      {
+        "Session": "Autre programme",
+        "Service": "Autre programme · 2026/2027"
+      },
+      {
+        "Session": "Cours en ligne",
+        "Service": "Cours en ligne · 2026/2027"
+      },
+      {
+        "Session": "Cours individuel en ligne",
+        "Service": "Cours individuel en ligne · 2026/2027"
+      },
+      {
+        "Session": "Ancien solde",
+        "Service": "Ancien solde · 2026/2027"
+      },
+      {
+        "Session": "Code inconnu",
+        "Service": "Code inconnu · 2026/2027"
+      },
+      {
+        "Session": "",
+        "Service": ""
+      }
+    ],
+    "balanceLine": {
+      "Yearly": "Programme annuel · 2026/2027 · reste 1.200 MAD",
+      "Adults": "Adultes · 2026/2027 · reste 1.200 MAD",
+      "Summer Camp": "Stage d’été · 2026/2027 · reste 1.200 MAD",
+      "Communication Junior": "Communication junior · 2026/2027 · reste 1.200 MAD",
+      "Communication Adult": "Communication adultes · 2026/2027 · reste 1.200 MAD",
+      "One-to-One": "Cours individuel · 2026/2027 · reste 1.200 MAD",
+      "Mise à niveau": "Mise à niveau · 2026/2027 · reste 1.200 MAD",
+      "Other": "Autre programme · 2026/2027 · reste 1.200 MAD",
+      "Online": "Cours en ligne · 2026/2027 · reste 1.200 MAD",
+      "Online One-to-One": "Cours individuel en ligne · 2026/2027 · reste 1.200 MAD",
+      "Legacy": "Ancien solde · 2026/2027 · reste 1.200 MAD",
+      "Code inconnu": "Code inconnu · 2026/2027 · reste 1.200 MAD",
+      "": "2026/2027 · reste 1.200 MAD"
+    },
+    "duplicateLine": "Reçu N° EH-2026-00002 · 05/10/2026 · 300 MAD · Adultes · 2026/2027"
+  },
+  "report": {
+    "all": {
+      "sessionGroups": [
+        {
+          "id": "g1",
+          "name": "Groupe A",
+          "session_type": "Yearly",
+          "niveau": "Child 1",
+          "teacher_id": "t1",
+          "capacite_max": 12
+        },
+        {
+          "id": "g2",
+          "name": "Groupe B",
+          "session_type": null,
+          "niveau": "Child 2",
+          "teacher_id": null,
+          "capacite_max": 10
+        },
+        {
+          "id": "g3",
+          "name": "Groupe C",
+          "session_type": "One-to-One",
+          "niveau": "B1",
+          "teacher_id": null,
+          "capacite_max": 1
+        },
+        {
+          "id": "g4",
+          "name": "Groupe D",
+          "session_type": "Adults",
+          "niveau": "Beginning 1",
+          "teacher_id": "t1",
+          "capacite_max": 14
+        }
+      ],
+      "sessionStudents": [
+        {
+          "id": "s1",
+          "full_name": "Apprenant Un",
+          "status": "Enrolled",
+          "session_type": "Yearly",
+          "groupe_id": "g1"
+        },
+        {
+          "id": "s2",
+          "full_name": "Apprenant Deux",
+          "status": "Enrolled",
+          "session_type": "Adults",
+          "groupe_id": null
+        },
+        {
+          "id": "s3",
+          "full_name": "Apprenant Trois",
+          "status": "Enrolled",
+          "session_type": null,
+          "groupe_id": null
+        },
+        {
+          "id": "s4",
+          "full_name": "Apprenant Quatre",
+          "status": "Enrolled",
+          "session_type": "One-to-One",
+          "groupe_id": "g3"
+        },
+        {
+          "id": "s5",
+          "full_name": "Apprenant Cinq",
+          "status": "Enrolled",
+          "session_type": "Online",
+          "groupe_id": null
+        }
+      ],
+      "unassignedGroups": [
+        {
+          "id": "g2",
+          "label": "Groupe B · Programme annuel · Child 2"
+        },
+        {
+          "id": "g3",
+          "label": "Groupe C · Cours individuel · B1"
+        }
+      ],
+      "studentsWithoutGroup": [
+        {
+          "id": "s2",
+          "label": "Apprenant Deux · Adultes · 2026/2027"
+        },
+        {
+          "id": "s3",
+          "label": "Apprenant Trois · Programme annuel · 2026/2027"
+        },
+        {
+          "id": "s5",
+          "label": "Apprenant Cinq · Cours en ligne · 2026/2027"
+        }
+      ],
+      "sessionRows": [
+        {
+          "sessionType": "Yearly",
+          "groups": 2,
+          "students": 2,
+          "assigned": 1,
+          "capacity": 22,
+          "occupied": 1
+        },
+        {
+          "sessionType": "Adults",
+          "groups": 1,
+          "students": 1,
+          "assigned": 1,
+          "capacity": 14,
+          "occupied": 0
+        },
+        {
+          "sessionType": "One-to-One",
+          "groups": 1,
+          "students": 1,
+          "assigned": 0,
+          "capacity": 1,
+          "occupied": 1
+        },
+        {
+          "sessionType": "Online",
+          "groups": 0,
+          "students": 1,
+          "assigned": 0,
+          "capacity": 0,
+          "occupied": 0
+        }
+      ],
+      "teacherRows": [
+        {
+          "id": "t1",
+          "name": "Enseignant Synthétique",
+          "groups": 2,
+          "students": 1
+        }
+      ]
+    },
+    "Yearly": {
+      "sessionGroups": [
+        {
+          "id": "g1",
+          "name": "Groupe A",
+          "session_type": "Yearly",
+          "niveau": "Child 1",
+          "teacher_id": "t1",
+          "capacite_max": 12
+        },
+        {
+          "id": "g2",
+          "name": "Groupe B",
+          "session_type": null,
+          "niveau": "Child 2",
+          "teacher_id": null,
+          "capacite_max": 10
+        }
+      ],
+      "sessionStudents": [
+        {
+          "id": "s1",
+          "full_name": "Apprenant Un",
+          "status": "Enrolled",
+          "session_type": "Yearly",
+          "groupe_id": "g1"
+        },
+        {
+          "id": "s3",
+          "full_name": "Apprenant Trois",
+          "status": "Enrolled",
+          "session_type": null,
+          "groupe_id": null
+        }
+      ],
+      "unassignedGroups": [
+        {
+          "id": "g2",
+          "label": "Groupe B · Programme annuel · Child 2"
+        }
+      ],
+      "studentsWithoutGroup": [
+        {
+          "id": "s3",
+          "label": "Apprenant Trois · Programme annuel · 2026/2027"
+        }
+      ],
+      "sessionRows": [
+        {
+          "sessionType": "Yearly",
+          "groups": 2,
+          "students": 2,
+          "assigned": 1,
+          "capacity": 22,
+          "occupied": 1
+        },
+        {
+          "sessionType": "Adults",
+          "groups": 1,
+          "students": 1,
+          "assigned": 1,
+          "capacity": 14,
+          "occupied": 0
+        },
+        {
+          "sessionType": "One-to-One",
+          "groups": 1,
+          "students": 1,
+          "assigned": 0,
+          "capacity": 1,
+          "occupied": 1
+        },
+        {
+          "sessionType": "Online",
+          "groups": 0,
+          "students": 1,
+          "assigned": 0,
+          "capacity": 0,
+          "occupied": 0
+        }
+      ],
+      "teacherRows": [
+        {
+          "id": "t1",
+          "name": "Enseignant Synthétique",
+          "groups": 1,
+          "students": 1
+        }
+      ]
+    },
+    "Adults": {
+      "sessionGroups": [
+        {
+          "id": "g4",
+          "name": "Groupe D",
+          "session_type": "Adults",
+          "niveau": "Beginning 1",
+          "teacher_id": "t1",
+          "capacite_max": 14
+        }
+      ],
+      "sessionStudents": [
+        {
+          "id": "s2",
+          "full_name": "Apprenant Deux",
+          "status": "Enrolled",
+          "session_type": "Adults",
+          "groupe_id": null
+        }
+      ],
+      "unassignedGroups": [],
+      "studentsWithoutGroup": [
+        {
+          "id": "s2",
+          "label": "Apprenant Deux · Adultes · 2026/2027"
+        }
+      ],
+      "sessionRows": [
+        {
+          "sessionType": "Yearly",
+          "groups": 2,
+          "students": 2,
+          "assigned": 1,
+          "capacity": 22,
+          "occupied": 1
+        },
+        {
+          "sessionType": "Adults",
+          "groups": 1,
+          "students": 1,
+          "assigned": 1,
+          "capacity": 14,
+          "occupied": 0
+        },
+        {
+          "sessionType": "One-to-One",
+          "groups": 1,
+          "students": 1,
+          "assigned": 0,
+          "capacity": 1,
+          "occupied": 1
+        },
+        {
+          "sessionType": "Online",
+          "groups": 0,
+          "students": 1,
+          "assigned": 0,
+          "capacity": 0,
+          "occupied": 0
+        }
+      ],
+      "teacherRows": [
+        {
+          "id": "t1",
+          "name": "Enseignant Synthétique",
+          "groups": 1,
+          "students": 0
+        }
+      ]
+    },
+    "One-to-One": {
+      "sessionGroups": [
+        {
+          "id": "g3",
+          "name": "Groupe C",
+          "session_type": "One-to-One",
+          "niveau": "B1",
+          "teacher_id": null,
+          "capacite_max": 1
+        }
+      ],
+      "sessionStudents": [
+        {
+          "id": "s4",
+          "full_name": "Apprenant Quatre",
+          "status": "Enrolled",
+          "session_type": "One-to-One",
+          "groupe_id": "g3"
+        }
+      ],
+      "unassignedGroups": [
+        {
+          "id": "g3",
+          "label": "Groupe C · Cours individuel · B1"
+        }
+      ],
+      "studentsWithoutGroup": [],
+      "sessionRows": [
+        {
+          "sessionType": "Yearly",
+          "groups": 2,
+          "students": 2,
+          "assigned": 1,
+          "capacity": 22,
+          "occupied": 1
+        },
+        {
+          "sessionType": "Adults",
+          "groups": 1,
+          "students": 1,
+          "assigned": 1,
+          "capacity": 14,
+          "occupied": 0
+        },
+        {
+          "sessionType": "One-to-One",
+          "groups": 1,
+          "students": 1,
+          "assigned": 0,
+          "capacity": 1,
+          "occupied": 1
+        },
+        {
+          "sessionType": "Online",
+          "groups": 0,
+          "students": 1,
+          "assigned": 0,
+          "capacity": 0,
+          "occupied": 0
+        }
+      ],
+      "teacherRows": []
+    }
+  }
+}

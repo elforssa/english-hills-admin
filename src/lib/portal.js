@@ -11,6 +11,7 @@
 
 import { getBrowserClient } from './supabase';
 import { isRecordConflict, recordConflictMessage } from './conflictErrors.mjs';
+import { isChildBand } from './lists/centreLists.mjs';
 
 async function rpc(name, args) {
   const { data, error } = await getBrowserClient().rpc(name, args);
@@ -95,8 +96,9 @@ export async function revokeFamilyLink(linkId, reason) {
 // child, the learner's own account for an adult or teen — one row per account.
 // Without a linked account it goes to the dossier address as e-mail only; that
 // row has no recipient account and never appears in a portal.
-export async function learnerNoticeTargets(student) {
-  const child = student?.age_category === 'Young Learners (6-12)';
+// `lists`: the centre's lists; a child is a learner of an « enfant » age band (migration 149).
+export async function learnerNoticeTargets(student, lists) {
+  const child = isChildBand(lists, student?.age_category);
   const links = (await listFamilyLinks(student.id))
     .filter(link => link.status === 'active' && link.relation === (child ? 'parent' : 'self'));
   if (links.length > 0) {

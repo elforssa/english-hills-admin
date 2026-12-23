@@ -3,7 +3,7 @@
 import { toast } from 'sonner';
 import { money, receiptAmounts, receiptNumberLabel, receiptStatus } from './receiptFinance.js';
 import { RECEIPT_PAPER_FORMAT, receiptPhone, receiptSchoolYear, receiptServiceDescription } from './receiptPresentation.js';
-import { programmeName } from './programCatalog.mjs';
+import { listsRefusal, programmeName } from './lists/centreLists.mjs';
 import { retryingImport } from './retryingImport.mjs';
 import { RECEIPT_WORDING, bulkFileName, fitText, receiptFileName } from './receiptTemplate.mjs';
 import { IDENTITY_UNAVAILABLE_MESSAGE } from './centre/documents.mjs';
@@ -62,7 +62,8 @@ const fitted = (doc, value, size, maxWidth, floor) => {
 };
 
 /** Draws one receipt. `branding` is the template's receiptBranding(); without it nothing is drawn. */
-export function buildReceiptPDF(doc, receipt, { logoData = null, branding = null } = {}) {
+/** `lists`: the centre's lists, for the programme's name (src/lib/lists/centreLists.mjs). */
+export function buildReceiptPDF(doc, receipt, { logoData = null, branding = null, lists } = {}) {
   if (!branding) throw new Error(IDENTITY_UNAVAILABLE_MESSAGE);
   const W = RECEIPT_WORDING.pdf;
   const amounts = receiptAmounts(receipt);
@@ -75,8 +76,8 @@ export function buildReceiptPDF(doc, receipt, { logoData = null, branding = null
 
   // Client receipts never paginate. Fit the variable detail rows into one A5.
   const details = [receipt.nom_prenom, receiptPhone(receipt), receipt.email,
-    programmeName(receipt.session_type), receiptSchoolYear(receipt), receipt.niveau,
-    receiptServiceDescription(receipt), receipt.mode_paiement, receipt.transaction_reference].filter(Boolean);
+    programmeName(lists, receipt.session_type), receiptSchoolYear(receipt), receipt.niveau,
+    receiptServiceDescription(receipt, lists), receipt.mode_paiement, receipt.transaction_reference].filter(Boolean);
   let detailFontSize = 8.5;
   const detailHeight = () => {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(detailFontSize);
@@ -148,10 +149,10 @@ export function buildReceiptPDF(doc, receipt, { logoData = null, branding = null
   sectionTitle(W.sessionSection);
   // The family projection carries is_legacy and no contact snapshot (plan PRF-r2 D1).
   const legacy = receipt.legacy || receipt.is_legacy;
-  detailRow('Session', programmeName(receipt.session_type) || (legacy ? W.legacySession : ''));
+  detailRow('Session', programmeName(lists, receipt.session_type) || (legacy ? W.legacySession : ''));
   detailRow('Année scolaire', receiptSchoolYear(receipt));
   detailRow('Niveau', receipt.niveau);
-  detailRow('Service', receiptServiceDescription(receipt) || (legacy ? W.legacyService : ''));
+  detailRow('Service', receiptServiceDescription(receipt, lists) || (legacy ? W.legacyService : ''));
 
   sectionTitle(W.payment);
   amountRow(W.gross, `${money(amounts.gross)} MAD`);
@@ -187,23 +188,23 @@ async function newReceiptDoc(branding, options = { unit: 'mm', format: RECEIPT_P
   return { doc: new jsPDF(options), logoData };
 }
 
-export async function downloadReceiptPDF(receipt, branding) {
+export async function downloadReceiptPDF(receipt, branding, lists) {
   if (!branding) throw new Error(IDENTITY_UNAVAILABLE_MESSAGE);
   const { doc, logoData } = await newReceiptDoc(branding);
-  buildReceiptPDF(doc, receipt, { logoData, branding });
+  buildReceiptPDF(doc, receipt, { logoData, branding, lists });
   doc.save(receiptFileName(branding, receipt));
 }
 
 // Open the exact A5 download in the browser's native PDF viewer. PDF viewers
 // isolate their frames, so calling frame.contentWindow.print() is not portable.
-export async function printReceiptPDF(receipt, branding) {
+export async function printReceiptPDF(receipt, branding, lists) {
   if (!branding) throw new Error(IDENTITY_UNAVAILABLE_MESSAGE);
   const preview = window.open('about:blank', '_blank');
   if (!preview) throw new Error('Autorisez l’ouverture du PDF ou utilisez le bouton PDF A5.');
   preview.opener = null;
   try {
     const { doc, logoData } = await newReceiptDoc(branding);
-    buildReceiptPDF(doc, receipt, { logoData, branding });
+    buildReceiptPDF(doc, receipt, { logoData, branding, lists });
     const url = URL.createObjectURL(doc.output('blob'));
     preview.location.replace(url);
     window.addEventListener('pagehide', () => URL.revokeObjectURL(url), { once: true });
@@ -214,27 +215,28 @@ export async function printReceiptPDF(receipt, branding) {
 }
 
 /** Several receipts in one file, one A5 page each (the receipts list's selection). */
-export async function downloadReceiptsPDF(rows, branding, isoDate = new Date().toISOString().slice(0, 10)) {
+export async function downloadReceiptsPDF(rows, branding, isoDate = new Date().toISOString().slice(0, 10), lists) {
   if (!branding) throw new Error(IDENTITY_UNAVAILABLE_MESSAGE);
   const { doc, logoData } = await newReceiptDoc(branding, { unit: 'mm', format: RECEIPT_PAPER_FORMAT });
-  rows.forEach((receipt, index) => { if (index) doc.addPage(RECEIPT_PAPER_FORMAT, 'portrait'); buildReceiptPDF(doc, receipt, { logoData, branding }); });
+  rows.forEach((receipt, index) => { if (index) doc.addPage(RECEIPT_PAPER_FORMAT, 'portrait'); buildReceiptPDF(doc, receipt, { logoData, branding, lists }); });
   doc.save(bulkFileName(branding, isoDate));
 }
 
 /**
  * The PDF actions of a page, bound to the centre's identity (useCentre()) and the receipt
  * settings' query: while either is loading or unreadable they build nothing and reject with the
- * French message, before any window is opened (invariant 6; showReceiptPdfError shows it).
+ * French message, before any window is opened (invariant 6; showReceiptPdfError shows it). The
+ * centre's lists (`lists`, for the programme's name) are a third condition (plan EDL-r2, invariant 11).
  */
-export function receiptPdfActions(identity, settingsQuery) {
-  const refusal = receiptRefusal(identity, settingsQuery);
+export function receiptPdfActions(identity, settingsQuery, lists) {
+  const refusal = receiptRefusal(identity, settingsQuery) || listsRefusal(lists);
   const branding = refusal ? null : brandingFrom(identity, settingsQuery);
   const refuse = () => { const message = refusal || IDENTITY_UNAVAILABLE_MESSAGE; REFUSALS.add(message); return Promise.reject(new Error(message)); };
   return {
     refusal,
     branding,
-    downloadReceiptPDF: (receipt) => (branding ? downloadReceiptPDF(receipt, branding) : refuse()),
-    printReceiptPDF: (receipt) => (branding ? printReceiptPDF(receipt, branding) : refuse()),
-    downloadReceiptsPDF: (rows) => (branding ? downloadReceiptsPDF(rows, branding) : refuse()),
+    downloadReceiptPDF: (receipt) => (branding ? downloadReceiptPDF(receipt, branding, lists) : refuse()),
+    printReceiptPDF: (receipt) => (branding ? printReceiptPDF(receipt, branding, lists) : refuse()),
+    downloadReceiptsPDF: (rows) => (branding ? downloadReceiptsPDF(rows, branding, undefined, lists) : refuse()),
   };
 }

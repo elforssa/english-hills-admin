@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button';
 import DialogStickyFooter, { FOOTER_ALERT, STICKY_DIALOG } from '@/components/crm/DialogStickyFooter';
 import { useDirtyClose } from '@/components/crm/NextActionDialog';
 import { groupMatchesSelection } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { defaultProgramme } from '@/lib/lists/centreLists.mjs';
 import { hasCapability } from '@/lib/roleAccess.mjs';
 import { identityRefusal, placementResultEmail, resultSaveWaits } from '@/lib/centre/documents.mjs';
 import { useCentre } from '@/lib/centre/CentreProvider';
@@ -45,6 +47,7 @@ async function notifyResult(before, after, student, identity) {
 // new one (book_student_placement_test); `testId` edits one (update_placement_test_result).
 // A prospect's test is never edited here: it belongs to the prospect's appointment.
 export default function StudentTestDialog({ student, testId, onClose, onSaved }) {
+  const lists = useCentreLists();
   const { user, role } = useAuth();
   const identity = useCentre();
   const client = useQueryClient();
@@ -89,7 +92,7 @@ export default function StudentTestDialog({ student, testId, onClose, onSaved })
   const closer = useDirtyClose(dirty, busy, onClose);
 
   const age = ageOn(learner?.date_naissance, form?.date_test || test?.date_test);
-  const levels = levelsForTest(learner?.session_type, age, test?.niveau_recommande || '');
+  const levels = levelsForTest(learner?.session_type, age, test?.niveau_recommande || '', lists);
   // Groups are read only to assign one, for the chosen level, and bounded.
   // CDC (D4): a closed course is never offered (an in-person close sets closed_at; an online one closes its course).
   const closedOnline = useClosedOnlineGroupIds();
@@ -105,7 +108,7 @@ export default function StudentTestDialog({ student, testId, onClose, onSaved })
     },
   });
   const groups = (pickGroup ? groupRead.data || [] : []).filter(g => g.id === test?.groupe_affecte_id
-    || (!isClosedCourse(g, closedOnline) && groupMatchesSelection(g, learner?.session_type || 'Yearly', form.niveau_recommande)));
+    || (!isClosedCourse(g, closedOnline) && groupMatchesSelection(g, learner?.session_type || defaultProgramme(lists), form.niveau_recommande, defaultProgramme(lists))));
 
   // The form a mode sends: only that mode's fields, plus the examiner and notes.
   function changes() {
@@ -169,7 +172,7 @@ export default function StudentTestDialog({ student, testId, onClose, onSaved })
     <DialogContent data-testid="student-test-dialog" className={`operational max-w-lg ${STICKY_DIALOG}`} onEscapeKeyDown={e => { e.preventDefault(); closer.request(); }} onInteractOutside={e => { e.preventDefault(); closer.request(); }}>
       <DialogHeader>
         <DialogTitle>{booking ? 'Planifier un test de niveau' : 'Test de niveau'}</DialogTitle>
-        <DialogDescription>{learner?.full_name || student?.name || test?.student_name || 'Apprenant'}{learner?.session_type ? ` · ${programmeLabel(learner.session_type)}` : ''}{age != null ? ` · ${age} ans` : ''}</DialogDescription>
+        <DialogDescription>{learner?.full_name || student?.name || test?.student_name || 'Apprenant'}{learner?.session_type ? ` · ${programmeLabel(learner.session_type, lists)}` : ''}{age != null ? ` · ${age} ans` : ''}</DialogDescription>
       </DialogHeader>
       {!ready ? <div role="status" className="text-sm">{data.isError ? <>Test indisponible. <Button variant="outline" onClick={() => data.refetch()}>Réessayer</Button></> : 'Chargement…'}</div>
         : <form noValidate onSubmit={submit} className="space-y-4">

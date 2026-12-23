@@ -1,9 +1,10 @@
 import { MetaError } from '../meta/protocol.mjs';
-const sessions = ['Yearly', 'Adults', 'Summer Camp', 'Communication Junior', 'Communication Adult', 'One-to-One', 'Mise à niveau', 'Other'];
 const technical = /^(campaignid|campaignname|adsetid|adsetname|adid|adname|accountid|pageid|formid|formname|metaleadid|leadgenid|externalsubmissionid|rawpayload|trackingid|fbclid|fbc|fbp|accesstoken|appsecret|verifytoken|landingpage|referrer|cookies|headers|localstorage|sessionstorage|useragent|ipaddress|utmsource|utmmedium|utmcampaign|utmcontent|utmterm)$/;
 const safeKey = key => !technical.test(key.toLowerCase().replace(/[^a-z0-9]/g, ''));
 const text = (value, max = 200) => typeof value === 'string' && value.trim() && value.length <= max ? value.trim() : null;
-export function normalizeForm(fieldData, mapping) {
+// `sessions`: the programmes a form answer may name, the centre's offered programmes except the
+// online ones (intakeSessionTypes() of src/lib/lists/centreLists.mjs, read by the worker).
+export function normalizeForm(fieldData, mapping, sessions = []) {
   const values = new Map(), answers = [];
   for (const field of fieldData) {
     if (!field || !text(field.name, 100) || !Array.isArray(field.values) || field.values.length > 30 || values.has(field.name)) throw new MetaError('invalid_provider_data');

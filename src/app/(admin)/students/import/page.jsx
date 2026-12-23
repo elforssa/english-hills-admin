@@ -31,12 +31,13 @@ import { getBrowserClient } from '@/lib/supabase';
 import { createStudentOnce } from '@/lib/studentCreate.mjs';
 import { checkPhone } from '@/lib/phone.mjs';
 import { strongMatches } from '@/lib/people.mjs';
-import { IDENTICAL_FILE_WARNING, IMPORT_FINISHED, categoryProblem, csvLine, failedLines, importFailureReason, importFinished, rowIdentities, rowStatus, rowsToSend } from '@/lib/studentImport.mjs';
-import { ALL_LEVELS, SESSION_TYPES, getLevelsForSession } from '@/lib/academicPrograms';
+import { IDENTICAL_FILE_WARNING, IMPORT_FINISHED, categoryProblem, csvLine, failedLines, importFailureReason, importFinished, importListValue, importSampleCsv, rowIdentities, rowStatus, rowsToSend } from '@/lib/studentImport.mjs';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import ListsNotice from '@/lib/lists/ListsNotice';
+import { FREE_LINE, ageBandCodes, allLevels, defaultProgramme, levelsFor, listsRefusal, sessionTypes } from '@/lib/lists/centreLists.mjs';
 import { invalidateAfterLearnerSave } from '@/lib/cacheInvalidation.mjs';
 import { ageCategoryLabel, dossierLabel } from '@/lib/ui/presentation.mjs';
 
-const CATEGORIES = ['Young Learners (6-12)','Teens (13-17)','Adults (18+)','Corporate'];
 const STATUSES = ['Prospect','Enrolled','Trial','Inactive','Alumni'];
 
 // Accept multiple header spellings so a teacher's spreadsheet works without
@@ -76,7 +77,8 @@ function normaliseHeader(h) {
     .replace(/[^a-z0-9]/g, '');
 }
 
-const StudentRow = z.object({
+// The row check reads the centre's lists (plan EDL-r2): a programme, a level and an age band of the lists.
+const studentRow = (lists) => z.object({
   full_name:      z.string().min(1, 'Nom requis').max(120),
   email:          z.string().email('Email invalide').or(z.literal('')).optional(),
   parent_email:   z.string().email('Email parent invalide').or(z.literal('')).optional(),
@@ -84,14 +86,14 @@ const StudentRow = z.object({
   date_naissance: z.string()
                     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date au format YYYY-MM-DD')
                     .or(z.literal('')).optional(),
-  niveau_cefr:    z.enum(ALL_LEVELS).or(z.literal('')).optional(),
-  age_category:   z.enum(CATEGORIES).or(z.literal('')).optional(),
-  session_type:   z.enum(SESSION_TYPES).or(z.literal('')).optional(),
+  niveau_cefr:    z.enum([...new Set([...allLevels(lists), ...levelsFor(lists, FREE_LINE)])]).or(z.literal('')).optional(),
+  age_category:   z.enum(ageBandCodes(lists)).or(z.literal('')).optional(),
+  session_type:   z.enum(sessionTypes(lists)).or(z.literal('')).optional(),
   status:         z.enum(STATUSES).or(z.literal('')).optional(),
   notes:          z.string().max(2000).optional(),
 }).superRefine((data, ctx) => {
-  const session = data.session_type || 'Yearly';
-  if (data.niveau_cefr && !getLevelsForSession(session).includes(data.niveau_cefr)) {
+  const session = data.session_type || defaultProgramme(lists);
+  if (data.niveau_cefr && !levelsFor(lists, session).includes(data.niveau_cefr)) {
     ctx.addIssue({
       code: 'custom',
       path: ['niveau_cefr'],
@@ -129,9 +131,13 @@ function rowsFromCsv(text) {
   return { mapped, unknownHeaders: unknown, missingName: false };
 }
 
-function validateRows(rawRows) {
+function validateRows(rawRows, lists) {
+  // Lists loading or unreadable: every row says so and nothing is sent (invariant 11).
+  const refusal = listsRefusal(lists);
+  if (refusal) return rawRows.map((row, idx) => ({ idx, ok: false, data: row, errors: [refusal] }));
+  const StudentRow = studentRow(lists);
   return rawRows.map((row, idx) => {
-    const parsed = StudentRow.safeParse(row);
+    const parsed = StudentRow.safeParse({ ...row, session_type: importListValue(lists, 'session_type', row.session_type), age_category: importListValue(lists, 'age_category', row.age_category) });
     if (parsed.success) {
       // Strip empty optional strings so they land as NULL in Postgres.
       const data = {};
@@ -142,7 +148,7 @@ function validateRows(rawRows) {
       // §5.1 (139): an invalid or placeholder phone is a row error, never stored.
       const phone = checkPhone(data.telephone);
       if (!phone.ok) return { idx, ok: false, data: row, errors: [`telephone: ${phone.error}`] };
-      const category = categoryProblem(data);
+      const category = categoryProblem(data, lists);
       if (category) return { idx, ok: false, data: row, errors: [category] };
       // D3-A: Enrolled/Trial rows import as Prospect; an enrollment confirms them.
       const requested = data.status;
@@ -156,12 +162,9 @@ function validateRows(rawRows) {
   });
 }
 
-const SAMPLE_CSV =
-  'full_name,email,parent_email,telephone,session_type,niveau_cefr,age_category,status\n' +
-  'Amal El Idrissi,amal@example.com,parent@example.com,+212612345670,Yearly,Junior 3,Teens (13-17),Enrolled\n' +
-  'Yassine Bennani,,parent2@example.com,+212612345671,Adults,Beginning 2,Adults (18+),Trial\n';
 
 export default function StudentImportPage() {
+  const lists = useCentreLists();
   const [csvText, setCsvText]     = useState('');
   const [importing, setImporting] = useState(false);
   const [progress, setProgress]   = useState({ done: 0, total: 0, failed: 0 });
@@ -183,9 +186,9 @@ export default function StudentImportPage() {
     }
     return {
       unknownHeaders,
-      rows: validateRows(mapped),
+      rows: validateRows(mapped, lists),
     };
-  }, [csvText]);
+  }, [csvText, lists]);
 
   useEffect(() => {
     setStatuses({});
@@ -244,6 +247,7 @@ export default function StudentImportPage() {
   const held = line => checked && dryRun.found[line] && choices[line] !== 'create';
 
   async function handleImport() {
+    if (listsRefusal(lists)) { toast.error(listsRefusal(lists)); return; }
     if (!parsed?.rows || stats.valid === 0 || !ready || finished || !checked) return;
     const pending = rowsToSend(parsed.rows, statuses).filter(row => !held(csvLine(row)));
     const client = getBrowserClient();
@@ -296,6 +300,7 @@ export default function StudentImportPage() {
         </div>
       </div>
 
+      <ListsNotice lists={lists} className="mb-4" />
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <aside className="lg:col-span-1 space-y-4">
           <div className="bg-card border border-border rounded-xl p-4 text-xs space-y-2">
@@ -307,13 +312,13 @@ export default function StudentImportPage() {
               <li><code>email</code> · <code>parent_email</code></li>
               <li><code>telephone</code> · <code>date_naissance</code> (YYYY-MM-DD)</li>
               <li><code>niveau_cefr</code> · dépend de <code>session_type</code></li>
-              <li><code>age_category</code> · {CATEGORIES.map(c => `${c} (${ageCategoryLabel(c)})`).join(' / ')}</li>
-              <li><code>session_type</code> · {SESSION_TYPES.join(' / ')} (défaut : Yearly)</li>
+              <li><code>age_category</code> · {ageBandCodes(lists).map(c => `${c} (${ageCategoryLabel(c, lists)})`).join(' / ')}</li>
+              <li><code>session_type</code> · {sessionTypes(lists).join(' / ')} (défaut : {defaultProgramme(lists)})</li>
               <li><code>status</code> · {STATUSES.map(st => `${st} (${dossierLabel(st)})`).join(' / ')} — Enrolled et Trial sont importés « {dossierLabel('Prospect')} » : le statut « {dossierLabel('Enrolled')} » suit une inscription</li>
               <li><code>notes</code></li>
             </ul>
             <button
-              onClick={() => setCsvText(SAMPLE_CSV)}
+              onClick={() => setCsvText(importSampleCsv(lists))}
               disabled={importing}
               className="text-xs font-semibold underline mt-1"
               style={{ color: 'var(--brand)' }}
@@ -416,7 +421,7 @@ export default function StudentImportPage() {
                           <td className="px-3 py-1.5">{r.data.full_name || '—'}</td>
                           <td className="px-3 py-1.5">{r.data.email || '—'}</td>
                           <td className="px-3 py-1.5">{r.data.niveau_cefr || '—'}</td>
-                          <td className="px-3 py-1.5">{r.data.age_category ? ageCategoryLabel(r.data.age_category) : '—'}</td>
+                          <td className="px-3 py-1.5">{r.data.age_category ? ageCategoryLabel(r.data.age_category, lists) : '—'}</td>
                           <td className="px-3 py-1.5">{r.data.status ? dossierLabel(r.data.status) : '—'}</td>
                           <td className="px-3 py-1.5">{!r.ok || !checked ? '—' : dryRun.found[csvLine(r)] ? <span className="block space-y-1">
                             <span className="block text-amber-800">{dryRun.found[csvLine(r)].map(m => m.name).join(', ')}</span>

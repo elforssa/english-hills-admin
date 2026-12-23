@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getBrowserClient } from '@/lib/supabase';
-import { SESSION_TYPES, getLevelsForSession, programmeName, serviceLine } from '@/lib/academicPrograms';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import ListsNotice from '@/lib/lists/ListsNotice';
+import { FREE_LINE, defaultProgramme, levelsFor, listsRefusal, programmeName, serviceLine, sessionTypes } from '@/lib/lists/centreLists.mjs';
 import { cataloguePrice } from '@/lib/catalogue.mjs';
 import { useCatalogue } from '@/lib/useCatalogue';
 import { dossierLabel, enrollmentLabel } from '@/lib/ui/presentation.mjs';
@@ -29,6 +31,7 @@ const emptyStudent = { student_id: '', student_name: '', phone: '', student_emai
 const studentColumns = 'id,full_name,telephone,email,parent_email,niveau_cefr,session_type,status';
 
 export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = {} }) {
+  const lists = useCentreLists();
   const { role, modules } = useAuth();
   // « Ouvrir le prospect » is CRM only (plan MSW-r2, layer 5).
   const crmOn = isModuleOn(modules, 'crm');
@@ -174,17 +177,17 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
     return () => { active = false; };
   }, [form.student_id]);
 
-  const groupSession = form.session_type && form.session_type !== 'Other' ? form.session_type : '';
+  const groupSession = form.session_type && form.session_type !== FREE_LINE ? form.session_type : '';
   useEffect(() => {
     setGroupId('');
     if (!groupSession || !form.level || !form.school_year) { setGroupChoices({ state: 'idle', rows: [], error: '' }); return undefined; }
     let active = true;
     setGroupChoices({ state: 'loading', rows: [], error: '' });
-    loadGroupChoices(getBrowserClient(), { sessionType: groupSession, level: form.level, schoolYear: form.school_year })
+    loadGroupChoices(getBrowserClient(), { sessionType: groupSession, level: form.level, schoolYear: form.school_year, defaultSession: defaultProgramme(lists) })
       .then((rows) => { if (active) setGroupChoices({ state: 'ready', rows, error: '' }); })
       .catch((error) => { if (active) setGroupChoices({ state: 'error', rows: [], error: error?.message || 'Groupes indisponibles.' }); });
     return () => { active = false; };
-  }, [groupSession, form.level, form.school_year, form.student_id]);
+  }, [groupSession, form.level, form.school_year, form.student_id, lists]);
 
   useEffect(() => {
     if (mode !== 'new') return undefined;
@@ -241,7 +244,7 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
 
   const applyCharge = (charge) => {
     setForm((current) => ({
-      ...current, charge_id: charge.id, enrollment_id: charge.session_type === 'Other' ? '' : charge.enrollment_id || '', session_type: charge.session_type, school_year: charge.school_year || '',
+      ...current, charge_id: charge.id, enrollment_id: charge.session_type === FREE_LINE ? '' : charge.enrollment_id || '', session_type: charge.session_type, school_year: charge.school_year || '',
       service_detail: '', service_description: charge.service_description,
       level: charge.level || '', gross_amount: charge.gross_amount, discount_amount: charge.discount_amount,
       due_date: charge.due_date || '', payment_amount: '',
@@ -261,7 +264,7 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
   const paidBefore = selectedCharge ? Number(selectedCharge.paid_amount) : 0;
   const todayPayment = Number(form.payment_amount || 0);
   const balanceAfter = Math.max(0, net - paidBefore - todayPayment);
-  const levels = useMemo(() => getLevelsForSession(form.session_type, form.level), [form.session_type, form.level]);
+  const levels = useMemo(() => levelsFor(lists, form.session_type, form.level), [lists, form.session_type, form.level]);
   const lockedCharge = Boolean(selectedCharge);
   // §5.4 (owner decision 2026-11-26): the catalogue price of the programme and year
   // pre-fills the gross amount, still editable; with no price the field stays empty.
@@ -302,20 +305,22 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
   const submit = async (event) => {
     event.preventDefault();
     if (submitting.current) return;
+    const refusal = listsRefusal(lists);
+    if (refusal) return toast.error(refusal);
     setDuplicates([]);
     if (!form.student_id && mode !== 'new') return toast.error('Sélectionnez un apprenant existant.');
     if (mode === 'new' && form.student_name.trim().length < 2) return toast.error('Le nom complet du nouvel apprenant est obligatoire.');
     if (!form.charge_id && (!form.session_type || !form.school_year)) return toast.error('La session et l’année scolaire sont obligatoires.');
-    if (!form.charge_id && form.session_type === 'Other' && form.service_detail.trim().length < 3) return toast.error('Décrivez brièvement le service « Autre ».');
+    if (!form.charge_id && form.session_type === FREE_LINE && form.service_detail.trim().length < 3) return toast.error('Décrivez brièvement le service « Autre ».');
     if (!form.charge_id && (!Number.isFinite(gross) || gross < 0 || discount < 0 || discount > gross)) return toast.error('Vérifiez le prix convenu et la remise.');
     if (!Number.isFinite(todayPayment) || todayPayment < 0) return toast.error('Le paiement ne peut pas être négatif.');
     const guard = deskGuardError({ role, newCharge: !form.charge_id, gross, discount, reasonCode: form.discount_reason_code,
       reasonText: form.discount_reason, payment: todayPayment, paymentDate: form.payment_date, today });
     if (guard) return toast.error(guard);
     if (todayPayment > net - paidBefore) return toast.error(`Le paiement dépasse le solde de ${money(net - paidBefore)} MAD.`);
-    if (confirmsEnrollment && form.student_id && form.session_type !== 'Other' && !selectedCharge?.enrollment_id
+    if (confirmsEnrollment && form.student_id && form.session_type !== FREE_LINE && !selectedCharge?.enrollment_id
       && (enrollmentsLoading || enrollmentsError)) return toast.error('Vérifiez les inscriptions existantes avant d’encaisser ce paiement.');
-    if (confirmsEnrollment && form.student_id && form.session_type !== 'Other'
+    if (confirmsEnrollment && form.student_id && form.session_type !== FREE_LINE
       && !selectedCharge?.enrollment_id && enrollmentChoices.length > 0 && !form.enrollment_id)
       return toast.error('Choisissez une inscription existante ou créez-en une distincte.');
     if (confirmsEnrollment && !selectedCharge?.enrollment_id && hasCrmEnrollment && (!form.enrollment_id || form.enrollment_id === 'new'))
@@ -366,7 +371,7 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
 
   const input = 'w-full rounded-xl border border-border bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:bg-muted disabled:text-muted-foreground';
 
-  return <form onSubmit={submit} className="space-y-5">
+  return <form onSubmit={submit} className="space-y-5"><ListsNotice lists={lists} />
     {previousAttempt?.status === 'recorded' && <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"><b>Ce paiement a déjà été enregistré : reçu N° {receiptNumberLabel(previousAttempt.receipt)}.</b> <Link href={`/receipts/${previousAttempt.receipt.id}/print`} className="font-bold text-primary underline">Ouvrir le reçu</Link><p className="mt-1 text-xs">Ne le saisissez pas une deuxième fois.</p></div>}
     {previousAttempt?.status === 'not_recorded' && <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">La tentative précédente n’a pas été enregistrée. Vous pouvez saisir le paiement à nouveau.</div>}
     {previousAttempt?.status === 'unknown' && <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Impossible de vérifier la tentative précédente. Ouvrez la liste des reçus de l’apprenant avant de saisir à nouveau ce paiement.</div>}
@@ -404,18 +409,18 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
       {chargesLoading && <SearchMessage icon={LoaderCircle} spin>Chargement des soldes…</SearchMessage>}
       {chargesError && <SearchMessage icon={AlertCircle} tone="error">Impossible de charger les soldes : {chargesError}</SearchMessage>}
       {form.student_id && charges.length > 0 && <div className="space-y-3"><OpenBalanceChooser rows={charges} value={form.charge_id} onChange={selectCharge} newLabel="Nouvelle inscription"
-        crmHref={crmOn ? (lead) => `/crm/leads?lead=${lead}` : undefined} />{selectedCharge && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><p className="font-black text-amber-950">{serviceLine(selectedCharge.service_description)}</p><p className="mt-1 text-sm text-amber-900">{programmeName(selectedCharge.session_type)}{selectedCharge.school_year ? ` · année ${selectedCharge.school_year}` : ''}</p><div className="mt-3 grid grid-cols-3 gap-2"><MiniAmount label="Prix net" value={selectedCharge.net_amount} /><MiniAmount label="Déjà payé" value={selectedCharge.paid_amount} /><MiniAmount label="Solde" value={selectedCharge.balance} /></div>{selectedCharge.due_date && <p className="mt-2 text-xs text-amber-800">Échéance : {selectedCharge.due_date}</p>}</div>}</div>}
-      {form.student_id && form.session_type && form.session_type !== 'Other' && !selectedCharge?.enrollment_id && <div className="mt-4">
+        crmHref={crmOn ? (lead) => `/crm/leads?lead=${lead}` : undefined} />{selectedCharge && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><p className="font-black text-amber-950">{serviceLine(lists, selectedCharge.service_description)}</p><p className="mt-1 text-sm text-amber-900">{programmeName(lists, selectedCharge.session_type)}{selectedCharge.school_year ? ` · année ${selectedCharge.school_year}` : ''}</p><div className="mt-3 grid grid-cols-3 gap-2"><MiniAmount label="Prix net" value={selectedCharge.net_amount} /><MiniAmount label="Déjà payé" value={selectedCharge.paid_amount} /><MiniAmount label="Solde" value={selectedCharge.balance} /></div>{selectedCharge.due_date && <p className="mt-2 text-xs text-amber-800">Échéance : {selectedCharge.due_date}</p>}</div>}</div>}
+      {form.student_id && form.session_type && form.session_type !== FREE_LINE && !selectedCharge?.enrollment_id && <div className="mt-4">
         {enrollmentsLoading && <SearchMessage icon={LoaderCircle} spin>Chargement des inscriptions…</SearchMessage>}
         {enrollmentsError && <SearchMessage icon={AlertCircle} tone="error">Inscriptions indisponibles : {enrollmentsError}</SearchMessage>}
-        {!enrollmentsLoading && !enrollmentsError && <Field label="Inscription à rattacher"><select className={input} value={form.enrollment_id} onChange={(e) => set('enrollment_id', e.target.value)}><option value="">{enrollmentChoices.length ? 'Choisir une inscription ou créer une autre…' : 'Créer une inscription pour cette session au paiement'}</option>{enrollmentChoices.map((row) => <option key={row.id} value={row.id}>{row.crm_linked ? 'Inscription CRM · ' : ''}{enrollmentLabel(row.status)} · {programmeName(row.session_type) || 'session non renseignée'} · {row.school_year || 'année non renseignée'} · {row.date_inscription || row.id.slice(0, 8)}</option>)}{enrollmentChoices.length > 0 && <option value="new" disabled={hasCrmEnrollment}>Créer une inscription distincte</option>}</select><p className="mt-1 text-xs text-muted-foreground">{hasCrmEnrollment && <>Une inscription CRM existe pour ce programme et cette année : sélectionnez-la. </>}Pour un acompte sur une session déjà inscrite, sélectionnez son inscription. Les dossiers historiques sans session ou année ne sont jamais associés automatiquement.</p></Field>}
+        {!enrollmentsLoading && !enrollmentsError && <Field label="Inscription à rattacher"><select className={input} value={form.enrollment_id} onChange={(e) => set('enrollment_id', e.target.value)}><option value="">{enrollmentChoices.length ? 'Choisir une inscription ou créer une autre…' : 'Créer une inscription pour cette session au paiement'}</option>{enrollmentChoices.map((row) => <option key={row.id} value={row.id}>{row.crm_linked ? 'Inscription CRM · ' : ''}{enrollmentLabel(row.status)} · {programmeName(lists, row.session_type) || 'session non renseignée'} · {row.school_year || 'année non renseignée'} · {row.date_inscription || row.id.slice(0, 8)}</option>)}{enrollmentChoices.length > 0 && <option value="new" disabled={hasCrmEnrollment}>Créer une inscription distincte</option>}</select><p className="mt-1 text-xs text-muted-foreground">{hasCrmEnrollment && <>Une inscription CRM existe pour ce programme et cette année : sélectionnez-la. </>}Pour un acompte sur une session déjà inscrite, sélectionnez son inscription. Les dossiers historiques sans session ou année ne sont jamais associés automatiquement.</p></Field>}
       </div>}
       {!lockedCharge && <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <Field label="Session *"><select required className={input} value={form.session_type} onChange={(e) => setForm((c) => ({ ...c, enrollment_id: '', session_type: e.target.value, level: '', service_detail: '' }))}><option value="">Choisir…</option>{SESSION_TYPES.map(session => <option key={session} value={session}>{programmeName(session)}</option>)}</select></Field>
+        <Field label="Session *"><select required className={input} value={form.session_type} onChange={(e) => setForm((c) => ({ ...c, enrollment_id: '', session_type: e.target.value, level: '', service_detail: '' }))}><option value="">Choisir…</option>{sessionTypes(lists, form.session_type).map(session => <option key={session} value={session}>{programmeName(lists, session)}</option>)}</select></Field>
         <Field label="Année scolaire *"><select required className={input} value={form.school_year} onChange={(e) => setForm((c) => ({ ...c, enrollment_id: '', school_year: e.target.value }))}>{[...new Set([form.school_year, ...SCHOOL_YEAR_OPTIONS].filter(Boolean))].map((year) => <option key={year}>{year}</option>)}</select></Field>
-        {form.session_type === 'Other' && <Field label="Description du service *"><input required minLength={3} maxLength={120} className={input} value={form.service_detail} onChange={(e) => set('service_detail', e.target.value)} placeholder="Description courte et précise" /></Field>}
+        {form.session_type === FREE_LINE && <Field label="Description du service *"><input required minLength={3} maxLength={120} className={input} value={form.service_detail} onChange={(e) => set('service_detail', e.target.value)} placeholder="Description courte et précise" /></Field>}
         <Field label="Niveau (facultatif)"><select className={input} value={form.level} onChange={(e) => set('level', e.target.value)}><option value="">Non renseigné</option>{levels.map((value) => <option key={value}>{value}</option>)}</select></Field>
-        {servicePreview && <div className="sm:col-span-2 rounded-xl border border-dashed bg-slate-50 px-4 py-3"><p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Libellé généré</p><p className="mt-1 text-sm font-bold text-slate-800">{serviceLine(servicePreview)}</p></div>}
+        {servicePreview && <div className="sm:col-span-2 rounded-xl border border-dashed bg-slate-50 px-4 py-3"><p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Libellé généré</p><p className="mt-1 text-sm font-bold text-slate-800">{serviceLine(lists, servicePreview)}</p></div>}
       </div>}
       {groupOffered && <div className="mt-4">
         {groupChoices.state === 'loading' && <SearchMessage icon={LoaderCircle} spin>Chargement des groupes…</SearchMessage>}
@@ -436,7 +441,7 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
     </Step>
 
     <DuplicateReceiptPanel matches={duplicates} onConfirm={finish} onCancel={() => setDuplicates([])} busy={saving} />
-    <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" onClick={onCancel} className="rounded-xl border px-5 py-2.5 text-sm font-semibold">Annuler</button><button disabled={saving || checkingDuplicate || duplicates.length > 0} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-primary/20 disabled:opacity-60"><CircleDollarSign size={17} />{saving ? 'Enregistrement…' : todayPayment > 0 ? 'Enregistrer et générer le reçu' : freeEnrollment ? 'Enregistrer et confirmer l’inscription' : 'Réserver sans paiement'}</button></div>
+    <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" onClick={onCancel} className="rounded-xl border px-5 py-2.5 text-sm font-semibold">Annuler</button><button disabled={saving || checkingDuplicate || duplicates.length > 0 || Boolean(listsRefusal(lists))} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-primary/20 disabled:opacity-60"><CircleDollarSign size={17} />{saving ? 'Enregistrement…' : todayPayment > 0 ? 'Enregistrer et générer le reçu' : freeEnrollment ? 'Enregistrer et confirmer l’inscription' : 'Réserver sans paiement'}</button></div>
   </form>;
 }
 

@@ -7,7 +7,7 @@ import { getBrowserClient } from '@/lib/supabase';
 import { isRecordConflict } from '@/lib/conflictErrors.mjs';
 import { currentSchoolYear, groupMemberIds, isMembership, schoolYearOfGroup } from '@/lib/enrollmentWorkflow.mjs';
 import { eapReason, egcReason, membershipErrorMessage, placeLearnerInGroup, removeLearnerFromGroup } from '@/lib/academic/membershipActions.mjs';
-import { groupMatchesEnrollment, programmeName } from '@/lib/academicPrograms';
+import { groupMatchesEnrollment } from '@/lib/academicPrograms';
 import { ageCategoryLabel, dossierLabel } from '@/lib/ui/presentation.mjs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { entities } from '@/lib/entities';
@@ -28,6 +28,8 @@ import { courseDatesLabel, courseFinished, fetchClosedOnlineGroupIds, formatCour
 import { isOnlineSessionType } from '@/lib/academicPrograms';
 import CloseCourseDialog from '@/components/groups/CloseCourseDialog';
 import { formatPhoneFr } from '@/lib/phone.mjs';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { defaultProgramme, programmeName } from '@/lib/lists/centreLists.mjs';
 
 const chunks = (values, size = 100) => Array.from({ length: Math.ceil(values.length / size) }, (_, i) => values.slice(i * size, (i + 1) * size));
 
@@ -49,6 +51,7 @@ async function loadGroupRoster(groupId) {
 }
 
 export default function GroupDetail() {
+  const lists = useCentreLists();
   const params = useParams();
   const id = params?.id;
   const router = useRouter();
@@ -143,16 +146,16 @@ export default function GroupDetail() {
   const full = Boolean(group?.capacite_max) && seats >= group.capacite_max;
   // A paid enrollment without level fits any group of its programme (the group sets the level).
   const matchingPending = (student) => pickerEnrollments.filter(e => e.student_id === student.id
-    && e.status === 'Confirmed' && !e.group_id && groupMatchesEnrollment(group, e, student));
+    && e.status === 'Confirmed' && !e.group_id && groupMatchesEnrollment(group, e, student, defaultProgramme(lists)));
   // D1: one group per programme and school year; a member of another group of this
   // programme changes group from their enrollment, not from this picker.
   const inOtherGroupOfProgramme = (student) => pickerEnrollments.some(e => e.student_id === student.id && isMembership(e)
-    && e.group_id !== id && e.session_type === (group.session_type || 'Yearly') && (!e.school_year || e.school_year === groupSchoolYear));
-  const intendedMatch = (s) => (s.session_type || 'Yearly') === (group.session_type || 'Yearly')
+    && e.group_id !== id && e.session_type === (group.session_type || defaultProgramme(lists)) && (!e.school_year || e.school_year === groupSchoolYear));
+  const intendedMatch = (s) => (s.session_type || defaultProgramme(lists)) === (group.session_type || defaultProgramme(lists))
     && (!s.niveau_cefr || s.niveau_cefr === group.niveau);
   // N4: the label follows the learner's membership in another programme's group.
   const memberOfOtherProgramme = (student) => pickerEnrollments.some(e => e.student_id === student.id && isMembership(e)
-    && e.session_type !== (group.session_type || 'Yearly'));
+    && e.session_type !== (group.session_type || defaultProgramme(lists)));
   // A member of another programme's group is offered to management too (DAT-1).
   const otherProgrammeMember = (s) => s.groupe_id && s.groupe_id !== id && !intendedMatch(s);
   const available = (picker.data?.students ?? []).filter(s => !students.some(member => member.id === s.id) && !inOtherGroupOfProgramme(s)
@@ -244,7 +247,7 @@ export default function GroupDetail() {
   if (!group) return <div className="p-8 text-center text-muted-foreground text-sm">Groupe introuvable.</div>;
 
   const meta = [
-    ['Programme', <ProgrammePill key="programme" sessionType={group.session_type || 'Yearly'} />],
+    ['Programme', <ProgrammePill key="programme" sessionType={group.session_type || defaultProgramme(lists)} />],
     ['Niveau', group.niveau],
     ['Catégorie', group.categorie],
     ['Enseignant', teacher?.full_name || '—'],
@@ -350,7 +353,7 @@ export default function GroupDetail() {
                     <td className="px-4 py-3 font-medium text-foreground">
                       {canManage ? <ContextLink href={`/students/${s.id}`} className="text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{s.full_name}</ContextLink> : s.full_name}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">{ageCategoryLabel(s.age_category)}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{ageCategoryLabel(s.age_category, lists)}</td>
                     <td className="px-4 py-3">
                       {group.session_type
                         ? <ProgrammePill sessionType={group.session_type} />
@@ -441,7 +444,7 @@ export default function GroupDetail() {
                       <UserPlus size={14} className="mr-2 text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate">{s.full_name}</span>
                       <span className="shrink-0 text-xs text-muted-foreground ml-2">
-                        {memberOfOtherProgramme(s) ? 'déjà dans un autre programme' : `${programmeName(s.session_type || 'Yearly')} · ${s.niveau_cefr || 'NIV à définir'}`}
+                        {memberOfOtherProgramme(s) ? 'déjà dans un autre programme' : `${programmeName(lists, s.session_type || defaultProgramme(lists))} · ${s.niveau_cefr || 'NIV à définir'}`}
                         {!matchingPending(s).length && ' · sans inscription payée'}
                       </span>
                     </CommandItem>

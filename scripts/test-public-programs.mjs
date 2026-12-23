@@ -5,7 +5,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { NextResponse } from 'next/server.js';
-import { SESSION_TYPES, ONLINE_SESSION_TYPES, LEVELS_BY_SESSION, isOnlineSessionType } from '../src/lib/programCatalog.mjs';
+import { ONLINE_SESSION_TYPES, isOnlineSessionType } from '../src/lib/programCatalog.mjs';
+import { levelsFor, listsFromAnswer, sessionTypes } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): the staff screens' programmes and levels now come from the centre's lists.
+const LISTS = listsFromAnswer(JSON.parse(readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
+const SESSION_TYPES = sessionTypes(LISTS);
+const LEVELS_BY_SESSION = Object.fromEntries(SESSION_TYPES.map((s) => [s, levelsFor(LISTS, s)]));
 
 // Staff screens still offer the online programmes (plan online-learning.md I5, Q3 = A).
 assert.deepEqual(ONLINE_SESSION_TYPES, ['Online', 'Online One-to-One']);

@@ -1,5 +1,5 @@
 import { centreDate, centreMonthStart } from './centreClock.mjs';
-import { programmeName, serviceLine } from './programCatalog.mjs';
+import { programmeName, serviceLine } from './lists/centreLists.mjs';
 
 export const PAYMENT_METHODS = ['Espèces', 'Carte bancaire', 'Virement', 'Chèque'];
 
@@ -78,16 +78,16 @@ export function compareReceiptNumbers(a, b) {
 
 // One CSV row per receipt. A cancelled receipt stays in the file (audit trail)
 // but counts 0 in "Montant reçu", so summing that column gives true collections.
-export function financeExportRow(receipt, receiptStatusLabel = receiptStatus(receipt)) {
+export function financeExportRow(receipt, receiptStatusLabel = receiptStatus(receipt), lists) {
   const amounts = receiptAmounts(receipt);
   const cancelledAt = receipt.voided_at || receipt.deleted_at || null;
   return {
     'N° reçu': receipt.receipt_number || '',
     Apprenant: receipt.nom_prenom,
     Date: receipt.date,
-    Session: programmeName(receipt.session_type),
+    Session: programmeName(lists, receipt.session_type),
     'Année scolaire': receipt.school_year_snapshot || '',
-    Service: serviceLine(receipt.service_description),
+    Service: serviceLine(lists, receipt.service_description),
     Niveau: receipt.niveau || '',
     'Prix brut': amounts.gross,
     Remise: amounts.discount,
@@ -104,6 +104,6 @@ export function financeExportRow(receipt, receiptStatusLabel = receiptStatus(rec
   };
 }
 
-export function financeExportRows(receipts, today = localBusinessDate()) {
-  return [...receipts].sort(compareReceiptNumbers).map((receipt) => financeExportRow(receipt, receiptStatus(receipt, today)));
+export function financeExportRows(receipts, today = localBusinessDate(), lists) {
+  return [...receipts].sort(compareReceiptNumbers).map((receipt) => financeExportRow(receipt, receiptStatus(receipt, today), lists));
 }

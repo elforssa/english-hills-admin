@@ -2,9 +2,13 @@
 
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Sidebar from '@/components/layout/Sidebar';
+import { CentreListsProvider } from '@/lib/lists/CentreListsProvider';
 
+// The centre's lists (plan EDL-r2) are read once per signed-in session; the provider
+// reads nothing until the profile has a role (it waits on the same session as ProtectedRoute).
 export default function AdminLayout({ children }) {
   return (
+    <CentreListsProvider>
     <ProtectedRoute>
       <div className="flex min-h-screen bg-background">
         <Sidebar />
@@ -13,5 +17,6 @@ export default function AdminLayout({ children }) {
         </main>
       </div>
     </ProtectedRoute>
+    </CentreListsProvider>
   );
 }

@@ -1,6 +1,6 @@
 import { Resend } from 'npm:resend@4.0.0';
 import { deliverReceiptEmail } from './deliveryWorkflow.mjs';
-import { programmeName, serviceLine } from './programmeLabels.mjs';
+import { programmeLabelsFrom, programmeReaders } from './programmeLabels.mjs';
 import { RECEIPT_FALLBACK_SENDER, receiptBranding, receiptEmail } from './receiptTemplate.mjs';
 function safeEqual(a: string, b: string) { if (a.length !== b.length) return false; let mismatch = 0; for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i); return mismatch === 0; }
 
@@ -51,6 +51,21 @@ async function readOne(name: string) {
   return row as Record<string, unknown>;
 }
 
+// The programmes' names (migration 149, plan EDL-r2), read at each send with the service key. A
+// failure raises before the provider is contacted, like the template reads: the e-mail is recorded
+// failed and « Réessayer l’email » works later.
+async function loadProgrammeReaders() {
+  const url = Deno.env.get('SUPABASE_URL'); const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) throw new Error('Supabase centre lists lookup is not configured');
+  const response = await fetch(`${url}/rest/v1/rpc/get_centre_lists`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  if (!response.ok) throw new Error(`Centre lists read failed (${response.status})`);
+  return programmeReaders(programmeLabelsFrom(await response.json()));
+}
+
 async function loadReceiptBranding() {
   const [identity, settings] = await Promise.all([readOne('get_centre_identity'), readOne('get_receipt_settings')]);
   const branding = receiptBranding({ ...identity, status: 'loaded', available: true, logo: null }, settings);
@@ -73,7 +88,7 @@ Deno.serve(async (request) => {
       sendReceipt: async (receipt: Record<string, unknown>) => {
         const apiKey = Deno.env.get('RESEND_API_KEY');
         if (!apiKey) throw new Error('RESEND_API_KEY is not configured');
-        const branding = await loadReceiptBranding();
+        const [branding, { programmeName, serviceLine }] = await Promise.all([loadReceiptBranding(), loadProgrammeReaders()]);
         const { subject, html } = receiptEmail(receipt, branding, { programmeName, serviceLine, schoolYear: receipt.school_year_snapshot });
         const resend = new Resend(apiKey);
         const { data, error } = await resend.emails.send({ from: Deno.env.get('RESEND_FROM_ADDRESS') || RECEIPT_FALLBACK_SENDER, to: [String(receipt.email)], subject, html }, { idempotencyKey: `receipt/${receipt.id}` });

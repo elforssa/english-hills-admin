@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BULK, BULK_DATE, FIXTURE, ROOT, SHAPES, installBrowserGlobals, installRecordingPDF, loadBundle, logoBytes, renderPage, sha256 } from './record-receipt-template-baseline.mjs';
+import { BULK, BULK_DATE, FIXTURE, ROOT, SEED_LISTS, SHAPES, installBrowserGlobals, installRecordingPDF, loadBundle, logoBytes, renderPage, sha256 } from './record-receipt-template-baseline.mjs';
 import { RECEIPT_WORDING, bulkFileName, fitText, logoBox, pdfPrintable, receiptBranding, receiptEmail, receiptFileName, receiptSlug } from '../src/lib/receiptTemplate.mjs';
 import { PREFIX_PATTERN, PREFIX_PLACEHOLDER, prefixFormatHint, receiptRefusal, settingsChanges, settingsFieldError, settingsFromRows, settingsStatus, unprintableIdentityFields } from '../src/lib/receiptSettings.mjs';
 import { IDENTITY_LOADING_MESSAGE, IDENTITY_UNAVAILABLE_MESSAGE } from '../src/lib/centre/documents.mjs';
@@ -104,7 +104,7 @@ async function newPdfs({ identity = SEED_IDENTITY, settings = SEED_SETTINGS, wit
     if (logoFile) { const bytes = logoFile; globalThis.fetch = async (url) => (url === b.logo.url ? new Response(bytes, { headers: { 'content-type': identity.logo.mime } }) : new Response('', { status: 404 })); }
     const saved = installRecordingPDF();
     const lib = await loadBundle(ROOT, 'src/lib/receiptPdf.js');
-    await lib.receiptPdfActions(identity, { data: settings }).downloadReceiptPDF(receipt);
+    await lib.receiptPdfActions(identity, { data: settings }, SEED_LISTS).downloadReceiptPDF(receipt);
     assert.equal(saved.length, 1);
     out[key] = { ...saved[0], calls: asJson(saved[0].calls), fetches: globalThis.__fetches };
   }
@@ -132,7 +132,7 @@ for (const withLogo of [true, false]) {
     installBrowserGlobals({ logoPaths: withLogo ? [SEED_LOGO_URL] : [] });
     const saved = installRecordingPDF();
     const lib = await loadBundle(ROOT, 'src/lib/receiptPdf.js');
-    await lib.downloadReceiptsPDF(BULK.map((k) => SHAPES[k]), branding, BULK_DATE.slice(0, 10));
+    await lib.downloadReceiptsPDF(BULK.map((k) => SHAPES[k]), branding, BULK_DATE.slice(0, 10), SEED_LISTS);
     const want = baseline.bulk[withLogo ? 'withLogo' : 'withoutLogo'];
     assert.equal(saved[0].fileName, want.fileName);
     assert.deepEqual(asJson(saved[0].calls), want.calls);
@@ -154,7 +154,7 @@ for (const withLogo of [true, false]) {
     [SEED_IDENTITY, { isError: true, error: new Error('x') }, IDENTITY_UNAVAILABLE_MESSAGE],
   ];
   for (const [identity, query, message] of cases) {
-    const actions = lib.receiptPdfActions(identity, query);
+    const actions = lib.receiptPdfActions(identity, query, SEED_LISTS);
     for (const action of ['downloadReceiptPDF', 'printReceiptPDF']) {
       await assert.rejects(actions[action](SHAPES.full), { message });
     }
@@ -219,7 +219,7 @@ console.log('PASS receipt page while the identity or the settings load or cannot
   installBrowserGlobals({}); globalThis.fetch = async (url) => (url === b2.logo.url ? new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }) : new Response('', { status: 404 }));
   const saved = installRecordingPDF();
   const lib = await loadBundle(ROOT, 'src/lib/receiptPdf.js');
-  await lib.receiptPdfActions(second, { data: secondSettings }).downloadReceiptPDF(receipt);
+  await lib.receiptPdfActions(second, { data: secondSettings }, SEED_LISTS).downloadReceiptPDF(receipt);
   const { fileName } = saved[0]; const calls = asJson(saved[0].calls);
   assert.equal(fileName, 'recu-atlas-synthetique-ATL-2026-00001.pdf');
   const texts = calls.filter((c) => c[0] === 'text').map((c) => (Array.isArray(c[1]) ? c[1].join(' ') : String(c[1])));
@@ -252,7 +252,7 @@ console.log('PASS receipt page while the identity or the settings load or cannot
   installBrowserGlobals({});
   const saved2 = installRecordingPDF();
   const lib2 = await loadBundle(ROOT, 'src/lib/receiptPdf.js');
-  await lib2.downloadReceiptPDF(receipt, receiptBranding({ ...second, short_name: 'Institut Synthétique Très Long Atlas Nord' }, secondSettings));
+  await lib2.downloadReceiptPDF(receipt, receiptBranding({ ...second, short_name: 'Institut Synthétique Très Long Atlas Nord' }, secondSettings), SEED_LISTS);
   let s2 = null; let st2 = 'normal'; const d2 = [];
   for (const c of asJson(saved2[0].calls)) { if (c[0] === 'setFontSize') s2 = c[1]; if (c[0] === 'setFont') st2 = c[2]; if (c[0] === 'text') d2.push({ text: c[1], x: c[2], size: s2, style: st2 }); }
   const title = d2.find((d) => d.text === 'INSTITUT SYNTHÉTIQUE TRÈS LONG ATLAS NORD' || String(d.text).startsWith('INSTITUT SYNTH'));
@@ -275,7 +275,7 @@ console.log('PASS receipt page while the identity or the settings load or cannot
   const saved = installRecordingPDF();
   const lib = await loadBundle(ROOT, 'src/lib/receiptPdf.js');
   const other = receiptBranding(SEED_IDENTITY, { ...SEED_SETTINGS, number_prefix: 'ZZ' });
-  await lib.downloadReceiptPDF(SHAPES.historical, other);
+  await lib.downloadReceiptPDF(SHAPES.historical, other, SEED_LISTS);
   assert.ok(saved[0].calls.some((c) => c[0] === 'text' && c[1] === 'EH-HIST-2026-0007'), 'the stored number, whatever the prefix setting');
   assert.ok(!saved[0].calls.some((c) => c[0] === 'text' && String(c[1]).includes('ZZ')), 'the prefix setting never enters a printed number');
   const html = await renderPage(ROOT, SHAPES.sixDigits, { centre: SEED_IDENTITY, settingsQuery: { data: { ...SEED_SETTINGS, number_prefix: 'ZZ' } } });

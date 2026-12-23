@@ -23,6 +23,7 @@ import LeadPeopleSection from './LeadPeopleSection';
 import { formatPhoneFr, maskPhone } from '@/lib/phone.mjs';
 import { CLOSE_REASON_LABELS, originLabel } from '@/lib/catalogue.mjs';
 import { useGuardedLayer, useNestedLayerEscapeGuard } from './useNestedLayerEscapeGuard';
+import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 const inquiryLabel = (inquiry, programmes = []) => `${sourceWithoutProgramme(inquiry?.source_label, ...programmes) || CHANNEL_LABELS[inquiry?.channel] || 'Origine non précisée'} · ${dateLabel(inquiry?.occurred_at)}`;
 const sameInquiry = (a, b) => JSON.stringify([a?.source_label, a?.channel, a?.occurred_at]) === JSON.stringify([b?.source_label, b?.channel, b?.occurred_at]);
 // The Meta ad behind an inquiry (migration 126): "Publicité · ad set › ad", the campaign
@@ -50,6 +51,7 @@ export default function LeadDetailSheet({
   onRestoreFocus,
   onOpenLead
 }) {
+  const lists = useCentreLists();
   const moreRef = useRef(null), menuAction = useRef(null);
   const [enrolling, setEnrolling] = useState(false);
   const [placement, setPlacement] = useState(undefined);
@@ -103,8 +105,8 @@ export default function LeadDetailSheet({
   // The programme once (CPO-r2 clean-ups): the prospect's own programme, else what the
   // prospect typed, else the programme a form answer names.
   const formProgramme = !lead?.session_type && !lead?.program_interest_text ? answerProgramme(summaryForms.data?.rows) : null;
-  const programme = lead?.session_type ? programmeLabel(lead.session_type) : lead?.program_interest_text || formProgramme || null;
-  const programmeTexts = [lead?.session_type, lead?.session_type && programmeLabel(lead.session_type), lead?.program_interest_text, programme];
+  const programme = lead?.session_type ? programmeLabel(lead.session_type, lists) : lead?.program_interest_text || formProgramme || null;
+  const programmeTexts = [lead?.session_type, lead?.session_type && programmeLabel(lead.session_type, lists), lead?.program_interest_text, programme];
   const contactIsLearner = lead?.contact?.contact_kind === 'adult_learner' && !lead?.learner_name;
   // « Autres actions »: one menu in the row of the panel's buttons. « Modifier la fiche » and
   // « Ajouter un enfant » are always there; the others belong to an active prospect.
