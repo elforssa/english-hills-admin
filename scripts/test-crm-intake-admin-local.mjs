@@ -16,6 +16,9 @@ import {
   retirePlan, rpcErrorMessage,
 } from '../src/lib/crm/intakeAdmin.mjs';
 import { assertLocalStack } from './lib/local-stack.mjs';
+import { listsFromAnswer as listsFromSeed } from '../src/lib/lists/centreLists.mjs';
+// The seed lists (plan EDL-r2): English Hills' values now reach the code through the centre's lists.
+const LISTS = listsFromSeed(JSON.parse((await import('node:fs')).readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8')));
 assertLocalStack({ dbPort: '54322', apiUrl: 'http://127.0.0.1:54321' }); // follow-ups 142 (item 11): this checkout's stack only, before any statement
 
 assertLocalFeatureBranch();
@@ -120,7 +123,7 @@ assert(canRetry(blocked[0]));
 // 2. Publishing the first version with the D4 default (−30 days) makes the claim
 // include the form, and the retried job finalizes exactly once.
 const published = buildPublishPayload(connection, { form_key: formA, form_name: 'LIR rentrée', field_map: { contact_name: 'full_name', phone: 'phone_number' },
-  learner_policy: 'optional', default_session_type: 'Yearly', effective_from: defaultEffectiveFrom([]) }, []);
+  learner_policy: 'optional', default_session_type: 'Yearly', effective_from: defaultEffectiveFrom([]) }, [], undefined, LISTS);
 assert(!published.errors, published.errors);
 const v1 = await director('crm_publish_meta_form_mapping', published);
 assert.equal(v1.version, 1);
@@ -141,9 +144,9 @@ console.log('PASS back-dated first publication is claimed; the blocked missing_m
 // 3. A form with two unretired versions (Production's shape). Retiring only the
 // latest leaves the form Active and claimed, and a new lead then blocks.
 const second = { form_key: formB, field_map: { contact_name: 'full_name', phone: 'phone_number' } };
-const b1 = await director('crm_publish_meta_form_mapping', buildPublishPayload(connection, { ...second, effective_from: new Date(Date.now() - 40 * 86400000).toISOString() }, []));
+const b1 = await director('crm_publish_meta_form_mapping', buildPublishPayload(connection, { ...second, effective_from: new Date(Date.now() - 40 * 86400000).toISOString() }, [], undefined, LISTS));
 let stateB = await formState(formB);
-const b2 = await director('crm_publish_meta_form_mapping', buildPublishPayload(connection, { ...second, effective_from: new Date(Date.now() - 5 * 86400000).toISOString() }, stateB.versions));
+const b2 = await director('crm_publish_meta_form_mapping', buildPublishPayload(connection, { ...second, effective_from: new Date(Date.now() - 5 * 86400000).toISOString() }, stateB.versions, undefined, LISTS));
 stateB = await formState(formB);
 assert.deepEqual([stateB.status, stateB.partial, stateB.unretired.length], ['active', false, 2], 'publishing does not retire earlier versions');
 assert.deepEqual(claimable(), [formA, formB]);
@@ -208,7 +211,7 @@ console.log('PASS blocked website job retried after its website mapping is publi
 const someMapping = (await formState(formA)).latest.id;
 const panelCalls = [
   ['crm_get_meta_diagnostics', DIAGNOSTICS_PAGE],
-  ['crm_publish_meta_form_mapping', buildPublishPayload(connection, { form_key: '96009', effective_from: defaultEffectiveFrom([]) }, [])],
+  ['crm_publish_meta_form_mapping', buildPublishPayload(connection, { form_key: '96009', effective_from: defaultEffectiveFrom([]) }, [], undefined, LISTS)],
   ['crm_retire_meta_form_mapping', { p_mapping: someMapping }],
   ['crm_retry_meta_job', { p_job: websiteJob.id }],
 ];
