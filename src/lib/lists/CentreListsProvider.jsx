@@ -4,7 +4,7 @@
 // catalogue cards (PR 3) refreshes them with refreshCentreLists(). States: 'loading' (every
 // picker empty, forms refuse to save), 'loaded', 'unavailable' (the forms say so and save
 // nothing). There is no typed fallback: another centre never sees English Hills' values.
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { getBrowserClient } from '@/lib/supabase';
@@ -34,10 +34,12 @@ export function CentreListsProvider({ children }) {
     refetchOnWindowFocus: false,
   });
   const value = query.data || (query.isError ? UNAVAILABLE_LISTS : LOADING_LISTS);
-  if (query.isError && !query.data) {
+  const failedAt = query.isError && !query.data ? query.errorUpdatedAt : 0;
+  useEffect(() => {
+    // Once per failed read (errorUpdatedAt changes with each failure), not on every render.
     // eslint-disable-next-line no-console
-    console.error('[centre-lists] unavailable:', query.error?.message || query.error);
-  }
+    if (failedAt) console.error('[centre-lists] unavailable:', query.error?.message || query.error);
+  }, [failedAt]); // eslint-disable-line react-hooks/exhaustive-deps
   return <CentreListsContext.Provider value={value}>{children}</CentreListsContext.Provider>;
 }
 
