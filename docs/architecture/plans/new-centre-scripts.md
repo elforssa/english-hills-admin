@@ -1010,7 +1010,7 @@ Shared files changed in round 1 that pull request 3 builds on: `scripts/centres/
 - **`scripts/centres/proof.mjs`** — the readiness proof: one read of the facts (the vault compared inside SQL, never shown), a named check for each of R1–R16, the cancelled transaction (review note 2; counter, rows, activity log and e-mail queue compared before and after), the web checks (sign-in page with the centre's name, logo, protected page, security headers, no whole-domain cookie, the CRM schedulers answer « module off »), the hosting checks, and the line « NOT PROVEN (risk 7) » for the e-mail keys and the access e-mail.
 - **`scripts/centres/repair.mjs`** — `centres repair <centre> --approval <file>`: a sealed centre at the fleet's ceiling; on a hosted project the platform settings again (templates from the identity in the centre's database), the function, a new call token, read back; then the two vault entries under the `live` handshake, dry then real; R16 checked; state record step `repair`.
 - **Tests:** `scripts/test-centres-new-local.mjs` (two private stacks, recorded platform, hosting and web fakes), `scripts/test-centres-secrets.mjs`, `scripts/test-centres-new-browser.mjs` (full private stack, built app, Chromium).
-- **Wiring:** `package.json` gains `test:centres-new-local` (the local test and the secrets test) and `test:centres-new-browser`, next to pull request 2's entries and away from the lines #270 and #271 change. `.github/workflows/verify.yml` is not changed (open question 3).
+- **Wiring:** `package.json` gains `test:centres-new-local` (the local test and the secrets test, on stacks given by the caller) and `test:centres-new-browser`, next to pull request 2's entries and away from the lines #270 and #271 change. `.github/workflows/verify.yml` gains one step at the end of the `upgrades-from-097-to-105` shard (coordinator, 2026-12-24): `node scripts/test-centres-new-local.mjs` with `CENTRES_TEST_START_STACKS=ncsnew`, the test starting its own two database-only stacks (`ncsnews`, empty migrations folder, ports 256xx; `ncsnewr`, the clean build, ports 257xx; `supabase/templates` copied because the config names them), running `test-centres-secrets.mjs` on them, then stopping and removing them; the shared stack is not touched. That shard took 10–12 minutes in recent pull-request runs (`sql-and-concurrency` 6–7 minutes before pull request 2 adds about 4; the longest shard 21–25); the step adds about 5 minutes. No job, shard name, `scripts/ci/test_verify.py` or `required` contract changed; `test_verify.py` passes unchanged. **It can only be proven once the pull request is open.**
 
 ### Acceptance line 3, test by test
 
@@ -1030,8 +1030,18 @@ Shared files changed in round 1 that pull request 3 builds on: `scripts/centres/
 | The browser walk-through shows no English Hills value | `test-centres-new-browser` (ten pages, see below) |
 | No marker secret in any output | `test-centres-secrets` S1–S5 |
 | R1–R16 covered line by line | `requirements-R1` … `requirements-R16`: each needs an `OK` line of the proof named for it (R4 also `R4.logo`); R13 needs `WAIT` (below) |
+| « then the existing second-centre checks » (local tests) | `second-centre-checks` (below) |
 
 Review note 1's cases: `catch-up-setup-behind` (the wrapper with `setup` expected applies, then the nine digests equal a clean build and the set-up continues), `catch-up-live`, `catch-up-other-key`, `catch-up-blank`, `catch-up-at-ceiling`, and also `catch-up-not-open`, `catch-up-behind-refusal`, `catch-up-wrong-expect`, `catch-up-ceiling`, `catch-up-pre`, `catch-up-post`, `catch-up-step-failed` and the approval refusals.
+
+### The existing second-centre checks on the new centre
+
+`second-centre-checks` (coordinator, 2026-12-24) runs on the sealed centre built from the example sheet the checks of `scripts/test-lists-second-centre.sql`, which is **not changed**: the test reads that file at run time and runs its head (helpers), its synthetic staff, section 2 (what is offered) and section 3 (the rules on the new values) in one transaction that is rolled back; the table of every business row is compared before and after (unchanged).
+
+- **Left out, because they depend on the home centre's seed lists in the database:** the check « the starting rows » (7 programmes, 36 levels, 4 bands, 4 terms in the database), and all of section 1 (the director builds the lists through the commands and takes the home items out, with « every English Hills programme, band and term taken out » and « no Yearly offered »): on a new centre the scripts built the lists, and R9 and R14 compare them with the sheet.
+- **Fed from elsewhere:** the table of home items the checks compare with is filled from the recorded home lists (`scripts/fixtures/english-hills-lists.json`) instead of the database; each home programme, band and term counts as taken out « by deletion », since it never existed in this centre and a reference to it is refused by its link (the payment in `Yearly` and the group term `Sept–Déc` are refused with `23503`).
+- **One expectation adapted, for R12:** « the system lines that are offered » expects `Online`, `Online One-to-One` and `Other` in the home database; a centre without the online add-on has its two online lines retired (R12), so the variant expects `Other` alone. The test also runs the unadapted text and asserts that it stops exactly at that check.
+- **Everything else runs as written:** the three programmes, levels, bands and terms offered, the current term, the default programme; the default programme as the column default, `category_ages`, the learner rule, a level of another programme refused, the « enfant » rule and its message naming the new band's ages, a parent invitation, a payment recording the enrollment with its receipt, a payment in a home programme refused, course dates, a course of one, a home term on a group refused, and the year close. No other check failed.
 
 ### Requirements R1–R16
 
@@ -1059,13 +1069,14 @@ Review note 1's cases: `catch-up-setup-behind` (the wrapper with `setup` expecte
 1. **Order of a platform write's target check:** register line, mark, the token's reach, the mark again immediately before, typed key — the order of pull request 2's U9, kept there by the coordinator as a named deviation.
 2. **Local steps.** A local stack has no platform, hosting or address: its steps are N3, N4, N7, N9, N10, N12, N13 (N7 writes only the vault). With recorded platform fakes the local test takes all thirteen steps on a local stack.
 3. **Local addresses** end in `.local.invalid` (the Auth site address and the vault's function address), so a local stack can never call anything.
-4. **`catch-up` takes an approval of its own** (`kind: "catch-up"`, the release, the migration's MD5, the wrapper folder and SHA-256, the two clean-build digest files, the centre with state `setup`). Review note 1 also allows the release's own approval when it names the centre with `setup`; pull request 2's update approval requires every live centre and the state `live`, so that form is not accepted (open question 1).
+4. **`catch-up` takes an approval of its own only** (`kind: "catch-up"`, the release, the migration's MD5, the wrapper folder and SHA-256, the two clean-build digest files, the centre with state `setup`). Review note 1 also allows the release's own approval when it names the centre with `setup`; that form is not accepted, which is stricter, and pull request 2's approval format stays as it is (coordinator, 2026-12-24, kept as a named deviation).
 5. **`centres repair` renders the Auth templates from the identity in the centre's database** (a repair has no sheet).
 6. **State record step names** are `new:N13`, `new:N14` and `repair` (the state schema's pattern). The seal writes the state record before the register line, so a seal stopped between the two is completed by running `seal` again.
-7. **Hosting expectations are written twice:** in `reference-settings.json` and, from pull request 2, in `status.mjs`, which this pull request does not edit. One source after pull request 2 is merged (follow-up).
+7. **Hosting expectations are written twice:** in `reference-settings.json` and, from pull request 2, in `status.mjs`, which this pull request does not edit. `hosting-expectations-parity` reads `status.mjs` as text and fails as soon as the two differ (required settings, forbidden prefixes, production branch, Production only, the CRM scheduler addresses) (coordinator, 2026-12-24).
 8. **The proof's cancelled transaction** inserts the learner directly as the director (`save_receptionist_student` requires the receptionist role), asks for the receipt e-mail with a synthetic address so the queued e-mail call is proved and then cancelled, and reads `academic_security.today()` and the business date as the owner before acting (not callable as `authenticated`).
 9. **The example sheet writes its e-mail with `\u0040`**, and the tests build addresses at run time, because pull request 2's T8 scan refuses an e-mail pattern under `scripts/centres/`.
 10. **Two refusal branches are preceded by another check:** a missing logo file is refused by the private-path check (`private-path-absent`) before `sheet-logo` « cannot be read »; the SQL builder's logo-bytes check cannot fail on a validated logo. Both are kept as defence; `sheet-logo` is tested by its other branches.
+11. **The pinned CLI is checked for a hosted centre only**, as pull request 2's transports do (`cli-version` before anything else for a hosted line, tested for `centres new` and `centres repair`); a local stack uses the runner's CLI, so the local test runs in Verify, whose CLI is 2.116.0.
 
 ### Changed assertions in existing tests
 
@@ -1082,8 +1093,9 @@ Three stacks of this session, own `project_id`s and ports, folders outside the c
 
 ### What was run, exactly
 
-- `node scripts/test-centres-new-local.mjs` (subject `ncs3a`, reference `ncs3b`) — PASS, 117 tests, 245 s.
-- `node scripts/test-centres-secrets.mjs` (same stacks) — PASS, 5 tests.
+- `CENTRES_TEST_START_STACKS=ncsnew HILLS_LOCAL_STACK=ncsnews,ncsnewr node scripts/test-centres-new-local.mjs` (the Verify form: two stacks started, used and removed by the test, with `test-centres-secrets.mjs` on them) — PASS, 120 results (119 tests, and the secrets test with its 5 checks counted as one), about 285 s; no container left.
+- Before that, on this session's stacks `ncs3a` and `ncs3b`: the local test (117 at the time) and `node scripts/test-centres-secrets.mjs` — PASS.
+- `python3 scripts/ci/test_verify.py` — OK; `node scripts/test-local-stack-guard.mjs`, `node scripts/test-script-portability.mjs` — PASS.
 - `node scripts/test-centres-new-browser.mjs` (`ncs3c`, reference `ncs3b`, app on port 3177) — PASS, 5 checks.
 - `node scripts/test-centres-tools.mjs` (pull request 2's T1–T8, whose T7/T8 scans now cover this pull request's files: 33 files) — PASS.
 - `npm test` — PASS (includes `test-script-portability` and `test-local-stack-guard`).
@@ -1092,8 +1104,8 @@ Three stacks of this session, own `project_id`s and ports, folders outside the c
 
 ### Not run, and why
 
-- **The existing second-centre check** (`scripts/test-lists-second-centre.sql`) on the new centre: its first assertion counts the home centre's seed lists, so it cannot pass on a centre built from a sheet without changing it, and changing an existing test is a stop condition. The proof's R9/R14, the cancelled payment and the browser walk-through check the same ground (open question 2).
-- **Verify:** no step was added; the three suites run locally only.
+- **The browser walk-through in Verify** stays local. The runner has the memory for a second stack with Auth, the API and the gateway beside the shared one, but the walk-through also needs the application built with that stack's keys (they are inlined at build time) and served: in a browser shard a second build would replace the `.next` folder that the shard's running application serves, and in a database shard the stack, the build, Chromium and the walk-through add about ten minutes to a shard already at 10–12. Running it in Verify needs a build arrangement of its own (a later change), not a step.
+- **Verify itself:** the new step is proven only once the pull request is open.
 - `npm run test:middleware` and the database shards: no file they test was changed; left to Verify on the exact head.
 
 ### Not verified
@@ -1106,10 +1118,14 @@ Three stacks of this session, own `project_id`s and ports, folders outside the c
 - **R13**, the deletion of the seven old settings rows: `removable` stays `false` until pull request 3 of item 3(d) is released; a reviewed change then sets it to `true` (`new.mjs` refuses `true` while `src/` reads the keys).
 - **The final acceptance and gate G5.**
 
-### Open questions for the coordinator
+### Coordinator decisions (2026-12-24)
 
-1. Should `catch-up` also accept the release's own approval naming the centre with `setup` (review note 1)? That needs pull request 2's approval format to allow a `setup` centre.
-2. The existing second-centre check on a new centre needs its own variant (it presupposes the home lists). Accept the proof and the browser walk-through in its place, or add a variant in a later pull request?
-3. Wire the local suites into Verify (a seventh job is not possible; a step in `sql-and-concurrency` with self-started stacks, as pull request 2 did) or keep them local?
-4. Review note 3 asks the guide page to name the credentials of `centres new` and `centres repair`; the guide is `scripts/centres/README.md`, pull request 2's file, not edited here.
-5. Observed, not changed (`src/` is out of scope): the menu entry « Cours en ligne » shows in a centre without the online add-on.
+1. `catch-up` keeps an approval of its own only (deviation 4).
+2. The existing second-centre checks run as a variant inside the local test, the SQL file unchanged (section above).
+3. The local suites run in Verify as one step with self-started stacks; the browser walk-through stays local (reasons above).
+4. Deviation 7 is guarded by `hosting-expectations-parity`.
+
+### Still open
+
+- Review note 3 asks the guide page to name the credentials of `centres new` and `centres repair`; the guide is `scripts/centres/README.md`, pull request 2's file, not edited here.
+- Observed, not changed (`src/` is out of scope): the menu entry « Cours en ligne » shows in a centre without the online add-on.

@@ -70,10 +70,10 @@ export async function main(argv, opts = {}) {
   const env = opts.env || process.env;
   const io = opts.io || stdinIo();
   const args = parseArgs(argv);
-  assertPinnedCli(opts.cli ? { run: opts.cli } : undefined);
   const register = loadRegister(env.CENTRES_REGISTER);
   const dir = stateDir(env.CENTRES_STATE_DIR);
   const centre = centreByKey(register, args.centre);
+  if (parseTarget(centre.supabase_ref).kind !== 'local') assertPinnedCli(opts.cli ? { run: opts.cli } : undefined);
   loadRepairApproval(args.approval, centre.key);
   assertRegisterState(centre, 'live');
   const ceiling = fleetCeiling(register, dir, opts);

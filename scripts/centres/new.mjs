@@ -167,8 +167,11 @@ export function defaultNewTransports(centre, { env = process.env, inspect } = {}
 
 async function context(args, opts) {
   const { env, io } = opts;
-  assertPinnedCli(opts.cli ? { run: opts.cli } : undefined);
   const register = loadRegister(env.CENTRES_REGISTER);
+  // The pinned CLI is checked for a hosted centre (the CLI talks to it); a local stack uses the runner's CLI,
+  // as in pull request 2's transports.
+  const named = register.centres.find(c => c.key === args.centre);
+  if (named && parseTarget(named.supabase_ref).kind !== 'local') assertPinnedCli(opts.cli ? { run: opts.cli } : undefined);
   const dir = stateDir(env.CENTRES_STATE_DIR);
   const ceiling = fleetCeiling(register, dir, opts);
   const reference = opts.reference || loadReference();

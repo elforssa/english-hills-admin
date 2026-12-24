@@ -13,8 +13,15 @@
 //   reference  a private stack whose supabase/migrations folder holds this checkout's migrations: the clean
 //              build. The resumption test resets it to an earlier version and back to the ceiling.
 // Both go through the local stack guard (scripts/lib/local-stack.mjs).
+//
+// Or the test starts its own two database-only stacks (Verify; the shared stack is never touched):
+//   CENTRES_TEST_START_STACKS=<prefix> HILLS_LOCAL_STACK=<prefix>s,<prefix>r node scripts/test-centres-new-local.mjs
+// <prefix>s (subject, empty migrations folder) and <prefix>r (clean build) in scratch folders, each with a copy of
+// supabase/config.toml carrying its own project_id and ports (256xx, 257xx: below Linux's ephemeral range); then
+// scripts/test-centres-secrets.mjs runs on the same two stacks; both are stopped and removed at the end.
 import assert from 'node:assert/strict';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CentresRefusal } from './centres/lib/register.mjs';
@@ -33,6 +40,41 @@ import { homeSeed, loadReference, loadSheet } from './centres/steps/sheet.mjs';
 import { ending, handshake, STEP_ORDER, stepRecord, vaultFile } from './centres/steps/sql.mjs';
 import { resetLocalDatabase } from './lib/local-stack.mjs';
 
+const START = process.env.CENTRES_TEST_START_STACKS || '';
+const started = [];
+let stackBase = null;
+function stopStarted() {
+  for (const dir of started.splice(0)) spawnSync('supabase', ['stop', '--no-backup', '--workdir', dir], { cwd: dir, stdio: 'ignore', env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' } });
+  if (stackBase) rmSync(stackBase, { recursive: true, force: true });
+  stackBase = null;
+}
+if (START) {
+  if (process.env.CENTRES_TEST_SUBJECT || process.env.CENTRES_TEST_REFERENCE) { console.error('give CENTRES_TEST_START_STACKS or the two stacks, not both'); process.exit(2); }
+  if (!/^[a-z][a-z0-9]{1,10}$/.test(START)) { console.error('CENTRES_TEST_START_STACKS is a short lower-case prefix'); process.exit(2); }
+  const repo = new URL('..', import.meta.url).pathname;
+  const config = readFileSync(join(repo, 'supabase/config.toml'), 'utf8');
+  stackBase = mkdtempSync(join(tmpdir(), 'centres-new-stacks-'));
+  const roots = [['s', 256, false], ['r', 257, true]].map(([suffix, hundreds, migrations]) => {
+    const dir = join(stackBase, `${START}${suffix}`);
+    mkdirSync(join(dir, 'supabase', 'migrations'), { recursive: true });
+    const text = config.replace(/^project_id = ".*"$/m, `project_id = "${START}${suffix}"`)
+      .replace(/\b5432(\d)\b/g, `${hundreds}2$1`).replace(/^inspector_port = \d+$/m, `inspector_port = ${hundreds}30`);
+    assert.ok(!/\b5432\d\b/.test(text), 'every port of the copy is its own');
+    writeFileSync(join(dir, 'supabase', 'config.toml'), text);
+    cpSync(join(repo, 'supabase/templates'), join(dir, 'supabase/templates'), { recursive: true }); // the config names them
+    if (migrations) for (const f of readdirSync(join(repo, 'supabase/migrations')).filter(f => f.endsWith('.sql'))) cpSync(join(repo, 'supabase/migrations', f), join(dir, 'supabase/migrations', f));
+    return dir;
+  });
+  process.on('exit', stopStarted);
+  for (const dir of roots) {
+    started.push(dir);
+    const r = spawnSync('supabase', ['db', 'start', '--workdir', dir], { cwd: dir, encoding: 'utf8', env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' }, timeout: 900000 });
+    if (r.status !== 0) { console.error(`db start in ${dir} failed: ${String(r.stderr).slice(-600)}`); process.exit(1); }
+  }
+  process.env.CENTRES_TEST_SUBJECT = `${START}s`;
+  process.env.CENTRES_TEST_REFERENCE = `${START}r`;
+  process.env.CENTRES_LOCAL_ROOTS = roots.join(':');
+}
 const SUBJECT = process.env.CENTRES_TEST_SUBJECT;
 const REFSTACK = process.env.CENTRES_TEST_REFERENCE;
 if (!SUBJECT || !REFSTACK) { console.error('set CENTRES_TEST_SUBJECT and CENTRES_TEST_REFERENCE (see the header)'); process.exit(2); }
@@ -99,6 +141,7 @@ const refused = (r, code) => { assert.equal(r.refusal, code, `expected refusal $
 const refusedBy = async (fn, code) => { await assert.rejects(async () => fn(), e => { assert.ok(e instanceof CentresRefusal, `not a refusal: ${e.message}`); assert.equal(e.code, code, e.message); return true; }); };
 const ok = r => { assert.equal(r.refusal, null, `refused ${r.refusal}: ${r.message}`); assert.equal(r.code, 0, r.logs.join(' / ')); };
 const sheetArg = (f = SHEET) => ['--sheet', f];
+const approval = (key = 'c03') => writePrivate(join(PRIV, `repair-${key}.json`), { version: 1, kind: 'repair', centre: { key, state: 'live' }, reason: 'test of the repair' });
 const markSteps = () => stepNames(readMark(sub));
 const markOf = () => readMark(sub);
 
@@ -275,7 +318,10 @@ await test('build-reference: the clean build must be no centre of the register',
   refused(await run(['build', '--reference', SUB]), 'reference-is-centre');
 });
 await test('refuse-cli-version: a CLI other than the pinned one is refused', async () => {
-  refused(await run(['check'], { opts: { cli: () => '2.116.0' } }), 'cli-version');
+  // A hosted centre: the pinned CLI is checked before anything else (a local stack uses the runner's CLI).
+  setRegister([line(), line({ key: 'c08', supabase_ref: 'exampleclientcaaaaaa', hosting_project: 'example-c08', url: 'https://c08.example.invalid' })]);
+  refused(await run(['check'], { key: 'c08', opts: { cli: () => '2.116.0' } }), 'cli-version');
+  refused(await run(['--approval', approval('c08')], { key: 'c08', main: repairMain, opts: { cli: () => '2.116.0' } }), 'cli-version');
 });
 await test('build-equivalence: built file by file, the ledger equals the repository and the nine digests a CLI build', async () => {
   const r = await run(['build', '--reference', REF]);
@@ -577,6 +623,58 @@ await test('N13 seal: the mark live with N13 in the same update; the register li
   assert.equal(readState(STATE, 'c03').step, 'new:N13');
   endA = endState();
 });
+// The existing second-centre checks (scripts/test-lists-second-centre.sql, unchanged) on the centre built from
+// the example sheet (coordinator, 2026-12-24). Read from that file at run time, so they cannot drift from it:
+// its head (helpers), its synthetic staff, section 2 (what is offered) and section 3 (the rules on the new
+// values), in one transaction that is rolled back. Left out, because they depend on the home centre's seed
+// lists in the database: the count of « the starting rows » and section 1 (the director builds the lists and
+// takes the home items out: here the scripts built them, and R9/R14 compare them with the sheet). The table of
+// home items the checks compare with is filled from the recorded home lists (scripts/fixtures), and every home
+// item counts as taken out by deletion: it never existed in this centre, so a reference to it is refused by
+// its link, as for a deleted item.
+function secondCentreVariant({ onlineRetired = true } = {}) {
+  const src = readFileSync(new URL('./test-lists-second-centre.sql', import.meta.url), 'utf8');
+  const cut = (from, to) => { const a = src.indexOf(from); const b = src.indexOf(to, a); assert.ok(a >= 0 && b > a, `section ${from}`); return src.slice(a, b); };
+  const head = cut('\\set ON_ERROR_STOP on', "-- English Hills' items (the starting rows)");
+  const staff = cut('insert into auth.users(id, email', '-- ── 1. The director builds');
+  let offered = cut('-- ── 2. What is offered', '-- ── 3. The rules');
+  const rules = cut('-- ── 3. The rules', '\\echo PASS test-lists-second-centre.sql');
+  const lists = JSON.parse(readFileSync(new URL('./fixtures/english-hills-lists.json', import.meta.url), 'utf8'));
+  const q = v => `'${String(v).replaceAll("'", "''")}'`;
+  const rows = [
+    ...lists.programmes.filter(x => x.system_line === null).map(x => ['programme', x.code]),
+    ...lists.programmes.filter(x => x.system_line === null).flatMap(x => x.levels.map(l => ['level', l])),
+    ...lists.age_bands.map(x => ['band', x.code]),
+    ...lists.terms.map(x => ['term', x.name]),
+  ];
+  const eh = `create temp table eh(kind text, v text);
+insert into eh values ${rows.map(([k, v]) => `(${q(k)}, ${q(v)})`).join(', ')};
+grant select on eh to public;
+create temp table taken_out(kind text, v text, how text);
+insert into taken_out select kind, v, 'deleted' from eh where kind <> 'level';
+grant all on taken_out to public;
+`;
+  if (onlineRetired) {
+    // R12: a centre without the online add-on has its two online programmes retired, so of the system
+    // lines only « Other » is offered (the home centre's database offers the two online lines too).
+    const before = "= 'Online:online,Online One-to-One:online,Other:free', 'and the system lines that are offered (Legacy never)'";
+    assert.equal(offered.split(before).length, 2, 'the system-lines check of section 2');
+    offered = offered.replace(before, "= 'Other:free', 'and the system lines that are offered (Legacy never; the online lines retired by R12)'");
+  }
+  return `${head}${eh}${staff}${offered}${rules}\\echo PASS second-centre variant\nrollback;\n`;
+}
+await test('second-centre-checks: the existing second-centre checks pass on the centre built from the example sheet (rolled back)', async () => {
+  const before = snapshot();
+  const r = sub.run(secondCentreVariant());
+  assert.equal(r.status, 0, `${r.stderr}`.slice(-800));
+  for (const line of ['PASS offered:', 'PASS rules on the new values:', 'PASS second-centre variant']) assert.ok(r.stdout.includes(line), `missing « ${line} »`);
+  // The one adapted expectation: unadapted, the checks stop exactly there (the online lines retired by R12).
+  const raw = sub.run(secondCentreVariant({ onlineRetired: false }));
+  assert.notEqual(raw.status, 0);
+  assert.match(`${raw.stderr}`, /FAIL: and the system lines that are offered \(Legacy never\)/);
+  assert.ok(raw.stdout.includes('PASS the second centre') === false && !raw.stdout.includes('PASS offered:'));
+  assert.deepEqual(snapshot(), before, 'nothing kept');
+});
 phase.lines = [line({ state: 'live' })];
 await test('refuse-mark-live: a sealed centre is refused by every step of centres new', async () => {
   setRegister([line()]);
@@ -606,7 +704,6 @@ await test('N14 handed-over: recorded in the state record only', async () => {
   refused(await run(['handed-over'], { t: T }), 'n14-state');
 });
 // ── centres repair on the sealed stack ───────────────────────────────────────
-const approval = (key = 'c03') => writePrivate(join(PRIV, `repair-${key}.json`), { version: 1, kind: 'repair', centre: { key, state: 'live' }, reason: 'test of the repair' });
 await test('platform-target-repair: no platform write is recorded when the mark, the register line or the reach does not match', async () => {
   // another key: the register line c09 on this stack, its own approval
   setRegister([line({ key: 'c09', state: 'live' })]);
@@ -932,8 +1029,26 @@ await test('check-hosting-pure: the passing case lists the four checks', async (
   assert.equal(lines.length, 4);
 });
 
+await test('hosting-expectations-parity: reference-settings.json and status.mjs (pull request 2) expect the same hosting', async () => {
+  // status.mjs keeps its own lists (not edited here); this test fails as soon as the two differ.
+  const text = readFileSync(new URL('./centres/status.mjs', import.meta.url), 'utf8');
+  const list = name => { const m = new RegExp(`const ${name} = \\[([^\\]]*)\\];`).exec(text); assert.ok(m, `${name} in status.mjs`); return m[1]; };
+  const strings = src => [...src.matchAll(/'([^']*)'/g)].map(m => m[1]);
+  assert.deepEqual(strings(list('REQUIRED_HOSTING')), reference.hosting.required, 'the required settings');
+  assert.deepEqual([...list('FORBIDDEN_HOSTING').matchAll(/\/\^([A-Z_]+)\//g)].map(m => m[1]), reference.hosting.forbidden_prefixes, 'the forbidden prefixes');
+  assert.ok(text.includes(`project.productionBranch !== '${reference.hosting.production_branch}'`), 'the production branch');
+  assert.ok(text.includes(`t !== '${reference.hosting.environment}'`), 'settings for Production only');
+  assert.deepEqual(strings(list('CRM_SCHEDULERS')), reference.proof.crm_schedulers, 'the CRM scheduler addresses');
+});
+
 // ── Summary ───────────────────────────────────────────────────────────────────
 rmSync(PRIV, { recursive: true, force: true });
+if (START) {
+  // The secrets test on the same two stacks, before they are removed.
+  const r = spawnSync(process.execPath, [new URL('./test-centres-secrets.mjs', import.meta.url).pathname], { encoding: 'utf8', env: process.env, timeout: 900000 });
+  process.stdout.write(r.stdout); process.stderr.write(r.stderr);
+  results.push(['test-centres-secrets on the same stacks', r.status === 0]);
+}
 const failed = results.filter(([, passed]) => !passed);
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed`);
 process.exit(failed.length ? 1 : 0);
