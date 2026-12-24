@@ -33,10 +33,10 @@
 // HILLS_LOCAL_STACK and CENTRES_LOCAL_ROOTS (private local stacks).
 // Exit 0: done. Exit 3: refused (nothing written by the refused step). Exit 4: a check failed. Exit 5: a
 // wait ended without the expected answer.
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertPrivatePath, CENTRE_KEY, CentresRefusal, centreByKey, loadRegister, refuse, validateRegister, validateSchema } from './lib/register.mjs';
+import { assertPrivatePath, CENTRE_KEY, CentresRefusal, centreByKey, loadRegister, refuse, REPO_ROOT, validateRegister, validateSchema } from './lib/register.mjs';
 import { readState, stateDir, writeState } from './lib/state.mjs';
 import { assertMark, assertPinnedCli, assertRegisterState, assertTokenReach, confirmKey, parseTarget, resolveLocal } from './lib/target.mjs';
 import { databaseTransport, gitHead, hostingTokenName, hostingTransport, webTransport } from './lib/transport.mjs';
@@ -53,7 +53,32 @@ import { runProof } from './proof.mjs';
 // The steps a centre records, in order. A local stack has no platform, no hosting and no address: its
 // steps are the database's own (plan « A whole new centre »: N2–N4, the vault write of N7, N10, N12, N13).
 export const LOCAL_STEPS = Object.freeze(['N3', 'N4', 'N7', 'N9', 'N10', 'N12', 'N13']);
-export const stepsFor = centre => (parseTarget(centre.supabase_ref).kind === 'local' ? LOCAL_STEPS : STEP_ORDER);
+// A local stack driven with recorded platform, hosting and web transports (the tests) takes every step.
+export const stepsFor = (centre, t) => (t?.platform ? STEP_ORDER : LOCAL_STEPS);
+// What the vault address must contain: the centre's own project reference; for a local stack, its own
+// never-resolving name.
+export const ownNeedle = centre => {
+  const target = parseTarget(centre.supabase_ref);
+  return target.kind === 'local' ? `${target.stack.toLowerCase().replace(/[^a-z0-9-]/g, '-')}.local.invalid/` : target.ref;
+};
+
+// R13 (finding 8): the old settings rows are deleted only when the application no longer reads them. The
+// reference file says so (removable), and the script refuses « true » while a source file still names one.
+export function oldSettingsReaders(keys, root = join(REPO_ROOT, 'src')) {
+  const out = [];
+  const walk = d => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const f = join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.(js|jsx|ts|tsx|mjs)$/.test(e.name)) {
+        const text = readFileSync(f, 'utf8');
+        if (keys.some(k => text.includes(`'${k}'`) || text.includes(`"${k}"`) || text.includes(`\`${k}\``))) out.push(f.slice(REPO_ROOT.length + 1));
+      }
+    }
+  };
+  walk(root);
+  return out;
+}
 
 // ── The fleet's ceiling ───────────────────────────────────────────────────────
 // Every live centre of the register has a state record, and they all name the same ceiling; the
@@ -146,7 +171,11 @@ async function context(args, opts) {
   const register = loadRegister(env.CENTRES_REGISTER);
   const dir = stateDir(env.CENTRES_STATE_DIR);
   const ceiling = fleetCeiling(register, dir, opts);
-  const reference = loadReference();
+  const reference = opts.reference || loadReference();
+  if (reference.old_settings.removable) {
+    const readers = oldSettingsReaders(reference.old_settings.keys, opts.srcDir);
+    if (readers.length) refuse('old-settings-read', `the reference says the old settings rows may be deleted, but ${readers.length} source file(s) still read them (${readers[0]})`);
+  }
   const commit = opts.commit || gitHead();
   if (!/^[0-9a-f]{40}$/.test(commit)) refuse('commit', 'the script runs from a commit');
   const now = () => (opts.now ? opts.now() : new Date()).toISOString();
@@ -168,10 +197,10 @@ function setupState(ctx, centre, t, step) {
   if (mark.centre_key !== centre.key) refuse('mark-other-key', 'the mark is setup with another key');
   const loaded = loadSheet(ctx.args.sheet, { centre });
   if (mark.sheet_sha256 !== loaded.sha256) refuse('sheet-fingerprint', 'the sheet\'s fingerprint differs from the one recorded at the opening');
-  const order = stepsFor(centre);
+  const order = stepsFor(centre, t);
   const done = stepNames(mark);
   const i = order.indexOf(step);
-  if (i < 0) refuse('step-not-here', `step ${step} does not exist for this centre (${parseTarget(centre.supabase_ref).kind === 'local' ? 'a local stack has no platform, hosting or address' : 'unknown'})`);
+  if (i < 0) refuse('step-not-here', `step ${step} does not exist for this centre (no platform, hosting or address)`);
   if (JSON.stringify(done) !== JSON.stringify(order.slice(0, done.length))) refuse('steps-recorded', 'the steps recorded in the mark are not a beginning of the expected order');
   return { mark, loaded, done, already: done.includes(step), ready: done.length === i, next: order[done.length] ?? null, order };
 }
@@ -280,7 +309,7 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
       const names = await t.platform.secretNames();
       for (const n of ctx.reference.function.secret_names) if (!names.includes(n)) refuse('platform-readback', `the function secret ${n} is not there`);
       url = await t.platform.functionUrl(ctx.reference);
-      if (!url.includes(centre.supabase_ref)) refuse('platform-readback', 'the function address is not the centre\'s own');
+      if (!url.includes(ownNeedle(centre))) refuse('platform-readback', 'the function address is not the centre\'s own');
       ctx.io.log(`N7 ${centre.key}: ${slug} version ${fn.version}, no JWT check; the call token is in its secrets`);
     } else {
       url = localFunctionUrl(parseTarget(centre.supabase_ref).stack, ctx.reference);
@@ -356,7 +385,7 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
     if (!requireReady(s, 'N12')) { ctx.io.log(`N12 ${centre.key}: already recorded`); return 0; }
     assertCeiling(ctx, t.db);
     const digests = ctx.opts.referenceDb ? ctx.opts.referenceDb(ctx.ceiling) : loadDigests({ reference: ctx.args.reference }, { env: ctx.env, inspect: ctx.opts.inspect }).digests;
-    const result = await runProof({ centre, t, sheet: s.loaded.sheet, logo: s.loaded.logo, sheetSha256: s.loaded.sha256, reference: ctx.reference, ceiling: ctx.ceiling, digests, steps: s.done, commit: ctx.commit, state: readState(ctx.dir, centre.key) });
+    const result = await runProof({ centre, t, sheet: s.loaded.sheet, logo: s.loaded.logo, sheetSha256: s.loaded.sha256, reference: ctx.reference, ceiling: ctx.ceiling, digests, steps: s.done, commit: ctx.commit, needle: ownNeedle(centre) });
     for (const line of result.lines) ctx.io.log(line);
     if (result.failed.length) { ctx.io.log(`FAIL  ${centre.key}: the readiness proof failed on ${result.failed.length} line(s); nothing is recorded`); return 4; }
     return recordStep(ctx, centre, t, s, 'N12');
@@ -396,7 +425,7 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
     const mark = readMark(t.db);
     if (!mark) { ctx.io.log(`${centre.key}: no mark: the build (N2) comes first`); return 0; }
     if (mark.state === 'live') { ctx.io.log(`${centre.key}: ${mark.centre_key === centre.key ? 'sealed' : mark.centre_key ? 'another centre' : 'built, not open: N3 comes next'}`); return 0; }
-    const order = stepsFor(centre);
+    const order = stepsFor(centre, t);
     const done = stepNames(mark);
     ctx.io.log(`${centre.key}: recorded ${done.join(' ') || 'nothing'}; next ${order[done.length] ?? 'none'}`);
     return 0;
@@ -407,14 +436,15 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
   async 'catch-up'(ctx, centre, t) {
     newCentre(ctx.register, centre.key);
     await supabaseReach(centre, t);
-    const approval = loadCatchUpApproval(ctx.args.approval, centre);
+    const approval = loadCatchUpApproval(ctx.args.approval, centre, ctx.opts);
     const { wrapper, pre, post } = approval;
     if (post.ceiling !== ctx.ceiling) refuse('catch-up-ceiling', `the wrapper brings a centre to ${post.ceiling}, the fleet is at ${ctx.ceiling}`);
+    const mark = readMark(t.db);
+    if (!mark) refuse('mark-absent', 'the database has no mark: it is not a centre being set up');
+    if (mark.state === 'live' && mark.centre_key) refuse('mark-live', 'the mark is live with a key; centres new refuses it');
+    if (mark.state === 'live') refuse('mark-not-open', 'the mark is the starting mark: a blank database is built, not caught up');
+    if (mark.centre_key !== centre.key) refuse('mark-other-key', 'the mark is setup with another key');
     const before = observeDatabase(t.db);
-    if (!before.mark) refuse('mark-absent', 'the database has no mark: it is not a centre being set up');
-    if (before.mark.state === 'live' && before.mark.centre_key) refuse('mark-live', 'the mark is live with a key; centres new refuses it');
-    if (before.mark.state === 'live') refuse('mark-not-open', 'the mark is the starting mark: a blank database is built, not caught up');
-    if (before.mark.centre_key !== centre.key) refuse('mark-other-key', 'the mark is setup with another key');
     if (before.ceiling === post.ceiling) refuse('catch-up-at-ceiling', `the centre is already at ${post.ceiling}`);
     if (before.ceiling !== pre.ceiling || digestDifferences(before.digests, pre.digests).length) refuse('catch-up-pre', `the centre is not the clean build at ${pre.ceiling}`);
     const dry = t.db.run(renderWrapper(wrapper.dryrun, centre.key));
@@ -478,7 +508,7 @@ export const CATCH_UP_SCHEMA = {
     centre: { type: 'object', additionalProperties: false, required: ['key', 'state'], properties: { key: { type: 'string', pattern: '^[a-z][a-z0-9]{1,15}$' }, state: { const: 'setup' } } },
   },
 };
-export function loadCatchUpApproval(path, centre) {
+export function loadCatchUpApproval(path, centre, { migrationsDir = MIGRATIONS_DIR } = {}) {
   if (!path) refuse('usage', 'catch-up needs --approval <file>');
   const full = assertPrivatePath(path, 'the approval');
   let approval;
@@ -487,7 +517,7 @@ export function loadCatchUpApproval(path, centre) {
   if (errors.length) refuse('approval-form', `the approval does not have the expected form: ${errors.slice(0, 4).join('; ')}`);
   if (approval.centre.key !== centre.key) refuse('approval-centre', `the approval names ${approval.centre.key}, not ${centre.key}`);
   const at = p => (isAbsolute(p) ? p : resolve(dirname(full), p));
-  const migration = repoMigrations().find(m => `${m.version}_${m.name}` === approval.release);
+  const migration = repoMigrations(migrationsDir).find(m => `${m.version}_${m.name}` === approval.release);
   if (!migration || migration.md5 !== approval.migration_md5) refuse('approval-migration', 'the migration in this checkout is not the approved file');
   if (!existsSync(at(approval.wrapper.dir))) refuse('approval-wrapper', 'the wrapper folder does not exist');
   const wrapper = loadWrapper(at(approval.wrapper.dir));
@@ -507,6 +537,7 @@ export async function main(argv, opts = {}) {
   const args = parseArgs(argv);
   const ctx = await context(args, { ...opts, env, io });
   const centre = centreByKey(ctx.register, args.centre);
+  if (centre.kind === 'home') refuse('register-home', `${centre.key} is the home centre: centres new has no path for it`);
   const t = (opts.makeTransports || (c => defaultNewTransports(c, { env, inspect: opts.inspect })))(centre);
   return COMMANDS[args.command](ctx, centre, t);
 }

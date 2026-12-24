@@ -135,7 +135,7 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
 // A synthetic address for the invented learner (no real address: the reserved .invalid name).
 export const proofEmail = key => ['preuve', `${key}.invalid`].join(String.fromCharCode(64));
 
-export async function runProof({ centre, t, sheet, sheetSha256, reference, ceiling, digests, steps, commit }) {
+export async function runProof({ centre, t, sheet, sheetSha256, reference, ceiling, digests, steps, commit, needle }) {
   const lines = [], failed = [];
   const line = (ok, text) => {
     if (ok === true) lines.push(`OK    ${text}`);
@@ -152,7 +152,6 @@ export async function runProof({ centre, t, sheet, sheetSha256, reference, ceili
   line(dd.length === 0, `nine digests equal a clean build at ${ceiling}${dd.length ? ` (${dd[0]})` : ''}`);
   // Database: facts
   const local = !t.platform;
-  const needle = local ? '.local.invalid/' : centre.supabase_ref;
   const f = JSON.parse(db.read(factsSql({ reference, vaultNeedle: needle })));
   line(f.accounts === 1 && f.profiles.all === 1 && f.profiles.director === 1, 'exactly one account and one profile, a director');
   const busy = Object.entries(f.business).filter(([, n]) => n !== 0).map(([k]) => k);

@@ -23,6 +23,9 @@ const SUBJECT = { invite: 'mailer_subjects_invite', magic_link: 'mailer_subjects
 const CONTENT = { invite: 'mailer_templates_invite_content', magic_link: 'mailer_templates_magic_link_content', confirmation: 'mailer_templates_confirmation_content', recovery: 'mailer_templates_recovery_content' };
 
 export function siteUrl(centre) {
+  // A private local stack has no address: a name that can never resolve stands for it (tests only).
+  const target = parseTarget(centre.supabase_ref);
+  if (target.kind === 'local') return `https://${target.stack.toLowerCase().replace(/[^a-z0-9-]/g, '-')}.local.invalid`;
   if (!centre.url) refuse('register-url', `the register line of ${centre.key} has no address yet; the Auth settings need it`);
   const u = new URL(centre.url);
   if (u.protocol !== 'https:' || u.pathname !== '/' || u.search || u.hash) refuse('register-url', 'a centre address is https://<host> with no path');
