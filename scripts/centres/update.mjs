@@ -271,9 +271,9 @@ async function cmdAfterMerge(loaded, ctx) {
 }
 
 // U9: the function, per centre in the same order. A platform write: no dry form; its target check is
-// the register line, the token's reach, a read of the mark through the same reference immediately
-// before, and the typed key; the version is read back after (plan « Platform writes », test
-// platform-target-u9).
+// the register line, the mark through the centre's own reference, the token's reach, the mark again
+// immediately before, and the typed key; the version is read back after (plan « Platform writes »,
+// test platform-target-u9).
 async function cmdFunction(loaded, ctx) {
   const { io, makeTransports, dir } = ctx;
   if (!loaded.approval.function) refuse('approval-function', 'the approval does not name a function to deploy');
@@ -282,13 +282,23 @@ async function cmdFunction(loaded, ctx) {
   const done = [];
   for (const [i, centre] of loaded.order.entries()) {
     const t = makeTransports(centre);
-    if (!t.platform) refuse('platform-local', `${centre.key}: no platform to deploy to`);
-    assertRegisterState(centre, 'live');
-    assertTokenReach(await t.platform.listProjects(), allowed, 'approval');
-    const before = await t.platform.functionVersion(slug);
-    // Immediately before the call: the mark through the same reference.
-    assertMark(parseMark(t.db.read(MARK_SQL)), { key: centre.key, state: 'live' });
-    await confirmKey(io, centre.key, `the deployment of ${slug}`);
+    let before;
+    try {
+      if (!t.platform) refuse('platform-local', `${centre.key}: no platform to deploy to`);
+      // The target checks that need no platform request come first: the register line, then the mark
+      // through this centre's own database reference. A mismatch records no platform request at all.
+      assertRegisterState(centre, 'live');
+      assertMark(parseMark(t.db.read(MARK_SQL)), { key: centre.key, state: 'live' });
+      assertTokenReach(await t.platform.listProjects(), allowed, 'approval');
+      before = await t.platform.functionVersion(slug);
+      // Immediately before the call: the mark again, through the same reference, and the typed key.
+      assertMark(parseMark(t.db.read(MARK_SQL)), { key: centre.key, state: 'live' });
+      await confirmKey(io, centre.key, `the deployment of ${slug}`);
+    } catch (error) {
+      if (!done.length) throw error;
+      io.log(`FAIL  ${centre.key}: ${error.message}; nothing was sent to it. Upgraded: ${done.join(', ')}; not touched: ${loaded.order.slice(i + 1).map(c => c.key).join(', ') || 'none'}`);
+      return 5;
+    }
     try { await t.platform.deployFunction(slug); } catch (error) {
       const now = await t.platform.functionVersion(slug).catch(() => null);
       io.log(`FAIL  ${centre.key}: ${error.message}; it runs version ${now ? now.version : 'unknown'} (before: ${before.version}). Upgraded: ${done.join(', ') || 'none'}; not touched: ${loaded.order.slice(i + 1).map(c => c.key).join(', ') || 'none'}`);

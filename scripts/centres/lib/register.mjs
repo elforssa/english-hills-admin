@@ -113,7 +113,7 @@ export function centreByKey(register, key) {
   return centre;
 }
 
-// The order of an update (D13): the demonstration centre, then English Hills, then each client in
+// The order of an update (D13): the demonstration centre, then the home centre, then each client in
 // register order. Only `live` centres take part; centres in `setup` are left aside and reported.
 const KIND_ORDER = { demo: 0, home: 1, client: 2 };
 export function updateOrder(register) {

@@ -97,11 +97,11 @@ export function makeWrapper({ migrationFile, pre, post, probes = '', expect = 'l
   const prev = before.at(-1);
   if (String(pre.ceiling) !== prev.version) refuse('digests-ceiling', `the pre-image is at ${pre.ceiling}, the previous ceiling is ${prev.version}`);
   if (String(post.ceiling) !== version) refuse('digests-ceiling', `the post-image is at ${post.ceiling}, the migration is ${version}`);
-  if (probes && (!/R2_POST_/.test(probes) || /^\s*(begin|commit|rollback)\s*;/im.test(probes) || /\{\{/.test(probes))) refuse('probes-form', 'probes raise R2_POST_* errors and hold no transaction statement');
+  if (probes && (!/R2_POST_/.test(probes) || /(^|;)\s*(begin|commit|rollback|start\s+transaction)\s*;/im.test(probes) || /\{\{/.test(probes))) refuse('probes-form', 'probes raise R2_POST_* errors and hold no transaction statement');
   const body = migrationBody(text);
   let tag;
   do { tag = `centres_file_${randomBytes(6).toString('hex')}`; } while (text.includes(tag));
-  for (const t of ['$centres_handshake$', '$centres_pre$', '$centres_post$', '$centres_dry$']) if (text.includes(t) || probes.includes(t)) refuse('migration-form', `the migration holds ${t}`);
+  for (const t of ['$centres_handshake$', '$centres_pre$', '$centres_ledger$', '$centres_post$', '$centres_dry$']) if (text.includes(t) || probes.includes(t)) refuse('migration-form', `the migration holds ${t}`);
   if (text.includes('{{') || probes.includes(PLACEHOLDER)) refuse('migration-form', 'the migration holds « {{ »');
   const md5 = mine.md5, blob = gitBlob(buf);
   const ledgerRows = before.map(r => `${r.version}:${r.name}`);
@@ -151,13 +151,20 @@ ${digestChecks(pre.digests, 'R2_PRE_DIGEST')}
 end $centres_pre$;
 -- §4 migration ${version}_${name}, verbatim
 ${body}
--- §5 ledger row
-insert into supabase_migrations.schema_migrations (version, name, statements, created_by)
-select ${lit(version)}, ${lit(name)}, array[$${tag}$${text}$${tag}$], created_by
-from supabase_migrations.schema_migrations where version = ${lit(prev.version)};
+-- §5 ledger row; created_by copied from row ${prev.version} where the ledger has that column
+-- (a hosted ledger has it; a ledger written by the local CLI does not)
+insert into supabase_migrations.schema_migrations (version, name, statements)
+values (${lit(version)}, ${lit(name)}, array[$${tag}$${text}$${tag}$]);
+do $centres_ledger$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'supabase_migrations'
+             and table_name = 'schema_migrations' and column_name = 'created_by') then
+    execute 'update supabase_migrations.schema_migrations set created_by = (select p.created_by from supabase_migrations.schema_migrations p where p.version = ''${prev.version}'') where version = ''${version}''';
+  end if;
+end $centres_ledger$;
 -- §6 postconditions
 do $centres_post$
-declare v jsonb;
+declare v jsonb; v_same boolean;
 begin
   if (select count(*) from supabase_migrations.schema_migrations) <> ${before.length + 1} then
     raise exception 'R2_POST_LEDGER: the ledger does not hold one more row' using errcode = 'P0001';
@@ -166,9 +173,12 @@ begin
                  and array_length(statements, 1) = 1 and md5(statements[1]) = ${lit(md5)}) then
     raise exception 'R2_POST_MD5: the stored text is not the reviewed file' using errcode = 'P0001';
   end if;
-  if (select created_by from supabase_migrations.schema_migrations where version = ${lit(version)})
-     is distinct from (select created_by from supabase_migrations.schema_migrations where version = ${lit(prev.version)}) then
-    raise exception 'R2_POST_CREATED_BY: created_by was not copied from row ${prev.version}' using errcode = 'P0001';
+  if exists (select 1 from information_schema.columns where table_schema = 'supabase_migrations'
+             and table_name = 'schema_migrations' and column_name = 'created_by') then
+    execute 'select (select created_by from supabase_migrations.schema_migrations where version = ''${version}'') is not distinct from (select created_by from supabase_migrations.schema_migrations where version = ''${prev.version}'')' into v_same;
+    if not v_same then
+      raise exception 'R2_POST_CREATED_BY: created_by was not copied from row ${prev.version}' using errcode = 'P0001';
+    end if;
   end if;
   if (select count(*) from centre_security.deployment where centre_key = '${PLACEHOLDER}' and state = '${expect}') <> 1 then
     raise exception 'R2_POST_MARK: the mark changed' using errcode = 'P0001';

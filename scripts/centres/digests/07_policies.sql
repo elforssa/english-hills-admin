@@ -14,7 +14,7 @@ with app as (
 items as (
   select format('%I.%I.%I', n.nspname, c.relname, pol.polname) as k,
     concat_ws('|', pol.polcmd::text, pol.polpermissive::text,
-      (select string_agg(case when r = 0 then 'public' else pg_get_userbyid(r) end, ',' order by 1) from unnest(pol.polroles) r),
+      (select string_agg(x, ',' order by x collate "C") from (select case when r = 0 then 'public' else pg_get_userbyid(r) end as x from unnest(pol.polroles) r) roles),
       coalesce(pg_get_expr(pol.polqual, pol.polrelid), ''), coalesce(pg_get_expr(pol.polwithcheck, pol.polrelid), '')) as v
   from pg_policy pol join pg_class c on c.oid = pol.polrelid join pg_namespace n on n.oid = c.relnamespace
   where n.oid in (select oid from app) or n.nspname = 'storage'

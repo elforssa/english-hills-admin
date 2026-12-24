@@ -106,11 +106,16 @@ export const AUTH_TEMPLATE_FIELDS = Object.freeze([
   'mailer_subjects_magic_link', 'mailer_templates_magic_link_content',
   'mailer_subjects_recovery', 'mailer_templates_recovery_content',
 ]);
+const remoteRef = ref => {
+  const target = parseTarget(ref);
+  if (target.kind !== 'remote') refuse('platform-local', `${target.label}: platform calls exist for hosted projects only`);
+  return target.ref;
+};
 // The request each platform read sends: pure, tested against recorded shapes, no network.
 export const platformRequests = Object.freeze({
   listProjects: () => ({ method: 'GET', path: '/v1/projects' }),
-  functionVersion: (ref, slug) => ({ method: 'GET', path: `/v1/projects/${parseTarget(ref).ref}/functions/${encodeURIComponent(slug)}` }),
-  authConfig: ref => ({ method: 'GET', path: `/v1/projects/${parseTarget(ref).ref}/config/auth` }),
+  functionVersion: (ref, slug) => ({ method: 'GET', path: `/v1/projects/${remoteRef(ref)}/functions/${encodeURIComponent(slug)}` }),
+  authConfig: ref => ({ method: 'GET', path: `/v1/projects/${remoteRef(ref)}/config/auth` }),
 });
 // The fingerprint of the four templates and four subjects, from the Auth settings read back.
 export function authTemplatesSha256(config) {
@@ -128,7 +133,7 @@ export const pickProjects = body => {
 
 export function platformTransport(ref, { env = process.env, fetchImpl = globalThis.fetch, cli } = {}) {
   const target = parseTarget(ref);
-  if (target.kind !== 'remote') refuse('platform-local', `${target.label}: platform calls exist for hosted projects only`);
+  remoteRef(ref);
   const token = env.SUPABASE_ACCESS_TOKEN;
   if (!token) refuse('token-missing', 'SUPABASE_ACCESS_TOKEN is not set');
   async function get(req) {
