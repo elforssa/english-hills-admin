@@ -1,4 +1,4 @@
-> **Status: APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-12-23, at head `5b521d6416bf6d1439193d0d9e73d720129a018e`, in the owner's words « Approve as recommended », D1–D15 = A; see the [approval record](#approval-record)). Revision NCS-r3, reviewed READY FOR FINAL REVIEW on that head after two rounds of corrections (what changed [in NCS-r2](#what-changed-in-ncs-r2) and [in NCS-r3](#what-changed-in-ncs-r3)); six review notes are bound to the implementation ([review notes](#review-notes-carried-into-the-contract)). Written from `origin/main` `0430f79f684b65ef3087a786ec7eb50dacdde45f` by the architecture session. **Not implemented;** no implementation, migration 150, Production read, backup, release, account, purchase, creation of a centre or merge is approved: each still needs the owner's own explicit approval.
+> **Status: APPROVED, ARCHITECTURE ONLY** (Maroine, 2026-12-23, at head `5b521d6416bf6d1439193d0d9e73d720129a018e`, in the owner's words « Approve as recommended », D1–D15 = A; see the [approval record](#approval-record)). Revision NCS-r3, reviewed READY FOR FINAL REVIEW on that head after two rounds of corrections (what changed [in NCS-r2](#what-changed-in-ncs-r2) and [in NCS-r3](#what-changed-in-ncs-r3)); six review notes are bound to the implementation ([review notes](#review-notes-carried-into-the-contract)). Written from `origin/main` `0430f79f684b65ef3087a786ec7eb50dacdde45f` by the architecture session. **Pull request 1 implemented** (migration 150, the mark and the receipt rule) in [PR #271](https://github.com/elforssa/english-hills-admin/pull/271), not yet reviewed, merged or released ([implementation record](#implementation-record--pull-request-1-migration-150)); pull requests 2–4 not started. The owner approved starting the build on 2026-12-24 (« Start both », building only); no merge, release of migration 150, enrolment, Production read, backup, account, purchase or creation of a centre is approved: each still needs the owner's own explicit approval.
 
 # Owner summary
 
@@ -728,3 +728,141 @@ The ten [stop conditions](#stop-conditions) above. Also stop and return to the o
 ### Docs and status reporting
 
 Each pull request adds its implementation record to this plan (what was built, deviations, changed assertions in existing tests and whether any now checks less, rehearsal outputs as counts and fingerprints) and reports with the [implementation handoff](../../../AGENTS.md#implementation-handoff) fields. Planned, implemented, merged, released and verified stay distinct states; a gate's record is written only after its own checks.
+
+## Implementation record — pull request 1 (migration 150)
+
+**State:** implemented in [PR #271](https://github.com/elforssa/english-hills-admin/pull/271), branch `claude/feat-centre-mark-150-1346ad`, based on `origin/main` `d1b7dd3463406de025d4176a2291bcceb54a3744`. Not reviewed, merged or released; migration 150 has been applied to private local databases only. Gate G1 (release of 150) and the enrolment of English Hills each need the owner's separate approval. No Production access of any kind was used.
+
+### What was built
+
+- `supabase/migrations/150_centre_deployment_mark.sql` — in one transaction:
+  - **Preconditions:** schema `centre_security` exists (from 147); table `centre_security.deployment` and both functions are absent; the counted tables exist. An existing `receipts_number_required` must be exactly `CHECK ((receipt_number IS NOT NULL))` and validated, otherwise 150 stops.
+  - **Receipt rule (D12):** when the rule is missing, `public.receipts` is locked and unnumbered receipts are counted. If there is any, the migration raises `Migration 150: N receipt(s) without a number; nothing was changed` (SQLSTATE 55000, with a hint); otherwise it adds the check. No row is rewritten or deleted.
+  - **The mark (D5):** a single-row table `centre_security.deployment` with `centre_key`, `state` (`live`/`setup`), `sheet_sha256`, `steps` (JSON array), `opened_at` and `sealed_at`. RLS is on with no policy, and every privilege is revoked from `public`, `anon`, `authenticated` and `service_role`. The starting row is `live` without a key.
+  - **The guard:** `centre_security.guard_deployment()` (security definer, fixed `search_path`), with a helper `centre_security.step_ok(jsonb)`. Two triggers, a row trigger before update or delete and a statement trigger before truncate, both **`ENABLE ALWAYS`**, so they also fire under `session_replication_role = replica`.
+  - **Allowed transitions:**
+    - enrol: `live`, no key → `live` with a key;
+    - open: `live`, no key → `setup` with key, sheet digest and no step, only on an empty database;
+    - progress: exactly one appended step;
+    - seal: → `live` with zero or one new step (**note 6:** the last step and the seal in one update).
+  - **Refused:** everything else, including delete, truncate, a change of id, key, sheet or opening time, a change or removal of a recorded step, two steps at once, and a step record alone once `live`. Every message starts with « centre mark: ».
+  - **Emptiness check:** it counts `auth.users`, `profiles`, `students`, `groups`, `enrollments`, `charges`, `receipts`, and any receipt counter whose `last_value` is above 1. The refusal names every busy item.
+  - **Post-conditions:** the starting mark, two triggers in state `A`, the rule, and no API privilege.
+- `scripts/rollback/150_centre_deployment_mark_restore.sql`:
+  - **Refuses** a partly present mark, a mark in `setup`, and a table carrying any other trigger.
+  - **When nothing is left** of the mark, it is a no-op with a notice.
+  - **Otherwise** it prints the mark, then drops the table and both functions.
+  - **It keeps** the schema (147's) and `receipts_number_required` (Production had the rule before 150, from Batch E D1; the restore returns 149 plus the rule, as the contract requires). It leaves ledger row 150 in place, as earlier restores do.
+- `supabase/manual/centre_mark_enrol.sql` — **note 4: one file holding both forms**, selected by `centre_mark.dry_run` (`on` = dry form, ends with `DRYRUN_OK centre mark enrolment key=home state=live` and rolls back; `off` = real form). The key parameter must be `home`: the file enrols English Hills only. Its handshake checks:
+  - the ledger ceiling is 150 and row 150 is present;
+  - the mark is exactly the starting row;
+  - the guard has two ALWAYS triggers;
+  - the rule is present.
+  A second run is refused by the handshake.
+- `scripts/test-centre-mark.sql` — a rollback-only CI suite (sql-and-concurrency shard), in five sections:
+  - A: catalogue and privileges.
+  - B: the rule, including an unnumbered insert with the numbering trigger off, refused in both modes.
+  - C: the starting mark.
+  - D: every refusal on the starting mark, including opening with a row in each of the eight counted items.
+  - E: every path (enrol; open → progress → seal with the last step; seal without a step) and every refusal after each, run once with triggers on and once with `session_replication_role = replica`.
+- `scripts/test-centre-mark-150-upgrade.mjs` — the 149 → 150 rehearsal (CI shard `upgrades-from-129-to-141`, after the 149 lane), in three parts:
+  - **Repository scan.**
+  - **Empty database (A1–A4).**
+  - **Database with rows (B1–B4).**
+  Its results are listed under Rehearsal below.
+- **Wiring:**
+  - `.github/workflows/verify.yml`: one step in the upgrade shard, and one line at the head of the rollback-only regression step.
+  - `package.json`: `test:centre-mark-upgrade-local`.
+- `scripts/test-anon-privileges.sql` gains section G:
+  - no privilege for `public`, `anon`, `authenticated` or `service_role` on the schema, the table, its columns or either function;
+  - `anon` and `authenticated` selects are refused.
+
+### Deviations from the plan's text
+
+1. **Schema reused.** `centre_security` already exists from migration 147 (identity helpers, no API privilege). 150 adds into it and does not create it. Its precondition checks that the schema is present and that the new objects are absent.
+2. **The 147 restore is refused while the mark exists.** Its plain `drop schema centre_security` fails, because the mark depends on the schema. Restores run newest first, so this is the intended order. The rehearsal (A2) proves the refusal, with the catalogue unchanged.
+3. **The 150 restore drops the mark as a whole** (table and both functions). The scan exempts that file by name; no other file may drop or alter the guard.
+4. **The restore refuses `setup`:** a half-built centre is never silently reduced to 149.
+5. **The guard stamps `opened_at` and `sealed_at` itself** (`now()`); the caller cannot choose them.
+6. **Step record form:** exactly `{name, at, commit}`. The name is 1–40 characters of `[A-Za-z0-9_.-]`, `commit` is 40 lowercase hexadecimal characters, and `at` is a time.
+7. **Counter item:** the emptiness check counts every receipt-number series whose `last_value` is above 1, whatever its prefix.
+8. **Concurrency test:** a committed bare receipt cannot exist under a validated rule. Around each such insert the test drops the rule, then re-adds it `NOT VALID`; new unnumbered rows are still refused. It validates the rule again in its clean-up.
+9. **Kit comparison:** a dump restored through `restore_all.sh` gives an explicit owner-only ACL back as `NULL`, which is equivalent. The kit picture normalises both with `acldefault`, and a separate check proves no API privilege after the restore. The kit itself is unchanged.
+10. **Unchanged after checking:**
+    - the policy-manifest and receptionist-classification fixtures: the mark adds no policy and no public function executable by `authenticated` (classification still 225 functions, 63 policies);
+    - `scripts/lib/upgrade-ceiling.sql`: it reads the ceiling from the repository.
+11. **Outside the manifest:**
+    - `docs/ai/OWNER_DECISIONS.md` gains the item 4 approval line with D1–D15, which was missing, as the brief asked;
+    - `package.json` gains one script line.
+12. **Follow-up, not changed:** `supabase/manual/batch_e_d1_reverse.sql` (Batch E D1's reverse) drops `receipts_number_required` and nulls the EH-HIST numbers. After 150 that would remove a rule the migration now owns. It is outside the manifest; the owner should decide whether to retire it or mark it « before 150 only ».
+
+### Scan of finding 7, repeated
+
+Inserts into `public.receipts` without `receipt_number` while the numbering trigger is off or triggers are off:
+
+- **At the current ceiling, fixed:**
+  - `scripts/test-finance-batch-e.sql` (historical-numbering block);
+  - `scripts/test-finance-batch-e-concurrency.py` (bare receipts);
+  - `scripts/test-enrollment-at-payment.sql` (historical receipts);
+  - `scripts/test-enrollment-group-consistency.sql` (C5 setup).
+- **Retired, comment added:** `scripts/generate-payment-tracking-sql.mjs`. It already exits at start, since Batch E.
+- **Older ceilings, not affected:**
+  - `scripts/fixtures/lists-149-synthetic-rows.sql` (loaded at 148);
+  - `scripts/test-egc-upgrade.mjs` (119);
+  - `scripts/test-enrollment-at-payment-upgrade.mjs` (126);
+  - `scripts/test-receipt-settings-148-upgrade.mjs` (147 → 148).
+- **Not affected, numbering trigger on:**
+  - `test-desk-payments.sql`, `test-receipt-charge-payments.sql`;
+  - the `test-premium-retirement-*` suites;
+  - `test-receipt-prefix-concurrency.py`, `test-receipt-school-year-migration.sh`, `test-receipt-settings-148.sql`;
+  - `rollback/125`.
+- **Manual file:** `supabase/manual/batch_e_d1_reverse.sql` (deviation 12).
+
+### Changed assertions in existing tests
+
+Each edit only supplies a receipt number, or lifts the rule for a sanctioned historical insert and puts it back. None removes or weakens an assertion. Each `main` version fails at 150, and each edited version passes locally.
+
+| Test | Edit | `main` at 150 |
+| --- | --- | --- |
+| `test-finance-batch-e.sql` | drop the rule before the historical-numbering insert, re-add it after the sanctioned delete | fails, check violation at line 168 |
+| `test-finance-batch-e-concurrency.py` | drop / re-add `NOT VALID` around each bare insert; validate in clean-up | fails on the first bare insert |
+| `test-enrollment-at-payment.sql` | historical receipts get `EAP-TEST-HIST-0001…0006` | fails at line 473 |
+| `test-enrollment-group-consistency.sql` | C5 receipt gets `EGC-TEST-HIST-0001` | « expected P0001 /C5…/, got 23514 » |
+| `generate-payment-tracking-sql.mjs` | comment only | (retired) |
+
+### Rehearsal (private local stack, synthetic data only)
+
+Catalogue fingerprints are the entry count plus the first 16 hexadecimal characters of the SHA-256 of the sorted picture:
+
+| Database | Catalogue |
+| --- | --- |
+| 149, empty | 2981 entries, `627f129e457cb2dc` |
+| 150, empty | 2995 entries, `62557b0d18dd2070` (14 added = the manifest, 0 removed, 0 changed) |
+| after the 150 restore | 2982 entries, `0d785bcc076e76c5` = 149 plus the rule |
+| 149 with rows and Production's rule | 2982 entries, `0d785bcc076e76c5` |
+| 150 with rows | 2995 entries, `62557b0d18dd2070`; public rows of 90 tables unchanged; the existing rule kept, same object |
+| release kit, before dump / after `restore_all.sh` | 2931 `f5903c1b0080b4e2` / 2934 `7bce12410e27ec17`; 3 differences, all storage triggers of a database-only stack, none of 150 |
+
+All of the following pass locally:
+
+- **The repository scan (979 tracked files):** no statement disables the guard, re-enables it without ALWAYS, or replaces or drops it, apart from the 150 restore.
+- **A1:** another definition, or a `NOT VALID` rule, stops 150 and changes nothing.
+- **A2:** apply, then a second apply refused; the 147 restore refused.
+- **A3:** restore, restore again (a no-op), re-apply, and a clean reset all give the same catalogue.
+- **A4:** the restore refuses a mark in `setup`.
+- **B1:** one unnumbered receipt stops 150 with « 1 receipt(s) without a number; nothing was changed ».
+- **B2:** opening is refused with all eight busy items listed, and deletion is refused, with triggers on and with replica.
+- **B3:** the enrolment's dry form, the refusal of another key, the real form (`home|live|0`), and the refused second run.
+- **B4:** the kit restore, the proof, the same mark, the guard still ALWAYS and refusing.
+- **The suites:**
+  - `test-centre-mark.sql` on a fresh 150, both modes;
+  - the four adjusted tests and `test-anon-privileges.sql`;
+  - the receptionist classification;
+  - the premium-retirement 112 → current lane, which now migrates through 150.
+
+### Not verified
+
+- Production and the hosted platform: never touched.
+- The enrolment file's documented transport (`supabase db query --linked`): run with `psql` locally only.
+- The remaining shards are left to GitHub Verify on the exact head.
+- The first real run of 150 (gate G1) and the enrolment of English Hills: not approved.
