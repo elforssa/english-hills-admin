@@ -84,8 +84,8 @@ export default function CatalogueCard() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-48 flex-1">
               <p className="font-medium">{programme.label}
-                {programme.is_default && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">Par défaut</span>}
-                {programme.system_line && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Ligne du système</span>}
+                {programme.is_default && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">Par défaut</span>}
+                {programme.system_line && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Ligne du système</span>}
               </p>
               <p className="text-xs text-muted-foreground">{current?.amount != null ? `Prix ${year} : ${mad(current.amount)}` : `Sans prix pour ${year} : saisie à la main`}</p>
             </div>

@@ -32,7 +32,7 @@ export default function TermsCard() {
         const used = usageText(usage[t.name]);
         return <li key={t.name} className="flex flex-wrap items-center gap-3 py-3" data-testid={`term-${t.name}`}>
           <span className="min-w-40 flex-1"><span className="font-medium">{t.name}</span>
-            {t.is_current && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">En cours</span>}
+            {t.is_current && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">En cours</span>}
             {used && <span className="block text-xs text-muted-foreground">Utilisé : {used}</span>}</span>
           <OrderButtons name={t.name} index={i} count={offered.length} disabled={busy} onMove={move} />
           {!used && <RenameField key={t.name} label="" value={t.name} maxLength={40} disabled={busy} onSave={next => save(t, { name: next }, `Terme renommé : ${next}`)} />}

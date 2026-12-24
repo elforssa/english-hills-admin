@@ -38,7 +38,7 @@ export default function AgeBandsCard() {
         return <li key={b.code} className="py-3" data-testid={`age-band-${b.code}`}>
           <div className="flex flex-wrap items-center gap-3">
             <span className="min-w-48 flex-1"><span className="font-medium">{b.label}</span>
-              {b.is_child && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">Enfant</span>}
+              {b.is_child && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">Enfant</span>}
               <span className="block text-xs text-muted-foreground">{ages(b)}{used ? ` · Utilisée : ${used}` : ''}</span></span>
             <OrderButtons name={b.label} index={i} count={offered.length} disabled={busy} onMove={move} />
             <button type="button" className={smallButton} aria-expanded={expanded} onClick={() => { setOpen(expanded ? null : b.code); admin.clearError(); }}>
