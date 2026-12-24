@@ -996,3 +996,120 @@ Shared files changed in round 1 that pull request 3 builds on: `scripts/centres/
 - The function's deployment input is taken from the CLI's documented behaviour (it bundles the function's folder and what it imports); the CLI's own bundling is not inspected.
 - The other database shards are left to Verify on the exact head.
 - `centres update after-merge` was exercised only through its refusals (it needs a hosting project).
+
+## Implementation record — pull request 3 (`centres new`, `centres repair`, the readiness proof)
+
+**State:** implemented on branch `claude/feat-centres-new-7ba166`, based on `origin/main` `d1b7dd3463406de025d4176a2291bcceb54a3744` with pull request 2's branch (`claude/feat-centres-tools-7bc474` at `5873d72757e75cd79eb7873b01ef0ba02607f3db`, which carries #271) as one first commit marked temporary, to be dropped when pull request 2 is merged. Started before pull request 2's review with the owner's approval; its review may change this work. No pull request is open. Not reviewed, merged or released. Nothing was run against a hosted project; no real token, reference, address, key, person or centre name is in any file; no e-mail was sent. Pull request 2's files were not edited.
+
+### What was built
+
+- **`scripts/centres/reference-settings.json`** — the reference the steps write and the proof compares: API settings, Auth settings (return paths, sign-up off, no automatic confirmation, `smtp_max_frequency` 60, hourly e-mail limit 30), the function (`sendReceiptEmail`, JWT check off, secret `FUNCTION_AUTH_TOKEN`, 32-byte token), the two vault names, the hosting expectations (five required settings for Production only, `CRM_`/`ONLINE_` forbidden, branch `main`), the eight module switches (CRM never on in version 1), the scheduled jobs (intake unscheduled; the two other CRM jobs inactive), the two online programmes, the CRM policy offsets, R13's seven old settings with `removable: false` and the reason, and the proof's pages and headers.
+- **`scripts/centres/schema/sheet.schema.json`, `sheet.example.json`** — the centre sheet (synthetic example: centre `c03`, prefix `CX`, three programmes with their levels, two age bands, two terms, opening hours, five modules, `online: false`, logo `logo.jpg` beside the sheet).
+- **`scripts/centres/steps/`** — `sheet.mjs` (loading and every sheet refusal: form, centre, online, home prefix, home seed value, system line, duplicate, default programme, current term, hours, logo by SHA-256, type and size), `sql.mjs` (the SQL builders: blank precondition, handshake, build file, opening, operator settings, step record, vault, handover, the proof's cancelled transaction, seal; every file ends with `DRYRUN_OK <label>; centre=<key>` and `rollback`, or `commit`; step times are always an exact UTC timestamp, never a word such as `now`), `database.mjs` (mark and ledger reads, the build N2 with its resumption, the one transport that carries a secret: psql standard input locally, the body of one HTTPS request to the platform's query interface for a hosted project), `platform.mjs` (Auth and API request bodies, the Auth templates rendered by `scripts/render-auth-templates.mjs` called unchanged, the platform transport, the target check of a platform write, the read-back), `hosting.mjs` (`check-hosting`, the technical address, the wait for the centre's name, whole-domain cookies).
+- **`scripts/centres/new.mjs`** — `centres new <command> <centre>`: `check` (N1), `build` (N2), `open` (N3), `operator` (N4), `platform` (N5), `email` (N6), `function` (N7), `hosting` (N8), `account` (N9), `handover` and `served` (N10), `address` (N11), `proof` (N12), `seal` (N13), `handed-over` (N14), `next`, and `catch-up` (review note 1). Every database write: register line and fleet ceiling, mark read, the handshake inside the file, dry form, typed key, real form only after its dry form passed in this run. Every platform write: the target check, then the read-back.
+- **`scripts/centres/proof.mjs`** — the readiness proof: one read of the facts (the vault compared inside SQL, never shown), a named check for each of R1–R16, the cancelled transaction (review note 2; counter, rows, activity log and e-mail queue compared before and after), the web checks (sign-in page with the centre's name, logo, protected page, security headers, no whole-domain cookie, the CRM schedulers answer « module off »), the hosting checks, and the line « NOT PROVEN (risk 7) » for the e-mail keys and the access e-mail.
+- **`scripts/centres/repair.mjs`** — `centres repair <centre> --approval <file>`: a sealed centre at the fleet's ceiling; on a hosted project the platform settings again (templates from the identity in the centre's database), the function, a new call token, read back; then the two vault entries under the `live` handshake, dry then real; R16 checked; state record step `repair`.
+- **Tests:** `scripts/test-centres-new-local.mjs` (two private stacks, recorded platform, hosting and web fakes), `scripts/test-centres-secrets.mjs`, `scripts/test-centres-new-browser.mjs` (full private stack, built app, Chromium).
+- **Wiring:** `package.json` gains `test:centres-new-local` (the local test and the secrets test) and `test:centres-new-browser`, next to pull request 2's entries and away from the lines #270 and #271 change. `.github/workflows/verify.yml` is not changed (open question 3).
+
+### Acceptance line 3, test by test
+
+| Acceptance item | Test |
+| --- | --- |
+| Build equivalence holds | `build-equivalence` (ledger equals the repository file by file, nine digests equal a CLI build), `blank-second-run` |
+| `platform-target-n5`, `-n7`, `-repair` record no platform request on a wrong mark, register line or reach | `platform-target-n5`, `platform-target-n7`, `platform-target-repair` (mark of another key, register line in another state, token reaching a second project, mark state checked immediately before, wrong typed key: no write recorded) |
+| The proof's cancelled transaction is refused on a sealed stack and sends no e-mail call | `proof-refused-on-sealed` (no row, no activity-log entry, no queued call) |
+| Every `blank-*` case | `blank-account`, `blank-ledger-foreign`, `blank-ledger-missing`, `blank-ledger-text`, `blank-cli-built`, `blank-killed`, `blank-second-run`, `blank-resume-digests` |
+| `check-hosting` refuses a setting outside Production and a preview deployment | `check-hosting:outside-production`, `check-hosting:preview` (and `:reach`, `:forbidden`, `:missing`, `:branch`, `:ignore-rule`, `:deployment`, `check-hosting-pure`) |
+| `centres repair` on a sealed local stack changes the two vault entries and nothing else; refused in `setup` or with another key | `repair-vault-only` (every table's MD5 compared; only the token entry differs, the address is the same value), `repair-refused-setup`, `platform-target-repair` (another key), `repair-platform` |
+| The proof fails on a whole-domain cookie | `proof-cookie-domain` |
+| A synthetic centre from the example sheet to a passing proof | `whole-centre` (recorded platform: all thirteen steps); the browser test's set-up (local steps, full stack) |
+| Killing after each step and restarting gives the same end state | `interruption` (killed at each step's typed key, then re-run twice; end state equals Flow A: settings, lists, switches, policy, counter, vault address, ledger, digests, jobs, mark), `interrupt-n7-after-platform`, `blank-killed`, seal killed between the database and the register line |
+| Every refusal listed for `centres new` | 82 refusal codes are raised by the new scripts; each is asserted by name in a test (checked by a scan: no code without a test). Cases include `refuse-in-use-fixture`, `refuse-mark-live` (sealed), `refuse-register-home`, the sheet, register, fleet, reach, typed key, dry run, order, platform, hosting, approval and SQL-form refusals |
+| The cancelled receipt is `<prefix>-<year>-00001`, counter unchanged | `proof-cancelled-receipt` |
+| The browser walk-through shows no English Hills value | `test-centres-new-browser` (ten pages, see below) |
+| No marker secret in any output | `test-centres-secrets` S1–S5 |
+| R1–R16 covered line by line | `requirements-R1` … `requirements-R16`: each needs an `OK` line of the proof named for it (R4 also `R4.logo`); R13 needs `WAIT` (below) |
+
+Review note 1's cases: `catch-up-setup-behind` (the wrapper with `setup` expected applies, then the nine digests equal a clean build and the set-up continues), `catch-up-live`, `catch-up-other-key`, `catch-up-blank`, `catch-up-at-ceiling`, and also `catch-up-not-open`, `catch-up-behind-refusal`, `catch-up-wrong-expect`, `catch-up-ceiling`, `catch-up-pre`, `catch-up-post`, `catch-up-step-failed` and the approval refusals.
+
+### Requirements R1–R16
+
+| Line | Named check of the proof |
+| --- | --- |
+| R1 | the eight switches equal the sheet's, CRM off and unavailable |
+| R2 | one current opening-hours policy, the sheet's hours, written by the director (and a booking inside the hours in the cancelled transaction) |
+| R3 | the scheduled jobs equal the expected list (intake unscheduled, the two CRM jobs inactive) |
+| R4 | identity and staff domain equal the sheet, no field equals the home seed; `R4.logo` the logo's fingerprint |
+| R5 | the Auth templates and subjects read back equal the rendering, no home-centre name (recorded platform; `SKIP` on a local stack) |
+| R6 | site and return addresses read back; the hosting's setting names; the public pages on the address (recorded platform and hosting; `SKIP` on a local stack) |
+| R7 | prefix and lines equal the sheet, prefix not `EH`, zero receipts |
+| R8 | `receipts_number_required` exists and is valid |
+| R9 | programmes with levels, age bands and terms equal the sheet exactly |
+| R10 | the four system lines and the history level `CECRL` |
+| R11 | one default programme and one current term, the sheet's |
+| R12 | the two online programmes inactive; no `ONLINE_*` hosting setting |
+| R13 | `WAIT`: the seven rows stay; `new.mjs` refuses `removable: true` while `src/` reads them (`refuse-old-settings-removable`) |
+| R14 | no list holds an item the centre did not choose |
+| R15 | the counter at 0 before the first receipt; with the cancelled transaction, the first receipt is `00001` |
+| R16 | the vault holds the centre's own function address (compared in SQL) and a 32-byte token |
+
+### Deviations from the plan's text
+
+1. **Order of a platform write's target check:** register line, mark, the token's reach, the mark again immediately before, typed key — the order of pull request 2's U9, kept there by the coordinator as a named deviation.
+2. **Local steps.** A local stack has no platform, hosting or address: its steps are N3, N4, N7, N9, N10, N12, N13 (N7 writes only the vault). With recorded platform fakes the local test takes all thirteen steps on a local stack.
+3. **Local addresses** end in `.local.invalid` (the Auth site address and the vault's function address), so a local stack can never call anything.
+4. **`catch-up` takes an approval of its own** (`kind: "catch-up"`, the release, the migration's MD5, the wrapper folder and SHA-256, the two clean-build digest files, the centre with state `setup`). Review note 1 also allows the release's own approval when it names the centre with `setup`; pull request 2's update approval requires every live centre and the state `live`, so that form is not accepted (open question 1).
+5. **`centres repair` renders the Auth templates from the identity in the centre's database** (a repair has no sheet).
+6. **State record step names** are `new:N13`, `new:N14` and `repair` (the state schema's pattern). The seal writes the state record before the register line, so a seal stopped between the two is completed by running `seal` again.
+7. **Hosting expectations are written twice:** in `reference-settings.json` and, from pull request 2, in `status.mjs`, which this pull request does not edit. One source after pull request 2 is merged (follow-up).
+8. **The proof's cancelled transaction** inserts the learner directly as the director (`save_receptionist_student` requires the receptionist role), asks for the receipt e-mail with a synthetic address so the queued e-mail call is proved and then cancelled, and reads `academic_security.today()` and the business date as the owner before acting (not callable as `authenticated`).
+9. **The example sheet writes its e-mail with `\u0040`**, and the tests build addresses at run time, because pull request 2's T8 scan refuses an e-mail pattern under `scripts/centres/`.
+10. **Two refusal branches are preceded by another check:** a missing logo file is refused by the private-path check (`private-path-absent`) before `sheet-logo` « cannot be read »; the SQL builder's logo-bytes check cannot fail on a validated logo. Both are kept as defence; `sheet-logo` is tested by its other branches.
+
+### Changed assertions in existing tests
+
+None. No existing test was changed.
+
+### Local runs (private stacks, synthetic data only)
+
+Three stacks of this session, own `project_id`s and ports, folders outside the checkout: `ncs3a` (database only, empty migrations folder: a reset leaves a blank database), `ncs3b` (database only, migrations 001–150: the clean build), `ncs3c` (full stack with Auth and the API gateway, empty migrations folder, for the browser test). The default stack of the checkout was not touched.
+
+- Build on a blank stack: 150 files in about 10 s; ledger equals the repository; nine digests equal the clean build.
+- `whole-centre` with recorded platform, hosting and web: all thirteen steps, every R line `OK`, R13 `WAIT`, « NOT PROVEN (risk 7) » printed.
+- Cancelled transaction: learner, group, payment recording the enrollment, receipt `CX-<year>-00001`, the e-mail call queued, a booking inside the hours; afterwards counter 0, rows, activity log and queue unchanged.
+- Browser (`ncs3c`, app built with the stack's keys and `NEXT_PUBLIC_SENTRY_DSN` empty, served on `localhost`, every request to another host aborted): the scripts set up and seal the example centre; the director signs in; the dashboard shows the sheet's address and the menu the sheet's logo; the learner form offers only the sheet's programmes and age bands; a desk payment records the enrollment and prints `CX-2026-00001`; « PDF A5 » downloads a PDF named after it; no home-centre identity value, receipt line or `EH-` number on `/login`, the dashboard, `/students/new`, `/receipts/new`, the receipt page, `/settings`, `/students`, `/receipts`, `/groups`, `/placement-tests`; no queued e-mail call.
+
+### What was run, exactly
+
+- `node scripts/test-centres-new-local.mjs` (subject `ncs3a`, reference `ncs3b`) — PASS, 117 tests, 245 s.
+- `node scripts/test-centres-secrets.mjs` (same stacks) — PASS, 5 tests.
+- `node scripts/test-centres-new-browser.mjs` (`ncs3c`, reference `ncs3b`, app on port 3177) — PASS, 5 checks.
+- `node scripts/test-centres-tools.mjs` (pull request 2's T1–T8, whose T7/T8 scans now cover this pull request's files: 33 files) — PASS.
+- `npm test` — PASS (includes `test-script-portability` and `test-local-stack-guard`).
+- `npm run build` with the private stack's keys and empty Sentry values — PASS.
+- `npm run lint` in a plain clone of the branch — PASS, one existing warning in `src/`.
+
+### Not run, and why
+
+- **The existing second-centre check** (`scripts/test-lists-second-centre.sql`) on the new centre: its first assertion counts the home centre's seed lists, so it cannot pass on a centre built from a sheet without changing it, and changing an existing test is a stop condition. The proof's R9/R14, the cancelled payment and the browser walk-through check the same ground (open question 2).
+- **Verify:** no step was added; the three suites run locally only.
+- `npm run test:middleware` and the database shards: no file they test was changed; left to Verify on the exact head.
+
+### Not verified
+
+- **Anything hosted:** the platform paths and answers (`PATCH /v1/projects/{ref}/config/auth`, `PATCH …/postgrest`, `GET`/`POST …/secrets`, `POST …/database/query`, `GET /v1/projects/{ref}`), the function deployment with the pinned CLI, scoped tokens, `set local role authenticated` on a hosted project, and the build on a fresh hosted project. All are built from the suppliers' documentation and tested with recorded answers; their first use is a gate with its own approval.
+- **The e-mail keys and the access e-mail** (risk 7): printed as not proven by the proof.
+
+### Waiting for #270
+
+- **R13**, the deletion of the seven old settings rows: `removable` stays `false` until pull request 3 of item 3(d) is released; a reviewed change then sets it to `true` (`new.mjs` refuses `true` while `src/` reads the keys).
+- **The final acceptance and gate G5.**
+
+### Open questions for the coordinator
+
+1. Should `catch-up` also accept the release's own approval naming the centre with `setup` (review note 1)? That needs pull request 2's approval format to allow a `setup` centre.
+2. The existing second-centre check on a new centre needs its own variant (it presupposes the home lists). Accept the proof and the browser walk-through in its place, or add a variant in a later pull request?
+3. Wire the local suites into Verify (a seventh job is not possible; a step in `sql-and-concurrency` with self-started stacks, as pull request 2 did) or keep them local?
+4. Review note 3 asks the guide page to name the credentials of `centres new` and `centres repair`; the guide is `scripts/centres/README.md`, pull request 2's file, not edited here.
+5. Observed, not changed (`src/` is out of scope): the menu entry « Cours en ligne » shows in a centre without the online add-on.
