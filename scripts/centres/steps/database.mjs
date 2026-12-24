@@ -1,0 +1,117 @@
+// Database reads of `centres new` and `centres repair`, the one transport that carries a secret, and the
+// build (N2). Plan NCS-r3, « The build (N2) », « Secrets », security point 4, stop condition 6.
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { refuse } from '../lib/register.mjs';
+import { parseTarget, resolveLocal } from '../lib/target.mjs';
+import { PLATFORM_API } from '../lib/transport.mjs';
+import { migrationBody } from '../make-wrapper.mjs';
+import { digestDifferences, readDigests, repoMigrations } from '../status.mjs';
+import { resetLocalDatabase } from '../../lib/local-stack.mjs';
+import { buildFile, stopName } from './sql.mjs';
+
+// ── Reads ─────────────────────────────────────────────────────────────────────
+const exists = (db, regclass) => ['t', 'true'].includes(db.read(`set transaction read only;\nselect to_regclass('${regclass}') is not null;`));
+
+// The whole mark, or null when its table does not exist yet.
+export function readMark(db) {
+  if (!exists(db, 'centre_security.deployment')) return null;
+  const raw = db.read(`set transaction read only;
+select coalesce((select json_build_object('centre_key', centre_key, 'state', state, 'sheet_sha256', sheet_sha256, 'steps', steps)::text from centre_security.deployment), 'null');`);
+  const mark = JSON.parse(raw);
+  if (mark && !Array.isArray(mark.steps)) refuse('mark-unreadable', 'the mark could not be read');
+  return mark;
+}
+export const stepNames = mark => (mark?.steps || []).map(s => s.name);
+
+// The ledger as « version:name:md5 of the single statement » (or « parts »), empty when absent.
+export function readLedgerRows(db) {
+  if (!exists(db, 'supabase_migrations.schema_migrations')) return [];
+  const raw = db.read(`set transaction read only;
+select coalesce(json_agg(version || ':' || coalesce(name, '') || ':' || case when array_length(statements, 1) = 1 then md5(statements[1]) else 'parts' end order by version), '[]'::json)::text from supabase_migrations.schema_migrations;`);
+  return JSON.parse(raw);
+}
+export const accountCount = db => Number(db.read('set transaction read only;\nselect count(*) from auth.users;'));
+export const ledgerCeiling = db => (exists(db, 'supabase_migrations.schema_migrations') ? db.read('set transaction read only;\nselect coalesce(max(version), \'\') from supabase_migrations.schema_migrations;') : '') || null;
+
+// ── The repository's chain ────────────────────────────────────────────────────
+export function chain(dir) {
+  return repoMigrations(dir).map(m => {
+    const text = readFileSync(m.file, 'utf8');
+    return { ...m, text, row: `${m.version}:${m.name}:${m.md5}` };
+  });
+}
+export const markVersion = files => {
+  const f = files.find(m => m.name === 'centre_deployment_mark');
+  if (!f) refuse('mark-migration-missing', 'the repository holds no migration that creates the mark');
+  return f.version;
+};
+
+// ── The one transport that carries a secret ───────────────────────────────────
+// The SQL holding the call token never goes to a file or a command line: on psql's standard input for a
+// local stack, in the body of one HTTPS request to the platform's query interface (the interface
+// `supabase db query --linked` uses) for a hosted project. Only the name of the check that stopped it
+// is returned, never the text.
+export async function runSecretSql(ref, sql, { env = process.env, inspect, fetchImpl = globalThis.fetch } = {}) {
+  const target = parseTarget(ref);
+  if (target.kind === 'local') {
+    const stack = resolveLocal(target, { env, inspect });
+    const r = spawnSync('psql', ['-X', '-qAt', '-h', '127.0.0.1', '-p', stack.dbPort, '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'],
+      { input: sql, encoding: 'utf8', env: { ...env, PGPASSWORD: 'postgres', PGOPTIONS: '' }, maxBuffer: 16 * 1024 * 1024, timeout: 300000 });
+    return { status: r.status, stop: r.status === 0 ? null : stopName(`${r.stdout}\n${r.stderr}`) };
+  }
+  if (!env.SUPABASE_ACCESS_TOKEN) refuse('token-missing', 'SUPABASE_ACCESS_TOKEN is not set for the hosted project');
+  let res;
+  try {
+    res = await fetchImpl(`${PLATFORM_API}/v1/projects/${target.ref}/database/query`, {
+      method: 'POST', headers: { Authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ query: sql }),
+    });
+  } catch { refuse('platform-unreachable', 'the platform could not be reached'); }
+  const text = await res.text().catch(() => '');
+  return { status: res.ok ? 0 : 1, stop: res.ok ? null : stopName(text) };
+}
+
+// ── N2: the build ─────────────────────────────────────────────────────────────
+// The reference is a private local stack (never a centre) that the build resets through the local stack
+// guard to the version it must compare with: the file before a resumption, the ceiling at the end.
+export function referenceDigests(refName, version, { env = process.env, inspect, databaseTransport } = {}) {
+  const target = parseTarget(refName);
+  if (target.kind !== 'local') refuse('reference-not-local', 'the clean build is a private local stack');
+  const stack = resolveLocal(target, { env, inspect });
+  const db = databaseTransport(refName, { env, inspect });
+  if (ledgerCeiling(db) !== version) {
+    resetLocalDatabase(['--version', version, '--no-seed'], { root: stack.root, stdio: 'pipe', env: { ...env, HILLS_LOCAL_STACK: target.stack, HILLS_LOCAL_STACK_VERIFIED: '', SUPABASE_TELEMETRY_DISABLED: '1' }, ...(inspect ? { inspect } : {}) });
+  }
+  if (ledgerCeiling(db) !== version) refuse('reference-ledger', `the clean build could not be brought to ${version}`);
+  return readDigests(db);
+}
+
+export async function build({ db, files, io, referenceAt, ceiling }) {
+  const mv = markVersion(files);
+  const upTo = files.filter(f => Number(f.version) <= Number(ceiling));
+  if (!upTo.length || upTo.at(-1).version !== ceiling) refuse('ceiling', `the repository holds no migration ${ceiling}`);
+  if (accountCount(db) !== 0) refuse('blank-account', 'the database holds an account; it is not blank');
+  const rows = readLedgerRows(db);
+  const k = rows.length;
+  if (rows.some((r, i) => r !== upTo[i]?.row)) refuse('blank-ledger', 'the ledger is not an exact beginning of the repository (another shape, a foreign or missing row, or a row that is not its file)');
+  if (k > 0 && k < upTo.length) {
+    const dd = digestDifferences(readDigests(db), referenceAt(upTo[k - 1].version));
+    if (dd.length) refuse('blank-resume-digests', `the database stopped at ${upTo[k - 1].version} differs from a clean build stopped there: ${dd[0]}`);
+    io.log(`N2 resumes after ${upTo[k - 1].version}: the ledger is an exact beginning and the nine digests equal a clean build stopped there`);
+  }
+  let applied = 0;
+  for (let i = k; i < upTo.length; i++) {
+    const f = upTo[i];
+    const body = migrationBody(f.text);
+    const r = db.run(buildFile({ version: f.version, name: f.name, text: f.text, body, expected: upTo.slice(0, i).map(x => x.row), markAllowed: Number(f.version) > Number(mv) }));
+    if (r.status !== 0) refuse('build-file', `migration ${f.version}_${f.name} did not apply (${stopName(r.stderr)}); stop condition 1: report it`);
+    applied++;
+  }
+  const after = readLedgerRows(db);
+  if (after.length !== upTo.length || after.some((r, i) => r !== upTo[i].row)) refuse('build-ledger', 'after the build the ledger does not equal the repository file by file');
+  const dd = digestDifferences(readDigests(db), referenceAt(ceiling));
+  if (dd.length) refuse('build-digests', `the nine digests differ from a clean build at ${ceiling}: ${dd.join('; ')} (stop condition 2)`);
+  io.log(`N2 build: ${applied} migration(s) applied (${k} already there); ledger 001–${ceiling} equals the repository file by file; nine digests equal a clean build`);
+  return { applied, already: k };
+}

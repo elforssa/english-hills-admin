@@ -1,0 +1,116 @@
+{
+  "$comment": "The centre sheet (plan NCS-r3, « The register and the centre sheet »): what a centre told the supplier, filled in by the owner at N0 and kept in the private folder with the logo file. No secret, and no person's name, e-mail or phone number: the contact details are the centre's own, as printed on its receipts. new.mjs adds the rules a schema cannot say (no value of the home centre's starting rows, the default programme and the current term among the lists, the logo's fingerprint and size).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "centre_key", "identity", "staff_email_domain", "logo", "receipt", "programmes", "default_programme", "age_bands", "terms", "current_term", "opening_hours", "modules", "online"],
+  "properties": {
+    "version": { "const": 1 },
+    "centre_key": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,15}$" },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "short_name", "tagline", "email", "phone1", "phone2", "whatsapp", "address", "city", "hours_text", "website", "facebook", "instagram"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^\\S(.{0,118}\\S)?$" },
+        "short_name": { "type": "string", "pattern": "^\\S(.{0,38}\\S)?$" },
+        "tagline": { "type": "string" },
+        "email": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" },
+        "phone1": { "type": "string" },
+        "phone2": { "type": "string" },
+        "whatsapp": { "type": "string" },
+        "address": { "type": "string" },
+        "city": { "type": "string" },
+        "hours_text": { "type": "string" },
+        "website": { "type": "string" },
+        "facebook": { "type": "string" },
+        "instagram": { "type": "string" }
+      }
+    },
+    "staff_email_domain": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$" },
+    "logo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "mime", "sha256"],
+      "properties": {
+        "file": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$" },
+        "mime": { "enum": ["image/png", "image/jpeg"] },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number_prefix", "header_line1", "header_line2"],
+      "properties": {
+        "number_prefix": { "type": "string", "pattern": "^[A-Z][A-Z0-9]{1,5}$" },
+        "header_line1": { "type": "string" },
+        "header_line2": { "type": "string" }
+      }
+    },
+    "programmes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "audience", "dates_required", "individual", "crm_selectable", "enrollable", "levels"],
+        "properties": {
+          "label": { "type": "string" },
+          "audience": { "enum": ["enfants", "ados", "adultes", "tous"] },
+          "dates_required": { "type": "boolean" },
+          "individual": { "type": "boolean" },
+          "crm_selectable": { "type": "boolean" },
+          "enrollable": { "type": "boolean" },
+          "levels": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        }
+      }
+    },
+    "default_programme": { "type": "string" },
+    "age_bands": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "min_age", "max_age", "is_child"],
+        "properties": {
+          "label": { "type": "string" },
+          "min_age": { "type": "integer" },
+          "max_age": { "type": "integer" },
+          "is_child": { "type": "boolean" }
+        }
+      }
+    },
+    "terms": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "current_term": { "type": "string" },
+    "opening_hours": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["1", "2", "3", "4", "5", "6", "7"],
+      "properties": {
+        "1": { "$ref": "#/$defs/day" },
+        "2": { "$ref": "#/$defs/day" },
+        "3": { "$ref": "#/$defs/day" },
+        "4": { "$ref": "#/$defs/day" },
+        "5": { "$ref": "#/$defs/day" },
+        "6": { "$ref": "#/$defs/day" },
+        "7": { "$ref": "#/$defs/day" }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "items": { "enum": ["dismissal", "teacher_portal", "family_portal", "messages", "assessments", "certificates", "portfolios"] }
+    },
+    "online": { "type": "boolean" }
+  },
+  "$defs": {
+    "day": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "items": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+      }
+    }
+  }
+}

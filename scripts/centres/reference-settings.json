@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "description": "The platform and database settings every client or demonstration centre must have (plan NCS-r3, « The parts », N4, N5, N6, N8, the readiness proof). No secret and no value of any real centre. A change here is a reviewed change of release tooling (Tier 3).",
+  "api": {
+    "max_rows": 1000,
+    "db_schema": "public,graphql_public",
+    "db_extra_search_path": "public,extensions"
+  },
+  "auth": {
+    "redirect_paths": ["/login/callback", "/inscription-compte"],
+    "disable_signup": false,
+    "mailer_autoconfirm": false,
+    "smtp_max_frequency": 60,
+    "rate_limit_email_sent": 30
+  },
+  "function": {
+    "slug": "sendReceiptEmail",
+    "verify_jwt": false,
+    "path": "/functions/v1/sendReceiptEmail",
+    "secret_names": ["FUNCTION_AUTH_TOKEN"],
+    "owner_secret_names": ["RESEND_API_KEY", "RESEND_FROM_ADDRESS"],
+    "token_bytes": 32
+  },
+  "vault": {
+    "url_name": "receipt_webhook_url",
+    "token_name": "receipt_webhook_token"
+  },
+  "hosting": {
+    "required": ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "RESEND_API_KEY", "RESEND_FROM_ADDRESS"],
+    "optional": ["NEXT_PUBLIC_SENTRY_DSN", "SENTRY_DSN"],
+    "forbidden_prefixes": ["CRM_", "ONLINE_"],
+    "environment": "production",
+    "production_branch": "main"
+  },
+  "modules": ["crm", "dismissal", "teacher_portal", "family_portal", "messages", "assessments", "certificates", "portfolios"],
+  "modules_never_on": ["crm"],
+  "jobs": {
+    "unschedule": ["crm-intake-primary"],
+    "expected": [
+      { "name": "crm-insights-primary", "active": false },
+      { "name": "crm-lifecycle-primary", "active": false },
+      { "name": "online-evidence-purge", "active": true }
+    ]
+  },
+  "online_programmes": ["Online", "Online One-to-One"],
+  "crm_policy": {
+    "attempt_offsets": [0, 0, 1, 3, 5]
+  },
+  "old_settings": {
+    "keys": ["current_term", "current_year", "center_name", "center_email", "center_phone", "center_address", "center_tagline"],
+    "removable": false,
+    "why_not_yet": "Finding 8: the settings page reads current_term, current_year and center_info until pull request 3 of item 3(d) is released. Set removable to true only in a reviewed change made after that release; new.mjs refuses true while the application still reads them."
+  },
+  "proof": {
+    "security_headers": ["strict-transport-security", "x-content-type-options", "x-frame-options", "content-security-policy", "referrer-policy"],
+    "crm_schedulers": ["/api/cron/crm-intake", "/api/cron/crm-lifecycle", "/api/cron/crm-insights"],
+    "protected_page": "/dashboard",
+    "sign_in_page": "/login",
+    "logo_path": "/api/branding/logo"
+  }
+}
