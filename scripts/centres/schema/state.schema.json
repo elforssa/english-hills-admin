@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "centres/state.schema.json",
+  "title": "State record of one centre (plan NCS-r3)",
+  "description": "Written by the scripts after each verified step, in the owner's private folder (one file per centre). Counts, names and fingerprints only: no secret, no personal data, no row of the centre.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "centre", "updated_at", "commit", "step", "ceiling", "ledger", "digests", "jobs", "function", "auth_templates_sha256", "hosting_env"],
+  "properties": {
+    "version": { "const": 1 },
+    "centre": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,15}$" },
+    "updated_at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "step": { "type": "string", "pattern": "^[a-z][a-z0-9:_.-]{0,63}$" },
+    "ceiling": { "type": "string", "pattern": "^[0-9]{3,14}$" },
+    "ledger": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["version", "name", "md5"],
+        "properties": {
+          "version": { "type": "string", "pattern": "^[0-9]{3,14}$" },
+          "name": { "type": "string", "pattern": "^[a-z0-9_]{1,120}$" },
+          "md5": { "type": "string", "pattern": "^[0-9a-f]{32}$" }
+        }
+      }
+    },
+    "digests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemas", "functions", "relations", "columns", "constraints", "indexes", "policies", "triggers", "default_acl"],
+      "properties": {
+        "schemas": { "$ref": "#/$defs/digest" },
+        "functions": { "$ref": "#/$defs/digest" },
+        "relations": { "$ref": "#/$defs/digest" },
+        "columns": { "$ref": "#/$defs/digest" },
+        "constraints": { "$ref": "#/$defs/digest" },
+        "indexes": { "$ref": "#/$defs/digest" },
+        "policies": { "$ref": "#/$defs/digest" },
+        "triggers": { "$ref": "#/$defs/digest" },
+        "default_acl": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "active"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$" },
+          "active": { "type": "boolean" }
+        }
+      }
+    },
+    "function": {
+      "description": "The receipt function as last read back; null when not read (a local stack).",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["slug", "version", "verify_jwt"],
+      "properties": {
+        "slug": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "version": { "type": "integer" },
+        "verify_jwt": { "type": "boolean" }
+      }
+    },
+    "auth_templates_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+    "hosting_env": {
+      "description": "Names of the hosting settings and the environments they exist for (never a value); null when not read.",
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "targets"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$" },
+          "targets": { "type": "array", "items": { "enum": ["production", "preview", "development"] } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "digest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "md5"],
+      "properties": {
+        "count": { "type": "integer" },
+        "md5": { "type": "string", "pattern": "^[0-9a-f]{32}$" }
+      }
+    }
+  }
+}

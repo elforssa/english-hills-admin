@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "centres/register.schema.json",
+  "title": "Register of centres (plan NCS-r3, D4)",
+  "description": "Which centres exist and where. Lives in the owner's private folder, outside any git checkout. It holds no key, password or token, no person's name, e-mail or phone number, and not the centre's commercial name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "centres"],
+  "properties": {
+    "version": { "const": 1 },
+    "centres": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "kind", "state", "supabase_ref", "hosting_project", "url", "online", "created"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,15}$" },
+          "kind": { "enum": ["home", "demo", "client"] },
+          "state": { "enum": ["planned", "setup", "live", "suspended", "closed"] },
+          "supabase_ref": {
+            "description": "A hosted project reference (20 lower-case letters), or local:<stack> for a private local stack.",
+            "type": "string",
+            "pattern": "^([a-z]{20}|local:[A-Za-z0-9_.-]{1,63})$"
+          },
+          "hosting_project": {
+            "description": "The hosting project's name; null for a local stack.",
+            "type": ["string", "null"],
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,99}$"
+          },
+          "url": {
+            "description": "The centre's address on the web; null until attached, and for a local stack.",
+            "type": ["string", "null"],
+            "pattern": "^https://[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+/?$"
+          },
+          "online": { "type": "boolean" },
+          "created": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+        }
+      }
+    }
+  }
+}
