@@ -355,7 +355,7 @@ export function proofTransaction({ key, sheetSha256, steps, ceiling, sheet, refe
   const days = Object.entries(sheet.opening_hours).filter(([, w]) => w.length).map(([d, w]) => [Number(d), w[0][0]]);
   const window = jlit(Object.fromEntries(days));
   const bandFor = sheet.age_bands.find(b => (def.audience === 'adultes' ? b.min_age >= 18 || b.max_age >= 30 : b.is_child)) || sheet.age_bands[0];
-  const born = `make_date(extract(year from academic_security.today())::int - ${Math.max(bandFor.min_age, 1)} - 1, 1, 15)`;
+  const born = `make_date(extract(year from v_today)::int - ${Math.max(bandFor.min_age, 1)} - 1, 1, 15)`;
   return `${head('N12 readiness proof (always cancelled)', key)}${handshake({ key, state: 'setup', sheetSha256, steps, ceiling })}
 ${ACT}
 create temp table centres_proof(k text primary key, v text) on commit drop;
@@ -363,26 +363,29 @@ grant all on centres_proof to authenticated;
 do $centres_p$
 declare v_student uuid := gen_random_uuid(); v_group uuid := gen_random_uuid(); v_pay jsonb; v_number text; v_status text;
   v_year text; v_counter bigint; v_queue bigint; v_day date; v_hour text; v_hours jsonb := ${window};
+  v_today date := academic_security.today(); v_bdate date := public.business_date(clock_timestamp());
 begin
   select last_value into v_counter from public.receipt_number_counters where series = 'EH';
   select count(*) into v_queue from net.http_request_queue;
-  v_year := academic_security.school_year_on(academic_security.today());
+  v_year := academic_security.school_year_on(v_today);
   -- the next day the centre is open, at the start of its first window
   select g::date, v_hours ->> extract(isodow from g)::text into v_day, v_hour
-    from generate_series(academic_security.today() + 1, academic_security.today() + 8, interval '1 day') g
+    from generate_series(v_today + 1, v_today + 8, interval '1 day') g
     where v_hours ? extract(isodow from g)::text order by g limit 1;
   perform pg_temp.centres_act();
-  perform public.save_receptionist_student(v_student, null, ${jlit({ full_name: 'Apprenant de preuve', session_type: def.label, niveau_cefr: def.levels[0], age_category: bandFor.label, email })}
-    || jsonb_build_object('date_naissance', ${born}));
+  -- the learner, as the director's student form writes it (the director has no desk command for it)
+  insert into public.students(id, full_name, session_type, niveau_cefr, age_category, email, date_naissance)
+    values (v_student, 'Apprenant de preuve', ${lit(def.label)}, ${lit(def.levels[0])}, ${lit(bandFor.label)}, ${lit(email)}, ${born});
   insert into public.groups(id, name, session_type, niveau, annee, capacite_max${def.dates_required ? ', date_debut, date_fin' : ''})
-    values (v_group, 'Groupe de preuve', ${lit(def.label)}, ${lit(def.levels[0])}, v_year, ${def.individual ? 1 : 10}${def.dates_required ? ', academic_security.today(), academic_security.today() + 30' : ''});
+    values (v_group, 'Groupe de preuve', ${lit(def.label)}, ${lit(def.levels[0])}, v_year, ${def.individual ? 1 : 10}${def.dates_required ? ', v_today, v_today + 30' : ''});
   v_pay := public.create_charge_payment(jsonb_build_object('student_id', v_student, 'session_type', ${lit(def.label)},
     'school_year', v_year, 'level', ${lit(def.levels[0])}, 'gross_amount', 1000, 'payment_amount', 100, 'payment_method', 'Espèces',
-    'payment_date', public.business_date(), 'idempotency_key', gen_random_uuid()));
+    'payment_date', v_bdate, 'idempotency_key', gen_random_uuid(),
+    'request_email', true, 'email_recipient', ${lit(email)}));
   perform public.book_student_placement_test(gen_random_uuid(), jsonb_build_object('student_id', v_student, 'date_test', v_day, 'heure', v_hour, 'examinateur', 'Examinateur de preuve'));
   perform pg_temp.centres_owner();
   select receipt_number, email_delivery_status into v_number, v_status from public.receipts where id = (v_pay ->> 'receipt_id')::uuid;
-  if v_number is distinct from ${lit(sheet.receipt.number_prefix)} || '-' || to_char(public.business_date(clock_timestamp()), 'YYYY') || '-00001' then
+  if v_number is distinct from ${lit(sheet.receipt.number_prefix)} || '-' || to_char(v_bdate, 'YYYY') || '-00001' then
     raise exception 'NEW_PROOF_NUMBER: the first receipt is not <prefix>-<year>-00001' using errcode = 'P0001';
   end if;
   if v_counter is distinct from 0 then
