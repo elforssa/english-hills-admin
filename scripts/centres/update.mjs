@@ -249,6 +249,7 @@ async function cmdApply(loaded, ctx) {
 }
 
 async function cmdVerify(loaded, ctx) {
+  await assertApprovalReach(loaded, ctx);
   const drifted = await fleetCheck(loaded, { ...ctx, reference: loaded.post, expectedCeiling: loaded.post.ceiling, label: `at ${loaded.post.ceiling}, equal to the clean build and to its state record` });
   if (drifted) { ctx.io.log(`STOP U7: ${drifted} centre(s) not at the new ceiling or different`); return 4; }
   ctx.io.log(`U7: every centre at ${loaded.post.ceiling}, no difference`);
@@ -258,6 +259,7 @@ async function cmdVerify(loaded, ctx) {
 async function cmdAfterMerge(loaded, ctx) {
   const { args, io, makeTransports, dir } = ctx;
   if (!/^[0-9a-f]{40}$/.test(args.commit || '')) refuse('usage', 'after-merge needs --commit <40-character SHA>');
+  await assertApprovalReach(loaded, ctx);
   let bad = 0;
   for (const centre of loaded.order) {
     const t = makeTransports(centre);

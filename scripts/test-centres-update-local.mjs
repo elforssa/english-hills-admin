@@ -7,8 +7,7 @@
 //   export CENTRES_TEST_ROOTS=<folder a>:<folder b>:<folder c>
 //   export HILLS_LOCAL_STACK=<project_id a>,<project_id b>,<project_id c>
 //   node scripts/test-centres-update-local.mjs
-// The test RESETS these three databases several times (`supabase db reset --local --workdir <folder>`, after
-// the local stack guard). It refuses the checkout's own stack.
+// The test RESETS these three databases several times, through the local stack guard (resetLocalDatabase). It refuses the checkout's own stack.
 //
 // The tools run from a scratch copy of the repository (scripts/centres, the stack guard, the migrations)
 // to which a synthetic migration 151 is added; the real repository is not changed. Ledger row 150 of each
@@ -27,13 +26,13 @@
 //       not match; the typed key; a failure at the second centre is reported
 //   L9  status with recorded hosting and web answers: the client rules, the token's reach, no value kept
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { assertLocalStack, readStackConfig } from './lib/local-stack.mjs';
+import { assertLocalStack, readStackConfig, resetLocalDatabase } from './lib/local-stack.mjs';
 
 const REPO = resolve('.');
 const md5 = t => createHash('md5').update(t).digest('hex');
@@ -63,19 +62,15 @@ function psql(i, input, { ok = true } = {}) {
   return ok ? r.stdout.trim() : r;
 }
 
+// Each reset goes through the local stack guard (resetLocalDatabase checks the stack, then runs
+// « db reset --local » in that stack's own folder).
 function resetOne(i) {
-  assertLocalStack({ root: roots[i], env: { ...process.env, HILLS_LOCAL_STACK: ids[i], HILLS_LOCAL_STACK_VERIFIED: '' } });
-  return new Promise((ok, fail) => {
-    const p = spawn('supabase', ['db', 'reset', '--local', '--workdir', roots[i], '--no-seed'], { cwd: roots[i], env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-    let err = '';
-    p.stderr.on('data', d => { err += d; });
-    p.on('close', code => (code === 0 ? ok() : fail(new Error(`db reset of stack ${i} failed: ${err.slice(-400)}`))));
-  });
+  resetLocalDatabase(['--no-seed'], { root: roots[i], stdio: 'pipe', env: { ...process.env, HILLS_LOCAL_STACK: ids[i], HILLS_LOCAL_STACK_VERIFIED: '', SUPABASE_TELEMETRY_DISABLED: '1' } });
 }
 const FILE_150 = readFileSync(join(REPO, 'supabase/migrations/150_centre_deployment_mark.sql'), 'utf8');
 assert.ok(!FILE_150.includes('$centres_fixture$'));
 async function freshStacks(list, keys = {}) {
-  await Promise.all(list.map(resetOne));
+  for (const i of list) resetOne(i);
   for (const i of list) {
     assert.equal(psql(i, 'select max(version) from supabase_migrations.schema_migrations'), '150', 'the reset stack is at 150');
     psql(i, `update supabase_migrations.schema_migrations set statements = array[$centres_fixture$${FILE_150}$centres_fixture$] where version = '150';`);

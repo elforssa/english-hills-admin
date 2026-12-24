@@ -115,7 +115,7 @@ try {
   assert.deepEqual({ ...parseTarget('local:ncs2a') }, { kind: 'local', stack: 'ncs2a', label: 'local:ncs2a' });
   assert.deepEqual({ ...parseTarget('exampledemoaaaaaaaaa') }, { kind: 'remote', ref: 'exampledemoaaaaaaaaa', label: 'exampledemoaaaaaaaaa' });
   assert.equal(parseTarget('local:exampledemoaaaaaaaaa').kind, 'local', 'a local name that looks like a reference stays local');
-  for (const bad of ['LOCAL:ncs', 'local:', 'exampledemoaaaaaaaa', 'exampledemoaaaaaaaaaa', 'Exampledemoaaaaaaaaa', 'remote:exampledemoaaaaaaaaa', 'postgres://127.0.0.1:54322/postgres', '']) {
+  for (const bad of ['LOCAL:ncs', 'local:', 'exampledemoaaaaaaaa', 'exampledemoaaaaaaaaaa', 'Exampledemoaaaaaaaaa', 'remote:exampledemoaaaaaaaaa', 'postgres://127.0.0.1:59999/postgres', '']) {
     await refused(() => parseTarget(bad), 'target-form', `target ${JSON.stringify(bad)}`);
   }
   await refused(() => resolveLocal(parseTarget('exampledemoaaaaaaaaa')), 'target-not-local', 'a reference cannot resolve to a local stack');
@@ -125,13 +125,13 @@ try {
   mkdirSync(join(stackRoot, 'supabase'), { recursive: true });
   writeFileSync(join(stackRoot, 'supabase/config.toml'), 'project_id = "ncsfake"\n[api]\nport = 59921\n[db]\nport = 59922\n');
   const inspectOk = name => (name === 'supabase_db_ncsfake' ? JSON.stringify({ '5432/tcp': [{ HostPort: '59922' }] }) : (() => { throw new Error('not running'); })());
-  const inspectOther = name => (name === 'supabase_db_ncsfake' ? JSON.stringify({ '5432/tcp': [{ HostPort: '54322' }] }) : (() => { throw new Error('not running'); })());
+  const inspectOther = name => (name === 'supabase_db_ncsfake' ? JSON.stringify({ '5432/tcp': [{ HostPort: '59923' }] }) : (() => { throw new Error('not running'); })());
   const envFor = (stacks, roots = stackRoot) => ({ HILLS_LOCAL_STACK: stacks, CENTRES_LOCAL_ROOTS: roots });
   assert.equal(resolveLocal(parseTarget('local:ncsfake'), { env: envFor('hills-admin-next,ncsfake'), inspect: inspectOk }).dbPort, '59922', 'a named private stack (database only) is accepted');
   await refused(() => resolveLocal(parseTarget('local:ncsfake'), { env: envFor('ncsother'), inspect: inspectOk }), 'target-local-not-named', 'a stack the session did not name');
   await refused(() => resolveLocal(parseTarget('local:ncsfake'), { env: envFor(''), inspect: inspectOk }), 'target-local-not-named', 'HILLS_LOCAL_STACK unset');
   await refused(() => resolveLocal(parseTarget('local:ncsfake'), { env: envFor('ncsfake', join(work, 'none')), inspect: inspectOk }), 'target-local-root', 'no folder for the stack');
-  assert.throws(() => resolveLocal(parseTarget('local:ncsfake'), { env: envFor('ncsfake'), inspect: inspectOther }), /Local-stack guard: container supabase_db_ncsfake publishes 54322/, 'the local stack guard refuses a port of another stack');
+  assert.throws(() => resolveLocal(parseTarget('local:ncsfake'), { env: envFor('ncsfake'), inspect: inspectOther }), /Local-stack guard: container supabase_db_ncsfake publishes 59923/, 'the local stack guard refuses a port of another stack');
   assert.equal(assertPinnedCli({ run: () => `${PINNED_CLI}\n` }), PINNED_CLI);
   await refused(() => assertPinnedCli({ run: () => '3.8.0\n' }), 'cli-version', 'another CLI version');
   await refused(() => assertPinnedCli({ run: () => { throw new Error('ENOENT'); } }), 'cli-missing', 'no CLI');

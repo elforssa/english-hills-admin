@@ -98,6 +98,8 @@ jobs:
         run: node scripts/test-centre-documents.mjs
       - name: Supabase Auth templates rendered from the seed equal supabase/templates and config.toml subjects byte for byte (BRC-r3 D7)
         run: node scripts/test-render-auth-templates.mjs
+      - name: Centre release tools — register, state records, target guard, transports (hosting reads only), the wrapper equals WORKFLOWS statement by statement, the nine digests, no option that skips a guard, no reference or centre name (NCS-r3 PR 2; the three-stack update test runs locally)
+        run: npm run test:centres-tools
       - name: Identity ratchet — no centre name, domain, address, tagline, phone, logo file or typed receipt prefix in src or supabase/functions outside the allow-list (BRC-r3, RTP-r1)
         run: node scripts/test-centre-identity-ratchet.mjs
       - name: Receipt template — page, PDF and bulk PDF byte for byte today's recordings with the seed, refusals, a second centre (RTP-r1)
