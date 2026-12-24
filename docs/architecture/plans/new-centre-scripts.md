@@ -872,3 +872,78 @@ The item 4 row of the [active plans index](README.md) is left as on `main`: its 
 - The enrolment file's documented transport (`supabase db query --linked`): run with `psql` locally only.
 - The remaining shards are left to GitHub Verify on the exact head.
 - The first real run of 150 (gate G1) and the enrolment of English Hills: not approved.
+
+## Implementation record — pull request 2 (release tools, `centres status`, `centres update`)
+
+**State:** implemented on branch `claude/feat-centres-tools-7bc474`, based on `origin/main` `d1b7dd3463406de025d4176a2291bcceb54a3744` with PR #271's content (`cb58bdfad242aeaa08fc261eda42aea2b05a7f0d`) as one first commit marked temporary, to be dropped when #271 is merged. No pull request is open yet (the coordinator opens the way once #271 is merged). Not reviewed, merged or released. Nothing was run against a hosted project: no Production access, no hosted project of any kind, no real token, reference, address, key or centre name in any file.
+
+### What was built
+
+- **`scripts/centres/digests/01_schemas.sql` … `09_default_acl.sql`** — nine read-only catalogue digests (each begins with `set transaction read only;` and prints one JSON line: name, count, MD5 of the sorted `key=definition` lines, and the keys). They cover the application schemas: every schema except `pg_*` and the platform's own (`auth`, `storage`, `extensions`, `realtime`, `vault`, `cron`, `net`, `supabase_migrations` and the others listed in each file); extension members are left out. Areas: schemas (owner, ACL), functions (definition, owner, ACL, security mode, settings), relations (kind, owner, ACL, RLS on and forced, options), columns (type, default, not null, identity, generated, column ACL), constraints (definition, validated), indexes (definition), policies (application schemas **and `storage`**, since the receipt and identity buckets are protected there), triggers (definition and `tgenabled`, including triggers on platform tables whose function lives in an application schema), default privileges.
+- **`scripts/centres/make-wrapper.mjs`** — the generator of the guarded wrapper pair (dry run and apply) from one migration of the repository, with `{{CENTRE_KEY}}` as the one per-centre value. Sections: `begin`, `lock_timeout` 5 s, a `statement_timeout`; the handshake `R2_PRE_MARK` (the mark names the centre, `live`; `setup` only with `--expect setup`, for pull request 3); `R2_PRE_LEDGER` (count and maximum), `R2_PRE_LEDGER_ROWS` (every version and name), `R2_PRE_LEDGER_MD5` (the previous row holds its whole file), `R2_PRE_ABSENT` (the schemas, relations and functions the post-image adds are absent), nine `R2_PRE_DIGEST`; the body verbatim without its own `begin`/`commit`; the ledger row `statements = array[<file text>]` with `created_by` copied from the previous row where the ledger has that column; `R2_POST_LEDGER`, `R2_POST_MD5`, `R2_POST_CREATED_BY`, `R2_POST_MARK`, nine `R2_POST_DIGEST`; the release's probes (they must raise `R2_POST_*` and hold no transaction statement); `DRYRUN_OK all <v> guards passed; centre=<key>` and `rollback`, or `commit`. A manifest records the migration's MD5 and git blob, the previous ceiling and the pair's SHA-256; reading a pair back refuses files that differ from it.
+- **`scripts/centres/lib/register.mjs`, `lib/state.mjs`** and **`schema/register.schema.json`, `state.schema.json`, `register.example.json`** — the register (one home, one demonstration, keys and references unique, a local stack never with a hosting project or address) and the state records (fingerprints, digests, jobs, function, Auth templates' fingerprint, setting names; never a value), both only in a folder outside any git checkout with modes `600`/`700`; atomic writes. The example uses synthetic values only.
+- **`scripts/centres/lib/target.mjs`** — the target guard: `local:<stack>` and 20-letter references never overlap; a local stack must be named by the session (`HILLS_LOCAL_STACK`, several separated by commas), found by its `project_id` in the checkout or in `CENTRES_LOCAL_ROOTS`, and pass the existing local stack guard; the pinned CLI `2.121.0`; the token's reach, with review note 3's wording for `centres update`; the mark; the register line; the typed key.
+- **`scripts/centres/lib/transport.mjs`** — database (local: `psql` on the stack's own port after the guard, reads in one read-only transaction; hosted: `supabase db query --linked --project-ref <ref> --output-format json -f <file>` from an empty folder, with the pinned CLI and the token from the environment); platform (reads of the project list, the function and the Auth settings, cut down at once to what is compared; the one write, U9's deployment with `--no-verify-jwt`); hosting (**`GET` only**: any other method is refused at run time, and the source is scanned); web (anonymous `GET`, no redirect followed, selected headers only).
+- **`scripts/centres/status.mjs`** — `centres status` (per centre: mark, ledger against the repository and the state record, nine digests against a clean build, jobs, and for a hosted centre the platform, hosting and web checks), `baseline` (the first state record of a centre without drift) and `digests` (the reference file of a local clean build). Exit 0, 3 (refused), 4 (drift).
+- **`scripts/centres/update.mjs`** — `centres update` with one approval file: `check` (U0, U1), `rehearse` (U3), `apply` (U0–U2 again, the rehearsal record, then U4–U6 per centre: mark, dry run, typed key, apply, the clean build after, state record; stop at the first failure with « upgraded / not touched »; exit 5), `verify` (U7), `after-merge` (U8, reads), `function` (U9). Every `live` centre must be named.
+- **`scripts/centres/README.md`** — the guide page: files, the private folder, **the credentials of each command** (review note 3), the source and the stop rule for scoped tokens (review note 5), the steps, exit codes, the tests, and what is not proven on a hosted project.
+- **Tests:** `scripts/test-centres-tools.mjs` (no database, no network; in Verify's app job) and `scripts/test-centres-update-local.mjs` (three private stacks; local only, see below).
+- **Wiring:** `package.json` gains `test:centres-tools` and `test:centres-update-local` (placed away from the lines #270 and #271 change); `.github/workflows/verify.yml` gains one app-job step, `npm run test:centres-tools`, after the Auth templates step (away from the upgrade, rollback-only and browser steps that #270 and #271 change).
+
+### Acceptance line 2, test by test
+
+| Acceptance item | Test |
+| --- | --- |
+| Nine digests of two stacks from the same ceiling are equal | `test-centres-update-local` L1 (all nine compared, count and MD5) |
+| … and differ after a hand-made change, which `centres status` reports | L1 (one hand-made function: only the functions digest differs, the object is named); L4 (`status` exit 4, « DRIFT home: digest functions differs from the clean build … 1 added (…centres_hand_made…) ») |
+| The generated wrapper for a past migration equals WORKFLOWS statement by statement | `test-centres-tools` T5 (migration 150: begin, `lock_timeout`, `statement_timeout`; handshake; ledger count, maximum, rows, previous MD5, absent objects, nine digests; verbatim body; ledger row; post-checks; probes; `DRYRUN_OK` and `rollback` / `commit`; the two files equal up to the ending; only the key differs between centres; WORKFLOWS still holds each phrase); run for real in L2, L6 and L7 |
+| The four `centres update` scenarios | L7 clean run; L5 the second centre fails its pre-check, nothing changed anywhere; L6 the second centre fails at the apply (the first upgraded, the second unchanged at 150, the third untouched, exit 5 with « upgraded: demo; not touched: c01 »); L7 second apply refused by U0 and by the wrapper's own `R2_PRE_LEDGER`; L4 a centre changed by hand, reported as drift, the run refused |
+| A register inside a git checkout is refused | T1; L3 (also an approval and a digests file inside a git checkout, and an approval readable by others) |
+| A local name cannot reach a remote and the reverse | T3 (parse and resolve both ways, the platform refuses a local reference); L3 (a stack the session did not name); L2 (a rehearsal or reference on a hosted name refused) |
+| `platform-target-u9` records no platform request when the mark, the register line or the token's reach does not match | L8: mark of another key → none; mark in `setup` → none; register line `suspended` → none; token reaching another project → only the reach read itself (`GET /v1/projects`), no other request; wrong typed key → no deployment; mark of another key at the second centre → the first deployed, the second received nothing, exit 5; local stacks have no platform |
+| The hosting transport contains read requests only | T4 (any non-`GET` refused at run time; source scan); L9 (every recorded hosting request was `GET`) |
+| Every refusal has a test | T1–T7 and L2, L3, L8, L9 (each refusal code asserted by name) |
+
+### Deviations from the plan's text
+
+1. **The ninth digest is default privileges.** WORKFLOWS names eight areas (functions, relations, columns, constraints, policies, triggers, indexes, schemas); its privilege snapshot adds default privileges, which become the ninth digest.
+2. **Scope of the digests:** application schemas, plus the `storage` policies and the triggers whose function lives in an application schema. Platform schemas differ between a local and a hosted project by the platform's own version (stop condition 2 refers to them); they are left out.
+3. **The ledger is compared with the repository by version and name, not by text.** A row applied by the CLI holds the file split into statements (a one-statement file gives a one-part row that is not the file's text), so « one part » does not mean « whole file ». The text is checked where it matters: every row's fingerprint against the state record, and the wrapper's `R2_PRE_LEDGER_MD5` on the previous row. `status` reports how many rows hold their whole file.
+4. **`created_by`:** a ledger built by the local CLI has no `created_by` column (only `version`, `statements`, `name`); the hosted one has it. The wrapper inserts the row without it, then copies `created_by` from the previous row, and `R2_POST_CREATED_BY` checks it, only when the column exists. L2 adds the column to the rehearsal stack and proves the copy.
+5. **U2 verifies, it does not take the backups.** The approval names the backup folders (`export`: one folder; `full`: one per centre holding real data, the demonstration centre may have none); the script checks that each folder is private and that its files match its `SHA256SUMS`. Taking the dumps stays the release kit's work, unchanged.
+6. **U3 is its own command** (`rehearse --stack local:<s>`), writing a rehearsal record keyed by the wrapper pair's SHA-256; `apply` refuses a pair never rehearsed. The rehearsal stack must not be a centre of the register.
+7. **The approval must name every `live` centre** (the merge waits for all, release rule 1), and a centre being set up is reported as « left aside ».
+8. **Order of U9's target check:** the register line, then the mark through the centre's own reference, then the token's reach, the version read, the mark again immediately before, the typed key. The plan lists the reach before the register line and the mark; checking those two first means a mismatch there sends no platform request at all. For the token's reach the reach read is itself a request; the test proves it is the only one.
+9. **Refusal wording (review note 3):** « the token reaches a project that is not one of the centres named in the approval (N such project(s)) ».
+10. **Hosting expectations are written in `status.mjs`** (the five required setting names, no `CRM_*`/`ONLINE_*`, Production only, no preview deployment, branch `main`, a rule that stops other branches) until pull request 3's reference settings exist.
+11. **Several local stacks:** `HILLS_LOCAL_STACK` accepts a comma list and `CENTRES_LOCAL_ROOTS` names their folders; each stack still goes through the unchanged local stack guard.
+12. **In the local test:** the tools run from a scratch copy of the repository to which a synthetic migration 151 is added (a table, a function, and a check on `app_config` that a row can violate); ledger row 150 is rewritten to the wrapper's form (as Production has it after gate G1); the post-image is read from 151 applied inside a transaction on a clean stack and rolled back; the apply failure at the second centre is produced by a row that arrives between its dry run and its apply (at the typed key).
+13. **Found and fixed during the local test:** the wrapper's PL/pgSQL variable `v` collided with the digests' column `v` (« column reference "v" is ambiguous »); the variable is now `v_digest`. The unit test could not see it; the three-stack test did. The same generator writes the pair for any migration, so this mattered before any hosted use.
+
+### Changed assertions in existing tests
+
+None. No existing test was changed. `test-local-stack-guard.mjs` (unchanged) required that the new tests carry no literal of the shared stack's port and reset only through `resetLocalDatabase`; the new tests were written that way.
+
+### Local runs (private stacks, synthetic data only)
+
+Three database-only stacks of this session (own `project_id`s and ports, folders outside the checkout), each built from migrations 001–150.
+
+- Digests at 150, equal on two stacks: functions 677 / `24ad9e09…`, relations 101, schemas 13, columns 1189, constraints 858, indexes 289, triggers 178, default privileges 6. After 151: functions 678 / `3927c16c…`, relations 103.
+- Ledger row 151 after the apply: one part, MD5 = the file's (`e1b89b0c…`), `created_by` copied where the column exists.
+- U9 recorder, happy path: per centre `list`, `version`, `DEPLOY`, `version`; version 20 → 21 recorded in each state record.
+- No marker value, token or key in any state or rehearsal file or in the output.
+
+### What was run, exactly
+
+- `node scripts/test-centres-tools.mjs` — PASS (T1–T8).
+- `CENTRES_TEST_ROOTS=… HILLS_LOCAL_STACK=… npm run test:centres-update-local` — PASS (L1–L9 and the secret scan, 10 parts), 152 s on the final run.
+- `npm test` — PASS (includes `test-script-portability` and `test-local-stack-guard`).
+- `npm run test:middleware` — PASS (16294 checks).
+- `npm run build` with the app job's environment (placeholders, empty Sentry values) — PASS.
+- `npm run lint` in a plain clone of the branch (a worktree inside the main checkout picks up the parent's ESLint configuration) — PASS, one existing warning in `src/`.
+
+### Not verified
+
+- **Anything hosted:** the output form of `supabase db query --linked --output-format json`, the platform's and the hosting's paths and answers, scoped Supabase tokens with the pinned CLI, and hosted digests against a clean local build. All are built from the suppliers' documentation and tested with recorded answers; their first use is a gate with its own approval.
+- The three-stack test is not in Verify (it needs three private stacks); Verify runs `test-centres-tools` in the app job. The database shards are left to Verify on the exact head.
+- `centres update after-merge` was exercised only through its refusals (it needs a hosting project).

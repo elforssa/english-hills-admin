@@ -143,7 +143,7 @@ Three private database-only stacks of this session, each in its own folder with 
 ports. The test resets them several times, adds a synthetic migration 151 in a scratch copy of the
 repository, and runs: digests equal and different, the rehearsal, the refusals, a centre changed by hand,
 a pre-check failure, an apply failure at the second centre, a clean run and a second apply, the U9 target
-checks with a recorded platform, and status with recorded hosting and web answers. It takes about ten
+checks with a recorded platform, and status with recorded hosting and web answers. It takes about three
 minutes.
 
 ## Not proven on a hosted project
