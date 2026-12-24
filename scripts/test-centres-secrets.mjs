@@ -23,7 +23,7 @@ import { CentresRefusal } from './centres/lib/register.mjs';
 import { writeState } from './centres/lib/state.mjs';
 import { parseTarget, resolveLocal } from './centres/lib/target.mjs';
 import { databaseTransport, gitHead, hostingTransport } from './centres/lib/transport.mjs';
-import { defaultNewTransports, main as newMain } from './centres/new.mjs';
+import { main as newMain } from './centres/new.mjs';
 import { observeDatabase, stateRecordFrom } from './centres/status.mjs';
 import { build, chain, readMark, referenceDigests, runSecretSql } from './centres/steps/database.mjs';
 import { apiSettingsBody, authSettingsBody, functionUrlFromProject, localFunctionUrl, newPlatformTransport, pickAuth } from './centres/steps/platform.mjs';

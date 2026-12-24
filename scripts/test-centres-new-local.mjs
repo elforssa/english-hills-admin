@@ -22,15 +22,15 @@ import { readState, writeState } from './centres/lib/state.mjs';
 import { resolveLocal, parseTarget } from './centres/lib/target.mjs';
 import { authTemplatesSha256, databaseTransport, gitHead } from './centres/lib/transport.mjs';
 import { makeWrapper } from './centres/make-wrapper.mjs';
-import { main as newMain, defaultNewTransports, LOCAL_STEPS } from './centres/new.mjs';
+import { main as newMain, defaultNewTransports, fleetCeiling, LOCAL_STEPS, newCentre } from './centres/new.mjs';
 import { runCancelled, factsSql } from './centres/proof.mjs';
 import { main as repairMain } from './centres/repair.mjs';
 import { digestQuery, MIGRATIONS_DIR, observeDatabase, referenceFromStack, stateRecordFrom } from './centres/status.mjs';
-import { build, chain, readMark, referenceDigests, stepNames } from './centres/steps/database.mjs';
-import { checkHosting } from './centres/steps/hosting.mjs';
-import { authSettingsBody, localFunctionUrl, platformTargetCheck } from './centres/steps/platform.mjs';
-import { homeSeed, loadReference } from './centres/steps/sheet.mjs';
-import { STEP_ORDER } from './centres/steps/sql.mjs';
+import { build, chain, readMark, referenceDigests, runSecretSql, stepNames } from './centres/steps/database.mjs';
+import { checkHosting, technicalAddress } from './centres/steps/hosting.mjs';
+import { authSettingsBody, localFunctionUrl, newPlatformTransport, platformTargetCheck, siteUrl } from './centres/steps/platform.mjs';
+import { homeSeed, loadReference, loadSheet } from './centres/steps/sheet.mjs';
+import { ending, handshake, STEP_ORDER, stepRecord, vaultFile } from './centres/steps/sql.mjs';
 import { resetLocalDatabase } from './lib/local-stack.mjs';
 
 const SUBJECT = process.env.CENTRES_TEST_SUBJECT;
@@ -96,6 +96,7 @@ async function run(args, { key = 'c03', answer = key, t = {}, opts = {}, main = 
   }
 }
 const refused = (r, code) => { assert.equal(r.refusal, code, `expected refusal ${code}, got ${r.refusal ?? `exit ${r.code}`}: ${r.message ?? r.logs.join(' / ')}`); };
+const refusedBy = async (fn, code) => { await assert.rejects(async () => fn(), e => { assert.ok(e instanceof CentresRefusal, `not a refusal: ${e.message}`); assert.equal(e.code, code, e.message); return true; }); };
 const ok = r => { assert.equal(r.refusal, null, `refused ${r.refusal}: ${r.message}`); assert.equal(r.code, 0, r.logs.join(' / ')); };
 const sheetArg = (f = SHEET) => ['--sheet', f];
 const markSteps = () => stepNames(readMark(sub));
@@ -380,7 +381,7 @@ await test('N3 open: the mark is setup with the key and the sheet\'s fingerprint
   const m = markOf();
   assert.equal(m.state, 'setup'); assert.equal(m.centre_key, 'c03');
   assert.deepEqual(markSteps(), ['N3']);
-  assert.match(m.steps[0].at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}/); assert.equal(m.steps[0].commit, COMMIT);
+  assert.match(m.steps[0].at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}/); assert.equal(m.steps[0].commit, COMMIT);
   ok(await run(['open', ...sheetArg()], { t: T })); // restart: already open
   assert.deepEqual(markSteps(), ['N3']);
 });
@@ -427,6 +428,12 @@ for (const [step, cmd] of [['n5', 'platform'], ['n7', 'function']]) {
     assert.deepEqual(p.writes, []);
   });
   if (step === 'n5') {
+    await test('refuse-platform-readback-n5: an Auth setting that reads back different is refused, N5 not recorded', async () => {
+      const p = fakePlatform();
+      p.setAuth = async () => { p.writes.push('PATCH auth (not kept)'); return true; };
+      refused(await run(['platform', ...sheetArg()], { t: { ...T, platform: p } }), 'platform-readback');
+      assert.deepEqual(markSteps(), ['N3', 'N4']);
+    });
     await test('N5 platform: API and Auth settings and the four templates written, read back, N5 recorded', async () => {
       const r = await run(['platform', ...sheetArg()], { t: T });
       ok(r);
@@ -443,8 +450,28 @@ for (const [step, cmd] of [['n5', 'platform'], ['n7', 'function']]) {
       ok(await run(['email', ...sheetArg()], { t: T }));
       assert.deepEqual(markSteps(), ['N3', 'N4', 'N5', 'N6']);
     });
+    await test('refuse-steps-recorded: steps recorded with a platform are not a beginning of the local order', async () => {
+      refused(await run(['function', ...sheetArg()]), 'steps-recorded');
+      assert.deepEqual(markSteps(), ['N3', 'N4', 'N5', 'N6']);
+    });
+    await test('refuse-step-not-here: a hosting without a platform makes N8 a step this centre does not have', async () => {
+      refused(await run(['hosting', ...sheetArg()], { t: { hosting: fakeHosting() } }), 'step-not-here');
+    });
   }
 }
+await test('refuse-platform-readback-n7: JWT check on, a missing secret or a foreign address refuse N7 before the vault', async () => {
+  const vaultBefore = snapshot();
+  for (const change of [
+    p => { p.functionVersion = async slug => ({ slug, version: 9, verify_jwt: true }); },
+    p => { p.secretNames = async () => ['SUPABASE_URL']; },
+    p => { p.functionUrl = async () => 'https://exampleotheraaaaaaaa.example.invalid/functions/v1/sendReceiptEmail'; },
+  ]) {
+    const p = fakePlatform(); change(p);
+    refused(await run(['function', ...sheetArg()], { t: { ...T, platform: p } }), 'platform-readback');
+  }
+  assert.deepEqual(markSteps(), ['N3', 'N4', 'N5', 'N6']);
+  assert.deepEqual(snapshot(), vaultBefore, 'nothing written in the database');
+});
 await test('interrupt-n7-after-platform: killed between the platform writes and the vault, a re-run ends the same', async () => {
   let n = 0;
   const r = await run(['function', ...sheetArg()], { t: T, answer: () => { n++; if (n === 2) throw new Error('KILLED'); return 'c03'; } }).catch(e => ({ killed: e.message }));
@@ -496,6 +523,14 @@ await test('N10 handover: settings in the director\'s name, read back; the wait 
   assert.equal(r.code, 5, 'the wait reports « not yet » when the technical address shows another name');
   assert.deepEqual(markSteps().at(-1), 'N10');
   ok(await run(['served', ...sheetArg(), '--wait', '0'], { t: T }));
+});
+await test('refuse-hosting-output: an unreadable technical address stops « served »', async () => {
+  const h = fakeHosting(); h.request = async () => ({ deployments: [] });
+  refused(await run(['served', ...sheetArg(), '--wait', '0'], { t: { ...T, hosting: h } }), 'hosting-output');
+});
+await test('refuse-n11-address: the address showing another name is refused, N11 not recorded', async () => {
+  refused(await run(['address', ...sheetArg()], { t: { ...T, web: fakeWeb({ name: 'Autre centre' }) } }), 'n11-address');
+  assert.equal(markSteps().at(-1), 'N10');
 });
 await test('N11 address: the public pages answer on the address, N11 recorded', async () => {
   ok(await run(['address', ...sheetArg()], { t: T }));
@@ -611,6 +646,13 @@ await test('repair-vault-only: on a sealed local stack the repair changes the tw
   const changed = Object.keys(before).filter(k => before[k] !== after[k]);
   assert.deepEqual(changed, [`vault:${reference.vault.token_name}`], `changed: ${changed.join(', ')}`);
 });
+await test('refuse-repair-step-failed: the vault write failing after its dry run is reported, the vault unchanged', async () => {
+  const before = snapshot();
+  let n = 0;
+  const secretSql = async sql => (++n === 1 ? runSecretSql(SUB, sql, { env }) : { status: 1, stop: 'SIMULATED' });
+  refused(await run(['--approval', approval()], { main: repairMain, t: { secretSql } }), 'step-failed');
+  assert.deepEqual(snapshot(), before);
+});
 dropState('c03');
 phase.lines = [line()];
 
@@ -653,6 +695,14 @@ await test('interruption: killed before each step\'s real run and restarted, the
   assert.deepEqual(endB.ledger, endA.ledger); assert.deepEqual(endB.digests, endA.digests); assert.deepEqual(endB.jobs, endA.jobs); assert.deepEqual(endB.mark, endA.mark);
 });
 dropState('c03');
+await test('refuse-platform-local: on a local stack N5 and N6 do not exist', async () => {
+  refused(await run(['platform', ...sheetArg()]), 'platform-local');
+  refused(await run(['email', ...sheetArg()]), 'platform-local');
+});
+await test('refuse-hosting-local: on a local stack N8 and N11 do not exist', async () => {
+  refused(await run(['hosting', ...sheetArg()]), 'hosting-local');
+  refused(await run(['address', ...sheetArg()]), 'hosting-local');
+});
 
 // ═════════════════════════════════════════════════════════════════════════════
 // Flow C — a centre in setup behind the fleet catches up (review note 1)
@@ -695,6 +745,186 @@ await test('catch-up-at-ceiling: refused on a stack already at the ceiling', asy
 });
 phase.fleet = undefined;
 setFleet();
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Flow D — the build's and the catch-up's own refusals, and a step that fails after its dry run
+// ═════════════════════════════════════════════════════════════════════════════
+setRegister([line()]);
+const altered = d => { const c = structuredClone(d); (c.digests || c).functions.md5 = '0'.repeat(32); return c; };
+const CEILING_DIGESTS = refAt(CEILING);
+blank();
+{
+  let n = 0;
+  const killer = { ...sub, read: sub.read, run(text) { if (++n > 5) throw new Error('KILLED'); return sub.run(text); } };
+  await assert.rejects(build({ db: killer, files: FILES, io: { log() {} }, referenceAt: refAt, ceiling: CEILING }), /KILLED/);
+}
+await test('blank-resume-digests: a stopped build whose digests differ from a clean build stopped there is not resumed', async () => {
+  await refusedBy(() => build({ db: sub, files: FILES, io: { log() {} }, referenceAt: () => CEILING_DIGESTS, ceiling: CEILING }), 'blank-resume-digests');
+  assert.equal(observeDatabase(sub).ledger.length, 5, 'nothing applied');
+});
+await test('build-file: a migration that does not apply stops the build; its file leaves no ledger row', async () => {
+  blank();
+  const files = FILES.map((f, i) => (i === 5 ? { ...f, text: `${f.text}\nselect 1 / 0;\n` } : f));
+  await refusedBy(() => build({ db: sub, files, io: { log() {} }, referenceAt: () => CEILING_DIGESTS, ceiling: CEILING }), 'build-file');
+  assert.equal(observeDatabase(sub).ledger.length, 5);
+});
+await test('build-ledger: a ledger that does not equal the repository after the build is refused', async () => {
+  blank();
+  const last = FILES.at(-1);
+  const files = [...FILES.slice(0, -1), { ...last, row: last.row.replace(/[0-9a-f]{32}$/, '0'.repeat(32)) }];
+  await refusedBy(() => build({ db: sub, files, io: { log() {} }, referenceAt: () => CEILING_DIGESTS, ceiling: CEILING }), 'build-ledger');
+});
+await test('build-digests: digests that differ from the clean build at the ceiling are refused (stop condition 2)', async () => {
+  await refusedBy(() => build({ db: sub, files: FILES, io: { log() {} }, referenceAt: () => altered(CEILING_DIGESTS), ceiling: CEILING }), 'build-digests');
+});
+await test('build-ceiling: a ceiling the repository does not hold, and a chain without the mark\'s migration, are refused', async () => {
+  await refusedBy(() => build({ db: sub, files: FILES, io: { log() {} }, referenceAt: refAt, ceiling: '999999' }), 'ceiling');
+  await refusedBy(() => build({ db: sub, files: FILES.filter(f => f.name !== 'centre_deployment_mark'), io: { log() {} }, referenceAt: refAt, ceiling: CEILING }), 'mark-migration-missing');
+});
+ok(await run(['open', ...sheetArg()]));
+ok(await run(['operator', ...sheetArg()]));
+await test('refuse-step-failed: a real run failing after its dry run is reported and records nothing', async () => {
+  let n = 0;
+  const secretSql = async sql => (++n === 1 ? runSecretSql(SUB, sql, { env }) : { status: 1, stop: 'SIMULATED' });
+  refused(await run(['function', ...sheetArg()], { t: { secretSql } }), 'step-failed');
+  assert.deepEqual(markSteps(), ['N3', 'N4']);
+});
+await test('catch-up-ceiling: a wrapper to another ceiling than the fleet\'s is refused', async () => {
+  // A checkout two releases ahead: the fleet is at the second, the approval brings a centre to the first.
+  const two = join(PRIV, 'migrations-two'); mkdirSync(two, { mode: 0o700 });
+  for (const f of readdirSync(FAKE_DIR)) copyFileSync(join(FAKE_DIR, f), join(two, f));
+  const AFTER = String(Number(NEXT) + 1);
+  writeFileSync(join(two, `${AFTER}_centres_catch_up_probe_two.sql`), 'create table public.centres_catch_up_probe_two (id integer primary key);\n');
+  setFleet(AFTER);
+  refused(await run(['catch-up', '--approval', catchUpApproval()], { opts: { migrationsDir: two } }), 'catch-up-ceiling');
+});
+phase.fleet = NEXT;
+setFleet(NEXT);
+await test('catch-up-pre: a centre that is not the clean build at the previous ceiling is not caught up', async () => {
+  owner('create function public.centres_drift() returns integer language sql as $f$ select 1 $f$;');
+  try { refused(await run(['catch-up', '--approval', catchUpApproval()], C), 'catch-up-pre'); }
+  finally { owner('drop function public.centres_drift();'); }
+  assert.equal(observeDatabase(sub).ceiling, CEILING);
+});
+await test('catch-up-step-failed: an apply failing after its dry run is reported, the ledger unchanged', async () => {
+  let n = 0;
+  const db = { ...sub, read: sub.read, run(text) { if (++n === 2) return { status: 1, stdout: '', stderr: 'ERROR:  SIMULATED' }; return sub.run(text); } };
+  refused(await run(['catch-up', '--approval', catchUpApproval()], { ...C, t: { db } }), 'step-failed');
+  assert.equal(observeDatabase(sub).ceiling, CEILING);
+});
+await test('catch-up approval refusals: not JSON, wrong form, another migration file, clean builds at the wrong ceilings', async () => {
+  refused(await run(['catch-up', '--approval', writePrivate(join(PRIV, 'bad.json'), '{ not json')], C), 'approval-form');
+  refused(await run(['catch-up', '--approval', writePrivate(join(PRIV, 'form.json'), { version: 1, kind: 'catch-up' })], C), 'approval-form');
+  const good = JSON.parse(readFileSync(catchUpApproval(), 'utf8'));
+  refused(await run(['catch-up', '--approval', writePrivate(join(PRIV, 'md5.json'), { ...good, migration_md5: '0'.repeat(32) })], C), 'approval-migration');
+  refused(await run(['catch-up', '--approval', writePrivate(join(PRIV, 'swap.json'), { ...good, reference: { pre: good.reference.post, post: good.reference.pre } })], C), 'approval-reference');
+  refused(await run(['catch-up'], C), 'usage');
+});
+await test('catch-up-post: a centre that is not the clean build after the apply is reported', async () => {
+  const good = JSON.parse(readFileSync(catchUpApproval(), 'utf8'));
+  const badPost = writePrivate(join(PRIV, 'post-bad.json'), altered(post));
+  refused(await run(['catch-up', '--approval', writePrivate(join(PRIV, 'post.json.approval'), { ...good, reference: { pre: good.reference.pre, post: badPost } })], C), 'catch-up-post');
+});
+phase.fleet = undefined;
+setFleet();
+
+// ── Pure: refusals that need no stack ─────────────────────────────────────────
+await test('refuse-usage: unknown command, unknown or incomplete option, a centre that is not a key; repair alike', async () => {
+  refused(await run(['nonsense']), 'usage');
+  refused(await run(['check', '--bogus', 'x']), 'usage');
+  refused(await run(['check', '--sheet']), 'usage');
+  refused(await run(['check'], { key: 'Not-A-Key' }), 'usage');
+  refused(await run(['--bogus', 'x'], { main: repairMain }), 'usage');
+  refused(await run([], { main: repairMain }), 'usage');
+  refused(await run(['--approval', writePrivate(join(PRIV, 'repair-bad.json'), '{ not json')], { main: repairMain }), 'approval-form');
+  refused(await run(['--approval', writePrivate(join(PRIV, 'repair-form.json'), { version: 1, kind: 'repair' })], { main: repairMain }), 'approval-form');
+});
+await test('refuse-commit: a script not run from a commit is refused', async () => {
+  refused(await run(['check'], { opts: { commit: 'not-a-commit' } }), 'commit');
+});
+await test('refuse-check: a missing extension or a missing vault is refused at N1', async () => {
+  const fake = (ext, vault) => ({ read: q => (q.includes('pg_available_extensions') ? ext : q.includes("to_regnamespace('vault')") ? vault : 'f'), run() { throw new Error('no write at N1'); } });
+  refused(await run(['check'], { t: { db: fake('4', 't') } }), 'check-extensions');
+  refused(await run(['check'], { t: { db: fake('5', 'f') } }), 'check-vault');
+});
+await test('refuse-reference: the build without a clean build, a clean build that is not local, or one that cannot be brought to the version', async () => {
+  refused(await run(['build']), 'reference-missing');
+  await refusedBy(() => referenceDigests('exampleclientcaaaaaa', CEILING, { env, databaseTransport }), 'reference-not-local');
+  let calls = 0;
+  const stub = () => ({ read: q => (q.includes('to_regclass') ? 't' : (calls++ === 0 ? CEILING : '001')), run() { throw new Error('no write'); } });
+  await refusedBy(() => referenceDigests(REF, CEILING, { env, databaseTransport: stub }), 'reference-ledger');
+});
+await test('refuse-mark-unreadable: a mark whose steps are not a list is refused', async () => {
+  await refusedBy(() => readMark({ read: q => (q.includes('to_regclass') ? 't' : JSON.stringify({ centre_key: 'c03', state: 'setup', steps: 'N3' })) }), 'mark-unreadable');
+});
+await test('refuse-fleet: no live centre, or live centres at two ceilings', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'centres-fleet-')); chmodSync(dir, 0o700);
+  try {
+    await refusedBy(() => fleetCeiling({ version: 1, centres: [line()] }, dir), 'fleet-empty');
+    writeState(dir, homeRecord());
+    writeState(dir, { ...homeRecord(String(Number(CEILING) - 1).padStart(3, '0')), centre: 'c09' });
+    await refusedBy(() => fleetCeiling({ version: 1, centres: [HOME, line({ key: 'c09', state: 'live', supabase_ref: 'local:ncsother' })] }, dir), 'fleet-ceiling-split');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+await test('refuse-register-kind-and-url: a line of another kind; an Auth site address missing or with a path', async () => {
+  await refusedBy(() => newCentre({ version: 1, centres: [{ ...line(), kind: 'partner' }] }, 'c03'), 'register-kind');
+  const remote = { ...line(), supabase_ref: 'exampleclientcaaaaaa' };
+  await refusedBy(() => siteUrl({ ...remote, url: null }), 'register-url');
+  await refusedBy(() => siteUrl({ ...remote, url: 'https://c03.example.invalid/chemin' }), 'register-url');
+});
+await test('refuse-sql-forms: step records, the vault file, the handshake and a file ending refuse malformed values', async () => {
+  const at = '2027-02-01T10:00:00.000Z';
+  await refusedBy(() => stepRecord('X1', { at, commit: COMMIT }), 'step-form');
+  await refusedBy(() => stepRecord('N3', { at: 'now', commit: COMMIT }), 'step-form');
+  await refusedBy(() => stepRecord('N3', { at, commit: 'abc' }), 'step-form');
+  const v = { key: 'c03', state: 'setup', ceiling: CEILING, dry: true, reference };
+  await refusedBy(() => vaultFile({ ...v, url: 'not an address', token: 'a'.repeat(64) }), 'vault-form');
+  await refusedBy(() => vaultFile({ ...v, url: localFunctionUrl(SUBJECT, reference), token: 'short' }), 'vault-form');
+  await refusedBy(() => handshake({ key: 'C03!', state: 'setup', ceiling: CEILING }), 'centre-key-form');
+  await refusedBy(() => handshake({ key: 'c03', state: 'planned', ceiling: CEILING }), 'usage');
+  await refusedBy(() => handshake({ key: 'c03', state: 'setup', ceiling: 'latest' }), 'usage');
+  await refusedBy(() => ending(true, 'N4', 'C03!'), 'centre-key-form');
+});
+await test('refuse-sheet-forms: form, duplicates, system lines, default programme, current term, hours, logo', async () => {
+  const bad = (name, change) => () => loadSheet(sheetFile(name, change), { centre: line() });
+  const notJson = join(SHEETS, 'not-json'); mkdirSync(notJson, { mode: 0o700 }); writePrivate(join(notJson, 'sheet.json'), '{ not json');
+  await refusedBy(() => loadSheet(join(notJson, 'sheet.json'), { centre: line() }), 'sheet-form');
+  await refusedBy(bad('no-key', x => { delete x.centre_key; return x; }), 'sheet-form');
+  await refusedBy(bad('logo-name', x => { x.logo.file = '../logo.jpg'; return x; }), 'sheet-form');
+  await refusedBy(bad('ages', x => { x.age_bands[0].min_age = 30; return x; }), 'sheet-form');
+  await refusedBy(bad('extra', x => { x.unexpected = true; return x; }), 'sheet-form');
+  await refusedBy(bad('dup-term', x => { x.terms = ['Trimestre 1', 'trimestre 1']; return x; }), 'sheet-duplicate');
+  await refusedBy(bad('dup-module', x => { x.modules = ['messages', 'messages']; return x; }), 'sheet-duplicate');
+  await refusedBy(bad('system', x => { x.programmes[2].label = 'Other'; return x; }), 'sheet-system-line');
+  await refusedBy(bad('default-missing', x => { x.default_programme = 'Inconnu'; return x; }), 'sheet-default');
+  await refusedBy(bad('default-closed', x => { x.programmes[0].enrollable = false; return x; }), 'sheet-default');
+  await refusedBy(bad('term', x => { x.current_term = 'Trimestre 9'; return x; }), 'sheet-current-term');
+  await refusedBy(bad('hours-order', x => { x.opening_hours['2'] = [['18:00', '09:00']]; return x; }), 'sheet-hours');
+  await refusedBy(bad('hours-none', x => { for (const d of Object.keys(x.opening_hours)) x.opening_hours[d] = []; return x; }), 'sheet-hours');
+  await refusedBy(bad('logo-sha', x => { x.logo.sha256 = '0'.repeat(64); return x; }), 'sheet-logo');
+  await refusedBy(bad('logo-missing', x => { x.logo.file = 'absent.jpg'; return x; }), 'private-path-absent');
+  const png = join(SHEETS, 'logo-type'); mkdirSync(png, { mode: 0o700 });
+  copyFileSync(LOGO, join(png, 'logo.jpg')); chmodSync(join(png, 'logo.jpg'), 0o600);
+  writePrivate(join(png, 'sheet.json'), { ...structuredClone(EXAMPLE), logo: { ...EXAMPLE.logo, mime: 'image/png' } });
+  await refusedBy(() => loadSheet(join(png, 'sheet.json'), { centre: line() }), 'sheet-logo');
+});
+await test('refuse-platform-transport: no token, unreachable, an error status, unreadable answers, a local name', async () => {
+  const REMOTE = 'exampleclientcaaaaaa';
+  await refusedBy(() => runSecretSql(REMOTE, 'select 1;', { env: {} }), 'token-missing');
+  const tokenEnv = { SUPABASE_ACCESS_TOKEN: 'example-token' };
+  await refusedBy(() => runSecretSql(REMOTE, 'select 1;', { env: tokenEnv, fetchImpl: async () => { throw new Error('down'); } }), 'platform-unreachable');
+  const answer = (status, body) => async () => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
+  await refusedBy(() => newPlatformTransport(REMOTE, { env: tokenEnv, fetchImpl: async () => { throw new Error('down'); } }).listProjects(), 'platform-unreachable');
+  await refusedBy(() => newPlatformTransport(REMOTE, { env: tokenEnv, fetchImpl: answer(500, {}) }).listProjects(), 'platform-status');
+  await refusedBy(() => newPlatformTransport(REMOTE, { env: tokenEnv, fetchImpl: answer(200, { not: 'a list' }) }).secretNames(), 'platform-output');
+  await refusedBy(() => newPlatformTransport(REMOTE, { env: tokenEnv, fetchImpl: answer(200, { database: { host: 'db.exampleotheraaaaaaaa.example.invalid' } }) }).functionUrl(reference), 'platform-output');
+  await refusedBy(() => newPlatformTransport(SUB, { env: tokenEnv }), 'platform-local');
+  await refusedBy(() => platformTargetCheck({ centre: line(), state: 'setup', db: sub, platform: null, allowed: [SUB], io: { ask: async () => 'c03' }, what: 'test' }), 'platform-local');
+});
+await test('refuse-hosting-output-pure: a technical address that is not a host name is refused', async () => {
+  const h = fakeHosting(); h.request = async () => ({ deployments: [{ url: 'c03.example.invalid/path?x' }] });
+  await refusedBy(() => technicalAddress(h), 'hosting-output');
+});
 
 // ── Pure: check-hosting and the target check without a database ──────────────
 await test('check-hosting-pure: the passing case lists the four checks', async () => {

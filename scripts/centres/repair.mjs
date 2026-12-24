@@ -29,7 +29,7 @@ import { observeDatabase } from './status.mjs';
 import { readMark, readLedgerRows } from './steps/database.mjs';
 import { localFunctionUrl, newCallToken, platformTargetCheck, writePlatformSettings } from './steps/platform.mjs';
 import { loadReference } from './steps/sheet.mjs';
-import { stopName, vaultFile } from './steps/sql.mjs';
+import { vaultFile } from './steps/sql.mjs';
 import { stdinIo } from './update.mjs';
 
 export const REPAIR_APPROVAL_SCHEMA = {
@@ -137,4 +137,3 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(error instanceof CentresRefusal ? 3 : 1);
   });
 }
-export { stopName };
