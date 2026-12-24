@@ -792,7 +792,7 @@ Each pull request adds its implementation record to this plan (what was built, d
     - the policy-manifest and receptionist-classification fixtures: the mark adds no policy and no public function executable by `authenticated` (classification still 225 functions, 63 policies);
     - `scripts/lib/upgrade-ceiling.sql`: it reads the ceiling from the repository.
 11. **Outside the manifest:**
-    - `docs/ai/OWNER_DECISIONS.md` gains the item 4 approval line with D1–D15, which was missing, as the brief asked;
+    - `docs/ai/OWNER_DECISIONS.md` gains the item 4 approval line with D1–D15, which was missing, as the brief asked (placed after the « Each still needs » line, so that it does not touch the line #270 adds);
     - `package.json` gains one script line.
 12. **Follow-up, not changed:** `supabase/manual/batch_e_d1_reverse.sql` (Batch E D1's reverse) drops `receipts_number_required` and nulls the EH-HIST numbers. After 150 that would remove a rule the migration now owns. It is outside the manifest; the owner should decide whether to retire it or mark it « before 150 only ».
 
@@ -859,6 +859,10 @@ All of the following pass locally:
   - the four adjusted tests and `test-anon-privileges.sql`;
   - the receptionist classification;
   - the premium-retirement 112 → current lane, which now migrates through 150.
+
+### Plan index
+
+The item 4 row of the [active plans index](README.md) is left as on `main`: its neighbouring row (item 3(d)) changes in #270, which merges first, and the two edits would conflict. The row is updated at the closeout of gate G1.
 
 ### Not verified
 
