@@ -829,6 +829,7 @@ Each edit only supplies a receipt number, or lifts the rule for a sanctioned his
 | `test-enrollment-at-payment.sql` | historical receipts get `EAP-TEST-HIST-0001…0006` | fails at line 473 |
 | `test-enrollment-group-consistency.sql` | C5 receipt gets `EGC-TEST-HIST-0001` | « expected P0001 /C5…/, got 23514 » |
 | `generate-payment-tracking-sql.mjs` | comment only | (retired) |
+| `test-centre-identity.sql` (147) | **owner-approved changed expected value:** the count « eleven centre_security functions » becomes the exact list of thirteen names, the eleven of 147 plus `guard_deployment` and `step_ok` of 150. The owner's words (2026-12-24, as the coordinator recorded them): « Allow the change », in answer to « Allow this one test change, from 11 functions to 13? ». The checks that refuse every API role every function of the schema are unchanged. | « FAIL: eleven centre_security functions » (Verify run 51553567951, shard sql-and-concurrency) |
 
 ### Rehearsal (private local stack, synthetic data only)
 
@@ -859,6 +860,7 @@ All of the following pass locally:
   - the four adjusted tests and `test-anon-privileges.sql`;
   - the receptionist classification;
   - the premium-retirement 112 → current lane, which now migrates through 150.
+  - **the whole `sql-and-concurrency` shard**, after Verify found the `test-centre-identity.sql` count (which my first local runs had not included): every one of its 99 commands, in `verify.yml`'s order, on a fresh full private stack (seeded reset, PostgREST v16.3, ports and container remapped to the private stack in a scratch copy only), with the approved edit applied. All 99 passed (about 5 minutes in all); no other failure at 150.
 
 ### Plan index
 
