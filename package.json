@@ -33,6 +33,7 @@
     "test:crm-opportunities-local": "node scripts/test-crm-opportunities-local.mjs --regressions",
     "test:crm-opportunities-browser": "node scripts/test-crm-opportunities-browser.mjs && node scripts/test-crm-phase4-browser.mjs && node scripts/test-crm-phase5-browser.mjs && node scripts/test-crm-phase6-browser.mjs && node scripts/test-crm-rcc-a1-browser.mjs && node scripts/test-crm-rcc-a2-browser.mjs && node scripts/test-crm-rcc-b1-browser.mjs",
     "test:css-toolchain": "node scripts/test-css-toolchain.mjs",
+    "test:centre-mark-upgrade-local": "node scripts/test-centre-mark-150-upgrade.mjs",
     "test:lists": "node scripts/test-lists-client.mjs && node scripts/test-lists-calls.mjs && node scripts/test-lists-ratchet.mjs",
     "test:ui-foundation": "node scripts/test-ui-foundation.mjs",
     "test:ui-foundation-browser": "node scripts/test-ui-foundation-browser.mjs",

@@ -151,6 +151,9 @@ do $$ declare v uuid := (select (v->>'receipt_id')::uuid from e2 where k = 'firs
   perform pg_temp.fails(format('delete from public.receipts where id = %L', v), '23503');  -- reaches the foreign keys
   set local english_hills.receipt_test_cleanup = 'off';
   -- Historical numbering: an unnumbered receipt, the EH-HIST pattern, the setting.
+  -- Since migration 150 the rule « every receipt has a number » refuses that receipt even with the
+  -- numbering trigger off: it is held off for this rehearsal only and put back, validated, below.
+  alter table public.receipts drop constraint receipts_number_required;
   alter table public.receipts disable trigger set_receipt_number_t;
   insert into public.receipts(nom_prenom, date, montant_total, montant_paye, mode_paiement, email_delivery_status) values ('Historique synthétique', '2026-09-10', 50, 50, 'Espèces', 'unknown')
   returning id into h;
@@ -165,6 +168,7 @@ do $$ declare v uuid := (select (v->>'receipt_id')::uuid from e2 where k = 'firs
   set local english_hills.receipt_test_cleanup = 'on';
   delete from public.receipts where id = h;
   set local english_hills.receipt_test_cleanup = 'off';
+  alter table public.receipts add constraint receipts_number_required check (receipt_number is not null);
 end $$;
 -- 23:30 UTC on 31 December is still 31 December on the centre clock (UTC+0), whatever
 -- the server's time-zone data says about Casablanca; the one setting moves it.

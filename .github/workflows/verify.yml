@@ -539,6 +539,12 @@ jobs:
           node scripts/lib/local-stack.mjs db-reset --version 148 --no-seed
           node scripts/test-lists-149-upgrade.mjs
           node scripts/lib/local-stack.mjs db-reset --no-seed
+      - name: Centre mark 149 to 150 upgrade, repository scan for the guard, receipt rule added or left alone, unnumbered receipt stops it, restore and re-apply, enrolment pair, dump restored through the release kit, clean-reset equality (NCS-r3 PR 1)
+        if: matrix.shard == 'upgrades-from-129-to-141'
+        run: |
+          node scripts/lib/local-stack.mjs db-reset --version 149 --no-seed
+          node scripts/test-centre-mark-150-upgrade.mjs
+          node scripts/lib/local-stack.mjs db-reset --no-seed
 
       # Shard sql-and-concurrency: rollback-only SQL suites and database races.
       - name: Receptionist capability list parity, function classification, policy manifest and online pin (RPW-r2)
@@ -550,6 +556,8 @@ jobs:
       - name: Rollback-only migration regression
         if: matrix.shard == 'sql-and-concurrency'
         run: |
+          # The mark (150), first: it needs a database with no account and no business row: privileges, ENABLE ALWAYS guard, every forbidden transition with triggers on and off, opening only when empty, seal with the last step (note 6), the receipt rule.
+          psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-centre-mark.sql
           docker exec -i supabase_db_hills-admin-next psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 < scripts/test-audit-remediation.sql
           docker exec -i supabase_db_hills-admin-next psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 < scripts/test-paid-enrollment.sql
           docker exec -i supabase_db_hills-admin-next psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 < scripts/test-premium-retirement-finance.sql
