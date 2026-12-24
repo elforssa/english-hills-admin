@@ -23,6 +23,8 @@ import { Button } from '@/components/ui/button';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 import ListsNotice from '@/lib/lists/ListsNotice';
 import { currentTerm, defaultProgramme, levelsFor, listsRefusal, termNames } from '@/lib/lists/centreLists.mjs';
+// D11 (plan EDL-r2): a new record proposes the current school year, as « YYYY-YYYY ».
+import { currentSchoolYear, groupYear } from '@/lib/enrollmentWorkflow.mjs';
 
 const PROJECT_TYPES = ['Oral Presentation', 'Written Essay', 'Audio Recording', 'Video Project', 'PDF Document', 'Other'];
 
@@ -41,7 +43,7 @@ const TYPE_ICONS = {
 function PortfolioModal({ students, onSave, onClose }) {
   const lists = useCentreLists();
   const [form, setForm] = useState({
-    student_id: '', student_name: '', terme: currentTerm(lists), annee: '2025-2026',
+    student_id: '', student_name: '', terme: currentTerm(lists), annee: groupYear(currentSchoolYear()),
     niveau: levelsFor(lists, defaultProgramme(lists))[0] || '', project_type: 'Oral Presentation', title: '', description: '',
     file_url: '', teacher_note: '', visible_to_parent: true, visible_to_student: true,
   });

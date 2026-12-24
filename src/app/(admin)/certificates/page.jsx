@@ -10,6 +10,8 @@ import PersonLink from '@/components/PersonLink';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 import ListsNotice from '@/lib/lists/ListsNotice';
 import { currentTerm, defaultProgramme, levelsFor, listsRefusal, termNames } from '@/lib/lists/centreLists.mjs';
+// D11 (plan EDL-r2): a new record proposes the current school year, as « YYYY-YYYY ».
+import { currentSchoolYear, groupYear } from '@/lib/enrollmentWorkflow.mjs';
 import { localBusinessDate } from '@/lib/receiptFinance';
 import { useAuth } from '@/context/AuthContext';
 import { hasCapability } from '@/lib/roleAccess.mjs';
@@ -28,7 +30,7 @@ function CertificateModal({ students, onSave, onClose }) {
   const signatory = printedIdentity(identity)?.signatory || '';
   const [form, setForm] = useState({
     student_id: '', student_name: '', niveau_complete: levelsFor(lists, defaultProgramme(lists))[0] || '',
-    terme: currentTerm(lists), annee: '2025-2026',
+    terme: currentTerm(lists), annee: groupYear(currentSchoolYear()),
     date_emission: localBusinessDate(),
     directeur: signatory, notes: '', issued: true,
   });

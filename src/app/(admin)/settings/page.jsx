@@ -5,6 +5,8 @@ import { ageCategoryLabel } from '@/lib/ui/presentation.mjs';
 import { ReceptionistAccount } from '@/components/students/ReceptionistOperations';
 import CentreHoursCard from '@/components/crm/CentreHoursCard';
 import CatalogueCard from '@/components/settings/CatalogueCard';
+import AgeBandsCard from '@/components/settings/AgeBandsCard';
+import TermsCard from '@/components/settings/TermsCard';
 import ModulesCard from '@/components/settings/ModulesCard';
 import CentreIdentityCard from '@/components/settings/CentreIdentityCard';
 import ReceiptSettingsCard from '@/components/settings/ReceiptSettingsCard';
@@ -12,7 +14,7 @@ import { isRoleClosed } from '@/lib/modules.mjs';
 
 import { useEffect, useState } from 'react';
 import { entities, users } from '@/lib/entities';
-import { Building2, Users, UserPlus, Edit2, Check, X, Save, CalendarDays, CheckCircle } from 'lucide-react';
+import { Users, UserPlus, Edit2, Check, X, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { getTeacherDirectory } from '@/lib/teacher-directory';
 import { portalErrorMessage, previewFamilyInvitation } from '@/lib/portal';
@@ -21,16 +23,6 @@ import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const inputReadOnly = "w-full border border-border rounded-md px-3 py-2 text-sm bg-muted text-muted-foreground focus:outline-none";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
-
-// « Programmes & services » stays as it is until item 3(d): the stored list when there is one,
-// otherwise these lines. The centre's identity itself is CentreIdentityCard (plan BRC-r3).
-const PROGRAMS_DEFAULT = [
-  'Young Learners (6–12 ans) — A1 à B1',
-  'Teens (13–17 ans) — A1 à C1',
-  'Adults (18+) — Tous niveaux',
-  'Corporate English — Business communication',
-  'Préparation aux examens — IELTS, TOEFL, Cambridge',
-];
 
 const ROLE_CONFIG = [
   { value: 'director', label: 'Directeur', color: '#B91C2E' },
@@ -390,83 +382,6 @@ function InviteUserForm({ currentUser }) {
   );
 }
 
-const TERMES = ['Sept–Déc', 'Jan–Mar', 'Avr–Juin', 'Été'];
-const ANNEES = ['2023–2024', '2024–2025', '2025–2026', '2026–2027'];
-
-function CurrentTermSettings() {
-  const [termConfig, setTermConfig] = useState(null);
-  const [anneeConfig, setAnneeConfig] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [terme, setTerme] = useState('Sept–Déc');
-  const [annee, setAnnee] = useState('2024–2025');
-
-  useEffect(() => {
-    entities.AppConfig.filter({ key: 'current_term' }).then(res => {
-      if (res[0]) { setTermConfig(res[0]); setTerme(res[0].value); }
-    });
-    entities.AppConfig.filter({ key: 'current_year' }).then(res => {
-      if (res[0]) { setAnneeConfig(res[0]); setAnnee(res[0].value); }
-    });
-  }, []);
-
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      if (termConfig) {
-        await entities.AppConfig.update(termConfig.id, { value: terme });
-      } else {
-        const created = await entities.AppConfig.create({ key: 'current_term', value: terme, label: 'Terme actuel' });
-        setTermConfig(created);
-      }
-      if (anneeConfig) {
-        await entities.AppConfig.update(anneeConfig.id, { value: annee });
-      } else {
-        const created = await entities.AppConfig.create({ key: 'current_year', value: annee, label: 'Année scolaire' });
-        setAnneeConfig(created);
-      }
-      toast.success('Terme et année mis à jour');
-    } catch {
-      // entities.js already toasted — caller stays on the page.
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="bg-card border border-border rounded-xl p-6 max-w-md">
-      <div className="flex items-center gap-3 mb-5">
-        <CalendarDays size={18} style={{ color: 'var(--brand)' }} />
-        <h2 className="font-semibold">Terme & année scolaire actuel(le)</h2>
-      </div>
-      <p className="text-sm text-muted-foreground mb-5">
-        Ce réglage est utilisé comme valeur par défaut dans les formulaires de notes, portfolios et bulletins.
-      </p>
-      <div className="space-y-4">
-        <div>
-          <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Terme actuel</label>
-          <select className="w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary" value={terme} onChange={e => setTerme(e.target.value)}>
-            {TERMES.map(t => <option key={t}>{t}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Année scolaire</label>
-          <select className="w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary" value={annee} onChange={e => setAnnee(e.target.value)}>
-            {ANNEES.map(a => <option key={a}>{a}</option>)}
-          </select>
-        </div>
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-lg bg-primary hover:opacity-90 disabled:opacity-50 transition"
-        >
-          <Save size={15} />
-          {saving ? 'Enregistrement...' : 'Enregistrer'}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export default function SettingsPage() {
   const { role } = useAuth();
   return role === 'receptionist' ? <ReceptionistAccount /> : <Settings />;
@@ -475,34 +390,23 @@ export default function SettingsPage() {
 function Settings() {
   const [tab, setTab] = useState('center');
   const [currentUser, setCurrentUser] = useState(null);
-  const [programs, setPrograms] = useState(PROGRAMS_DEFAULT);
 
   // Identity comes from AuthContext, resolved by the admin layout before this page
   // renders; it is used here only for role-dependent tabs and forms.
   const { user: sessionUser } = useAuth();
   useEffect(() => { setCurrentUser(sessionUser); }, [sessionUser]);
 
-  // The programme list is still read from the app_config row 'center_info' (item 3(d)).
-  useEffect(() => {
-    entities.AppConfig.filter({ key: 'center_info' })
-      .then((rows) => {
-        try {
-          const parsed = rows[0] ? JSON.parse(rows[0].value) : null;
-          if (Array.isArray(parsed?.programs) && parsed.programs.every(p => typeof p === 'string')) setPrograms(parsed.programs);
-        } catch {
-          // malformed stored value — keep the default list.
-        }
-      })
-      .catch(() => { /* entities.js already toasted; keep the default list. */ });
-  }, []);
-
   const isDirectorRole    = currentUser?.role === 'director';
   const isAdminOrDirector = isDirectorRole || currentUser?.role === 'admin';
 
   const tabs = [
     { id: 'center', label: 'Informations' },
-    { id: 'term', label: 'Terme actuel' },
-    ...(isDirectorRole ? [{ id: 'hours', label: 'Horaires du centre' }, { id: 'catalogue', label: 'Catalogue' }, { id: 'modules', label: 'Modules' }] : []),
+    // Plan EDL-r2 PR 3: D9 = A, the « Terme actuel » tab (it saved a setting nothing read) became
+    // the « Termes » card; the lists are edited by the director only (D2).
+    ...(isDirectorRole ? [
+      { id: 'hours', label: 'Horaires du centre' }, { id: 'catalogue', label: 'Catalogue' },
+      { id: 'age-bands', label: 'Tranches d’âge' }, { id: 'terms', label: 'Termes' }, { id: 'modules', label: 'Modules' },
+    ] : []),
     ...(isAdminOrDirector ? [
       { id: 'users', label: 'Utilisateurs' },
       { id: 'invite', label: 'Inviter' },
@@ -530,23 +434,14 @@ function Settings() {
         <div className="space-y-6">
           <CentreIdentityCard isDirector={isDirectorRole} />
           <ReceiptSettingsCard isDirector={isDirectorRole} />
-          <div className="bg-card border border-border rounded-xl p-6">
-            <h2 className="font-semibold mb-4">Programmes & services</h2>
-            <ul className="space-y-2">
-              {programs.map((p, i) => (
-                <li key={i} className="flex items-center gap-2 text-sm">
-                  <span className="w-2 h-2 rounded-full flex-shrink-0 bg-primary" />
-                  {p}
-                </li>
-              ))}
-            </ul>
-          </div>
+          {/* D10 = A: the typed « Programmes & services » block is gone; the « Catalogue » tab shows the real programmes. */}
         </div>
       )}
 
-      {tab === 'term' && <CurrentTermSettings />}
       {tab === 'hours' && isDirectorRole && <CentreHoursCard />}
       {tab === 'catalogue' && isDirectorRole && <CatalogueCard />}
+      {tab === 'age-bands' && isDirectorRole && <AgeBandsCard />}
+      {tab === 'terms' && isDirectorRole && <TermsCard />}
       {tab === 'modules' && isDirectorRole && <ModulesCard />}
 
       {tab === 'users' && <UserManagement currentUser={currentUser} />}
