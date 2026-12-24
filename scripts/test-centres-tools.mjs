@@ -137,7 +137,7 @@ try {
   await refused(() => assertPinnedCli({ run: () => { throw new Error('ENOENT'); } }), 'cli-missing', 'no CLI');
   assert.equal(assertTokenReach(['aaaaaaaaaaaaaaaaaaaa'], ['aaaaaaaaaaaaaaaaaaaa'], 'approval'), true);
   assert.match(await refused(() => assertTokenReach(['aaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbb'], ['aaaaaaaaaaaaaaaaaaaa'], 'approval'), 'token-reach', 'a token reaching another project'),
-    /reaches 1 project\(s\) that are not one of the centres named in the approval/, 'review note 3: the wording of the update refusal');
+    /the token reaches a project that is not one of the centres named in the approval \(1 such project\(s\)\)/, 'review note 3: the wording of the update refusal');
   await refused(() => assertTokenReach([], ['aaaaaaaaaaaaaaaaaaaa'], 'the centres given'), 'token-reach-missing', 'a token that does not reach its centre');
   assert.deepEqual(parseMark('demo|live'), { centre_key: 'demo', state: 'live' });
   assert.deepEqual(parseMark('|live'), { centre_key: null, state: 'live' });
@@ -266,7 +266,7 @@ try {
   assert.equal((preBlock.text.match(/R2_PRE_ABSENT/g) || []).length, 3, '2. the new objects are absent (one table, two functions)');
   assert.match(preBlock.text, /to_regclass\('centre_security\.deployment'\)/);
   assert.match(preBlock.text, /to_regprocedure\('centre_security\.step_ok\(jsonb\)'\)/);
-  for (const n of DIGEST_NAMES) assert.match(preBlock.text, new RegExp(`v->>'md5' <> '${pre.digests[n].md5}' or \\(v->>'count'\\)::bigint <> ${pre.digests[n].count}[\\s\\S]{0,200}R2_PRE_DIGEST: digest ${n}`), `2. the catalogue digest ${n} equals the pre-image`);
+  for (const n of DIGEST_NAMES) assert.match(preBlock.text, new RegExp(`v_digest->>'md5' <> '${pre.digests[n].md5}' or \\(v_digest->>'count'\\)::bigint <> ${pre.digests[n].count}[\\s\\S]{0,200}R2_PRE_DIGEST: digest ${n}`), `2. the catalogue digest ${n} equals the pre-image`);
   assert.equal(dry[5].kind, 'body');
   assert.equal(dry[5].text, migrationBody(fileText), '3. the migration body, verbatim');
   assert.ok(w.dryrun.includes(migrationBody(fileText)));
@@ -283,7 +283,7 @@ try {
   assert.match(post6.text, new RegExp(`md5\\(statements\\[1\\]\\) = '${m150.md5}'[\\s\\S]*R2_POST_MD5`), '5. stored MD5 equals the reviewed file');
   assert.match(post6.text, /R2_POST_CREATED_BY/, '5. created_by');
   assert.match(post6.text, /R2_POST_MARK/);
-  for (const n of DIGEST_NAMES) assert.match(post6.text, new RegExp(`v->>'md5' <> '${post.digests[n].md5}'[\\s\\S]{0,200}R2_POST_DIGEST: digest ${n}`), `5. the catalogue digest ${n} equals a clean build at the new ceiling`);
+  for (const n of DIGEST_NAMES) assert.match(post6.text, new RegExp(`v_digest->>'md5' <> '${post.digests[n].md5}'[\\s\\S]{0,200}R2_POST_DIGEST: digest ${n}`), `5. the catalogue digest ${n} equals a clean build at the new ceiling`);
   assert.equal(dry[9].text, probes, '5. functional probes, verbatim');
   assert.deepEqual(dry.slice(10).map(s => s.kind), ['do', 'stmt'], '6. the dry run ending');
   assert.match(dry[10].text, /raise exception 'DRYRUN_OK all 150 guards passed; centre=\{\{CENTRE_KEY\}\}'/, '6. the dry run raises DRYRUN_OK');

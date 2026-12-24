@@ -63,9 +63,9 @@ function loadDigests(file, label) {
 }
 
 function digestChecks(digests, code, indent = '  ') {
-  return DIGEST_NAMES.map(name => `${indent}select (${digestQuery(name)})::jsonb into v;
-${indent}if v->>'md5' <> ${lit(digests[name].md5)} or (v->>'count')::bigint <> ${digests[name].count} then
-${indent}  raise exception '${code}: digest ${name} is not the expected one (% / %)', v->>'md5', v->>'count' using errcode = 'P0001';
+  return DIGEST_NAMES.map(name => `${indent}select (${digestQuery(name)})::jsonb into v_digest;
+${indent}if v_digest->>'md5' <> ${lit(digests[name].md5)} or (v_digest->>'count')::bigint <> ${digests[name].count} then
+${indent}  raise exception '${code}: digest ${name} is not the expected one (% / %)', v_digest->>'md5', v_digest->>'count' using errcode = 'P0001';
 ${indent}end if;`).join('\n');
 }
 
@@ -127,7 +127,7 @@ begin
 end $centres_handshake$;
 -- §3 preconditions
 do $centres_pre$
-declare v jsonb;
+declare v_digest jsonb;
 begin
   -- ledger count and maximum version
   if (select count(*) from supabase_migrations.schema_migrations) <> ${before.length}
@@ -164,7 +164,7 @@ begin
 end $centres_ledger$;
 -- §6 postconditions
 do $centres_post$
-declare v jsonb; v_same boolean;
+declare v_digest jsonb; v_same boolean;
 begin
   if (select count(*) from supabase_migrations.schema_migrations) <> ${before.length + 1} then
     raise exception 'R2_POST_LEDGER: the ledger does not hold one more row' using errcode = 'P0001';

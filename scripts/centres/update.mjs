@@ -125,7 +125,9 @@ export function checkBackup(loaded) {
 
 // ── Pieces shared by the commands ─────────────────────────────────────────────
 const sentinel = (out, version, key) => new RegExp(`DRYRUN_OK all ${version} guards passed; centre=${key}(\\b|$)`).test(out);
-const guardName = out => /R2_(PRE|POST)_[A-Z_]+/.exec(out)?.[0] || 'error';
+// The guard that stopped a wrapper, or the database's first error line (cut short; no values are printed by
+// the wrapper's own messages).
+const guardName = out => /R2_(PRE|POST)_[A-Z_]+/.exec(out)?.[0] || (String(out).split('\n').find(l => /ERROR:/.test(l)) || 'error').replace(/^.*ERROR:\s*/, '').slice(0, 160);
 
 function sameAs(observed, ceiling, digests) {
   return observed.ceiling === ceiling && digestDifferences(observed.digests, digests).length === 0;

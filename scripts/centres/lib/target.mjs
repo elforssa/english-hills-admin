@@ -67,7 +67,7 @@ export function assertPinnedCli({ run = () => execFileSync('supabase', ['--versi
 export function assertTokenReach(listed, allowed, what) {
   const allow = new Set(allowed);
   const extra = [...new Set(listed)].filter(ref => !allow.has(ref));
-  if (extra.length) refuse('token-reach', `the token reaches ${extra.length} project(s) that ${what === 'approval' ? 'are not one of the centres named in the approval' : `are not ${what}`}`);
+  if (extra.length) refuse('token-reach', `the token reaches a project that is not one of ${what === 'approval' ? 'the centres named in the approval' : what} (${extra.length} such project(s))`);
   const missing = [...allow].filter(ref => !listed.includes(ref));
   if (missing.length) refuse('token-reach-missing', `the token does not reach ${missing.length} project(s) it was given for`);
   return true;

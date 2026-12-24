@@ -128,8 +128,10 @@ export function ledgerDifferences(ledger, expectedCeiling, repo = repoMigrations
   for (const m of expected) {
     const row = byVersion.get(m.version);
     if (!row) { if (Number(m.version) <= Number(ceiling)) out.push(`ledger row ${m.version} is missing`); continue; }
+    // The text is not compared here: a row applied by the CLI holds the file split into statements (one
+    // part for a one-statement file), a row written by a wrapper holds the whole file. The state record
+    // keeps every row's fingerprint, and the wrapper checks the previous row's text itself.
     if (row.name !== m.name) out.push(`ledger row ${m.version} is named ${row.name}, the repository's file ${m.name}`);
-    else if (row.parts === 1 && row.md5 !== m.md5) out.push(`ledger row ${m.version} does not hold the text of its file`);
   }
   for (const row of ledger) if (!repo.some(m => m.version === row.version)) out.push(`ledger row ${row.version} has no file in the repository`);
   return out;
@@ -144,7 +146,11 @@ export async function checkCentre(centre, { db, platform = null, hosting = null,
   else lines.push(`mark ${centre.key} ${observed.mark.state}`);
   const ledgerDrift = ledgerDifferences(observed.ledger, expectedCeiling);
   drift.push(...ledgerDrift);
-  if (!ledgerDrift.length) lines.push(`ledger 001–${observed.ceiling} equals the repository (${observed.ledger.filter(r => r.parts === 1).length} rows hold their file's text, ${observed.ledger.filter(r => r.parts !== 1).length} applied by the CLI)`);
+  if (!ledgerDrift.length) {
+    const whole = new Set(repoMigrations().map(m => `${m.version}:${m.md5}`));
+    const held = observed.ledger.filter(r => whole.has(`${r.version}:${r.md5}`)).length;
+    lines.push(`ledger 001–${observed.ceiling} equals the repository by version and name (${held} row(s) hold their whole file, as a wrapper writes it)`);
+  }
   if (reference.ceiling !== expectedCeiling) refuse('reference-ceiling', `the clean build is at ${reference.ceiling}, the expected ceiling is ${expectedCeiling}`);
   const dd = digestDifferences(observed.digests, reference.digests);
   drift.push(...dd);
