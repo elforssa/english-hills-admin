@@ -309,6 +309,9 @@ The full list of function names is in the appendix.
 Keeping the layout in 3 places (PDF, print page, e-mail) is itself a large item if you want one template engine.
 
 #### 3e) Levels, programmes, course types, terms, age bands
+
+> **Since 2026-12-23 (item 3(d), plan [EDL-r2](architecture/plans/editable-lists.md), [ADR-024](architecture/decisions/ADR-024-editable-lists.md)):** programmes with their levels, age bands and terms are lists in the database (migration 149), read by the database's checks, the application and the receipt e-mail; the director's cards to edit them are pull request 3. The rows below describe the code before that work and are kept as the audit's record. What stays typed is listed in the plan (four system lines, `CECRL`, the school year).
+
 | Where | What | Effort |
 |---|---|---|
 | src/lib/programCatalog.mjs:4-30,36-47,80,85,100-111 | CEFR A1–C2, Pre-Child/Child 1-6/Junior 1-6, Beginning/Intermediate/Advanced, `SESSION_TYPES`, `PROGRAMMES`, `LEVELS_BY_SESSION` | large |

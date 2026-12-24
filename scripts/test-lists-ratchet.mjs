@@ -5,9 +5,9 @@
 // Pinned allow-list:
 //   - src/lib/statusColors.js — the colour table (a colour per programme code; plan D-colours);
 //   - src/app/(admin)/helpdesk/** — the help guide (examples only);
-//   - the online module (src/app/(admin)/online/**, src/app/api/online/**, src/components/online/**, src/lib/online/**);
-//   - src/app/(admin)/settings/page.jsx — until PR 3: the « Terme actuel » tab (D9) and the
-//     « Programmes & services » block (D10) are rewritten with the catalogue cards.
+//   - the online module (src/app/(admin)/online/**, src/app/api/online/**, src/components/online/**, src/lib/online/**).
+// Final state since PR 3: src/app/(admin)/settings/page.jsx left the allow-list with the « Terme
+// actuel » tab (D9) and the « Programmes & services » block (D10); it is scanned like every file.
 //   node scripts/test-lists-ratchet.mjs
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -21,7 +21,6 @@ const ALLOW = [
   /^src\/lib\/statusColors\.js$/,
   /^src\/app\/\(admin\)\/helpdesk\//,
   /^src\/app\/\(admin\)\/online\//, /^src\/app\/api\/online\//, /^src\/components\/online\//, /^src\/lib\/online\//,
-  /^src\/app\/\(admin\)\/settings\/page\.jsx$/,
 ];
 // Common words that are also a value (the CEFR levels are shared by every centre's catalogue and by
 // placement tests; an exact « A1 » in code is a CEFR reference, not English Hills' list).
@@ -60,8 +59,10 @@ for (const top of ['src', 'supabase/functions']) {
 }
 if (found.length) console.error(found.join('\n'));
 assert.deepEqual(found, [], 'no English Hills list value outside the allow-list');
-// The allow-list stays pinned: each entry still matches a file, and the settings entry still needs it (until PR 3).
+// The allow-list stays pinned: six entries, each still needed; settings/page.jsx is scanned (not allowed).
+assert.equal(ALLOW.length, 6, 'the allow-list holds the colour table, the help guide and the four online paths only');
+assert.ok(!ALLOW.some((re) => re.test('src/app/(admin)/settings/page.jsx')), 'settings/page.jsx is no longer allowed (PR 3)');
 const settings = readFileSync(join(ROOT, 'src/app/(admin)/settings/page.jsx'), 'utf8');
-assert.ok(SEED.terms.some((t) => settings.includes(`'${t.name}'`)), 'settings/page.jsx still types the terms (PR 3 removes it from the allow-list)');
+assert.ok(!SEED.terms.some((t) => settings.includes(t.name)) && !settings.includes('PROGRAMS_DEFAULT'), 'settings/page.jsx types no term and no « Programmes & services » list');
 assert.ok(readFileSync(join(ROOT, 'src/lib/statusColors.js'), 'utf8').includes(`'${programmes[0].code}'`), 'the colour table');
-console.log(`PASS lists ratchet: ${scanned} files of src/ and supabase/functions/ carry none of English Hills' ${values.length} list values (allow-list pinned: colours, help guide, online module, settings until PR 3)`);
+console.log(`PASS lists ratchet: ${scanned} files of src/ and supabase/functions/ carry none of English Hills' ${values.length} list values (allow-list pinned: colours, help guide, online module)`);
