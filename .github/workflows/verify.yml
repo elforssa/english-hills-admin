@@ -773,6 +773,9 @@ jobs:
       - name: Receipt template browser walk-through — « Reçus » card, receipt page, loading and unreadable settings, family portal PDF (RTP-r1)
         if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
         run: node scripts/test-receipt-template-browser.mjs
+      - name: Editable lists browser walk-through — the director's « Catalogue », « Tranches d’âge » and « Termes » cards (EDL-r2 PR 3)
+        if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
+        run: node scripts/test-lists-browser.mjs
       - name: E-mail links with the custom Auth templates and the mail catcher (ELW-r3)
         if: ${{ !cancelled() && matrix.shard == 'browser-security' && steps.app.outcome == 'success' }}
         run: npm run test:email-links-local
