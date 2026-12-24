@@ -2,21 +2,26 @@
 // 2, acceptance line 2 and « Tests » of the plan). Synthetic data only; no hosted project, no network: the
 // platform and hosting parts are recorded fakes.
 //
-// It needs three database-only stacks of this session, each started from its own folder whose
-// supabase/config.toml carries its own project_id and ports (WORKFLOWS « Local stack guard »):
+// It needs three database-only stacks of this session, each in its own folder whose supabase/config.toml
+// carries its own project_id and ports (WORKFLOWS « Local stack guard »). Either the caller gives them:
 //   export CENTRES_TEST_ROOTS=<folder a>:<folder b>:<folder c>
 //   export HILLS_LOCAL_STACK=<project_id a>,<project_id b>,<project_id c>
 //   node scripts/test-centres-update-local.mjs
-// The test RESETS these three databases several times, through the local stack guard (resetLocalDatabase). It refuses the checkout's own stack.
+// or the test starts them itself (as Verify does) and stops and removes them at the end:
+//   CENTRES_TEST_START_STACKS=ncsci HILLS_LOCAL_STACK=ncscia,ncscib,ncscic node scripts/test-centres-update-local.mjs
+// The test RESETS these three databases several times, through the local stack guard (resetLocalDatabase).
+// It refuses the checkout's own stack.
 //
 // The tools run from a scratch copy of the repository (scripts/centres, the stack guard, the migrations)
-// to which a synthetic migration 151 is added; the real repository is not changed. Ledger row 150 of each
-// stack is rewritten to the form a wrapper writes (`statements = array[<file text>]`), the form Production
-// has after gate G1 of pull request 1.
+// to which a synthetic next migration is added (151 while the repository's ceiling is 150); the real
+// repository is not changed. The ceiling's ledger row on each stack is rewritten to the form a wrapper
+// writes (`statements = array[<file text>]`), the form Production has after gate G1 of pull request 1.
 //
 //   L1  digests: two stacks built from the same ceiling are equal; a hand-made change differs (one digest)
-//   L2  the clean builds before and after 151 and the wrapper pair; the rehearsal (U3) and its refusals
-//   L3  baselines; the approval, register, backup and private-folder refusals (nothing changed anywhere)
+//   L2  the clean builds before and after the next migration and the wrapper pair; the rehearsal (U3) and
+//       its refusals
+//   L3  without state records: drift said plainly, never a pass; baselines; the approval, register, backup
+//       and private-folder refusals (nothing changed anywhere)
 //   L4  a centre changed by hand: reported as drift by status and by update, the run refused
 //   L5  the second centre fails its pre-check: nothing is changed anywhere
 //   L6  the second centre fails at the apply: the first stays upgraded, the second is unchanged, the third
@@ -39,9 +44,47 @@ const md5 = t => createHash('md5').update(t).digest('hex');
 const sha256 = t => createHash('sha256').update(t).digest('hex');
 
 // ── The three stacks ──────────────────────────────────────────────────────────
-const roots = (process.env.CENTRES_TEST_ROOTS || '').split(delimiter).filter(Boolean).map(p => resolve(p));
+// Either given (CENTRES_TEST_ROOTS), or started here (CENTRES_TEST_START_STACKS=<prefix>): three
+// database-only stacks <prefix>a, <prefix>b, <prefix>c, each in a scratch folder with a copy of
+// supabase/config.toml whose project_id and every port are its own (253xx, 254xx, 255xx: below Linux's
+// ephemeral range), stopped and removed at the end.
+const START = process.env.CENTRES_TEST_START_STACKS || '';
+const started = [];
+let stackBase = null;
+function stopStarted() {
+  for (const dir of started.splice(0)) spawnSync('supabase', ['stop', '--no-backup', '--workdir', dir], { cwd: dir, stdio: 'ignore', env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' } });
+  if (stackBase) rmSync(stackBase, { recursive: true, force: true });
+  stackBase = null;
+}
+let roots;
+if (START) {
+  if (process.env.CENTRES_TEST_ROOTS) { console.error('test-centres-update-local: give CENTRES_TEST_ROOTS or CENTRES_TEST_START_STACKS, not both'); process.exit(2); }
+  if (!/^[a-z][a-z0-9]{1,10}$/.test(START)) { console.error('test-centres-update-local: CENTRES_TEST_START_STACKS is a short lower-case prefix'); process.exit(2); }
+  const config = readFileSync(join(REPO, 'supabase/config.toml'), 'utf8');
+  stackBase = mkdtempSync(join(tmpdir(), 'centres-stacks-'));
+  roots = ['a', 'b', 'c'].map((suffix, i) => {
+    const dir = join(stackBase, `${START}${suffix}`);
+    mkdirSync(join(dir, 'supabase', 'migrations'), { recursive: true });
+    const hundreds = String(253 + i);
+    const text = config.replace(/^project_id = ".*"$/m, `project_id = "${START}${suffix}"`)
+      .replace(/\b5432(\d)\b/g, `${hundreds}2$1`).replace(/^inspector_port = \d+$/m, `inspector_port = ${hundreds}30`);
+    assert.ok(!/\b5432\d\b/.test(text), 'every port of the copy is its own');
+    writeFileSync(join(dir, 'supabase', 'config.toml'), text);
+    cpSync(join(REPO, 'supabase/templates'), join(dir, 'supabase/templates'), { recursive: true }); // the config names them
+    for (const f of readdirSync(join(REPO, 'supabase/migrations')).filter(f => f.endsWith('.sql'))) cpSync(join(REPO, 'supabase/migrations', f), join(dir, 'supabase/migrations', f));
+    return dir;
+  });
+  process.on('exit', stopStarted);
+  for (const dir of roots) {
+    started.push(dir);
+    const r = spawnSync('supabase', ['db', 'start', '--workdir', dir], { cwd: dir, encoding: 'utf8', env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' }, timeout: 900000 });
+    if (r.status !== 0) { console.error(`test-centres-update-local: db start in ${dir} failed: ${String(r.stderr).slice(-600)}`); process.exit(1); }
+  }
+} else {
+  roots = (process.env.CENTRES_TEST_ROOTS || '').split(delimiter).filter(Boolean).map(p => resolve(p));
+}
 if (roots.length !== 3) {
-  console.error('test-centres-update-local: set CENTRES_TEST_ROOTS to the folders of three private stacks (see the head of this file)');
+  console.error('test-centres-update-local: set CENTRES_TEST_ROOTS to the folders of three private stacks, or CENTRES_TEST_START_STACKS (see the head of this file)');
   process.exit(2);
 }
 const ids = roots.map(r => readStackConfig(r).projectId);
@@ -67,18 +110,23 @@ function psql(i, input, { ok = true } = {}) {
 function resetOne(i) {
   resetLocalDatabase(['--no-seed'], { root: roots[i], stdio: 'pipe', env: { ...process.env, HILLS_LOCAL_STACK: ids[i], HILLS_LOCAL_STACK_VERIFIED: '', SUPABASE_TELEMETRY_DISABLED: '1' } });
 }
-const FILE_150 = readFileSync(join(REPO, 'supabase/migrations/150_centre_deployment_mark.sql'), 'utf8');
-assert.ok(!FILE_150.includes('$centres_fixture$'));
+// The repository's ceiling (150 or later: the mark exists from 150) and the synthetic next migration.
+const LAST = readdirSync(join(REPO, 'supabase/migrations')).filter(f => /^\d{3,14}_[a-z0-9_]+\.sql$/.test(f)).sort().at(-1);
+const CEIL = /^(\d+)_/.exec(LAST)[1];
+assert.ok(Number(CEIL) >= 150, 'the mark (migration 150) is in the repository');
+const NEXT = String(Number(CEIL) + 1).padStart(CEIL.length, '0');
+const FILE_LAST = readFileSync(join(REPO, 'supabase/migrations', LAST), 'utf8');
+assert.ok(!FILE_LAST.includes('$centres_fixture$'));
 async function freshStacks(list, keys = {}) {
   for (const i of list) resetOne(i);
   for (const i of list) {
-    assert.equal(psql(i, 'select max(version) from supabase_migrations.schema_migrations'), '150', 'the reset stack is at 150');
-    psql(i, `update supabase_migrations.schema_migrations set statements = array[$centres_fixture$${FILE_150}$centres_fixture$] where version = '150';`);
+    assert.equal(psql(i, 'select max(version) from supabase_migrations.schema_migrations'), CEIL, `the reset stack is at ${CEIL}`);
+    psql(i, `update supabase_migrations.schema_migrations set statements = array[$centres_fixture$${FILE_LAST}$centres_fixture$] where version = '${CEIL}';`);
     if (keys[i]) psql(i, `update centre_security.deployment set centre_key = '${keys[i]}';`);
   }
 }
 
-// ── The scratch copy of the repository, with a synthetic migration 151 ────────
+// ── The scratch copy of the repository, with a synthetic next migration ───────
 const WORK = mkdtempSync(join(tmpdir(), 'centres-update-'));
 chmodSync(WORK, 0o700);
 const MINI = join(WORK, 'repo');
@@ -87,9 +135,9 @@ mkdirSync(join(MINI, 'scripts/lib'), { recursive: true });
 cpSync(join(REPO, 'scripts/lib/local-stack.mjs'), join(MINI, 'scripts/lib/local-stack.mjs'));
 mkdirSync(join(MINI, 'supabase/migrations'), { recursive: true });
 for (const f of readdirSync(join(REPO, 'supabase/migrations')).filter(f => f.endsWith('.sql'))) cpSync(join(REPO, 'supabase/migrations', f), join(MINI, 'supabase/migrations', f));
-const RELEASE = '151_centres_update_probe';
-const M151 = join(MINI, 'supabase/migrations', `${RELEASE}.sql`);
-writeFileSync(M151, `-- Synthetic migration for the local test of centres update (never in the repository).
+const RELEASE = `${NEXT}_centres_update_probe`;
+const MNEXT = join(MINI, 'supabase/migrations', `${RELEASE}.sql`);
+writeFileSync(MNEXT, `-- Synthetic migration for the local test of centres update (never in the repository).
 begin;
 create table public.centres_update_probe (id bigint generated always as identity primary key, label text not null);
 alter table public.centres_update_probe enable row level security;
@@ -101,7 +149,7 @@ revoke all on function public.centres_update_probe_count() from public, anon, au
 alter table public.app_config add constraint centres_update_probe_marker check (key <> 'centres-probe-marker');
 commit;
 `);
-const FILE_151 = readFileSync(M151, 'utf8');
+const FILE_NEXT = readFileSync(MNEXT, 'utf8');
 const git = args => execFileSync('git', ['-c', 'user.name=centres-test', '-c', 'user.email=centres-test', '-c', 'commit.gpgsign=false', ...args], { cwd: MINI, stdio: 'pipe' });
 git(['init', '-q']); git(['add', '.']); git(['commit', '-q', '-m', 'scratch copy']);
 
@@ -168,35 +216,35 @@ try {
   assert.match(S.digestDifferences(dA2, dC).join(), /^digest functions differs from the clean build: \d+ vs \d+; 1 added \([^)]*centres_hand_made[^)]*\)?\), 0 removed/, 'the difference names the object');
   psql(A, 'drop function public.centres_hand_made();');
   assert.deepEqual(S.digestDifferences(S.readDigests(db(A)), dC), [], 'dropped again, equal again');
-  pass(`L1 nine digests equal on two stacks at 150 (functions ${dC.functions.count}/${dC.functions.md5.slice(0, 8)}…), a hand-made function differs in one digest`);
+  pass(`L1 nine digests equal on two stacks at ${CEIL} (functions ${dC.functions.count}/${dC.functions.md5.slice(0, 8)}…), a hand-made function differs in one digest`);
 
   // ── L2 clean builds, wrapper pair, rehearsal ────────────────────────────────
   const PRE = join(PRIVATE, 'pre.json');
   assert.equal((await status(['digests', '--target', ref(C), '--out', PRE])).code, 0);
   const pre = JSON.parse(readFileSync(PRE, 'utf8'));
-  assert.equal(pre.ceiling, '150');
+  assert.equal(pre.ceiling, CEIL);
   await refused(() => status(['digests', '--target', ref(C), '--out', join(MINI, 'pre.json')]), 'private-path-in-git', 'a digests file inside a git checkout');
   await refused(() => status(['digests', '--target', 'qqqqqqqqqqqqqqqqqqqq', '--out', PRE]), 'reference-not-local', 'a reference that is a hosted project');
-  // The post-image: 151 applied inside a transaction on a clean stack, read, rolled back.
-  const body = W.migrationBody(FILE_151);
+  // The post-image: the next migration applied inside a transaction on a clean stack, read, rolled back.
+  const body = W.migrationBody(FILE_NEXT);
   const out = psql(C, `begin;\n${body}\n${ST.DIGEST_NAMES.map(n => `select (${S.digestQuery(n)})::text;`).join('\n')}\nrollback;\n`);
   const postDigests = Object.fromEntries(out.split('\n').filter(l => l.startsWith('{"digest"')).map(l => JSON.parse(l)).map(d => [d.digest, { count: d.count, md5: d.md5, keys: d.keys }]));
   assert.deepEqual(Object.keys(postDigests), ST.DIGEST_NAMES);
-  const POST = priv('post.json', { version: 1, source: 'in-transaction apply on a clean stack', ceiling: '151', digests: postDigests });
+  const POST = priv('post.json', { version: 1, source: 'in-transaction apply on a clean stack', ceiling: NEXT, digests: postDigests });
   const post = JSON.parse(readFileSync(POST, 'utf8'));
   where(C, pre, 'the in-transaction post-image left nothing');
   const PROBES = priv('probes.sql', `do $centres_probe$ begin
   if public.centres_update_probe_count() <> 0 then raise exception 'R2_POST_PROBE: the probe table is not empty' using errcode = 'P0001'; end if;
 end $centres_probe$;\n`);
   const WRAP = join(PRIVATE, 'wrapper');
-  const w = W.main(['--migration', M151, '--pre', PRE, '--post', POST, '--out', WRAP, '--probes', PROBES], recIo());
-  await refused(() => W.main(['--migration', M151, '--pre', PRE, '--post', POST, '--out', WRAP, '--probes', PROBES], recIo()), 'wrapper-exists', 'a second wrapper into the same folder');
+  const w = W.main(['--migration', MNEXT, '--pre', PRE, '--post', POST, '--out', WRAP, '--probes', PROBES], recIo());
+  await refused(() => W.main(['--migration', MNEXT, '--pre', PRE, '--post', POST, '--out', WRAP, '--probes', PROBES], recIo()), 'wrapper-exists', 'a second wrapper into the same folder');
   // A wrapper whose probe always fails (for the refused rehearsal) and one never rehearsed.
   const BADPROBES = priv('probes-bad.sql', `do $centres_probe$ begin raise exception 'R2_POST_PROBE: always' using errcode = 'P0001'; end $centres_probe$;\n`);
   const WRAP_BAD = join(PRIVATE, 'wrapper-bad');
-  const wBad = W.main(['--migration', M151, '--pre', PRE, '--post', POST, '--out', WRAP_BAD, '--probes', BADPROBES], recIo());
+  const wBad = W.main(['--migration', MNEXT, '--pre', PRE, '--post', POST, '--out', WRAP_BAD, '--probes', BADPROBES], recIo());
   const WRAP_NEW = join(PRIVATE, 'wrapper-new');
-  const wNew = W.main(['--migration', M151, '--pre', PRE, '--post', POST, '--out', WRAP_NEW, '--probes', PROBES, '--statement-timeout', '30s'], recIo());
+  const wNew = W.main(['--migration', MNEXT, '--pre', PRE, '--post', POST, '--out', WRAP_NEW, '--probes', PROBES, '--statement-timeout', '30s'], recIo());
 
   const PRECHECK = priv('precheck.sql', `set transaction read only;
 select json_build_object('ok', count(*) = 0, 'counts', json_build_object('marker_rows', count(*)))::text
@@ -208,7 +256,7 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   const hour = 3600 * 1000;
   let n = 0;
   const approval = (over = {}) => priv(`approval-${++n}.json`, {
-    version: 1, release: RELEASE, migration_md5: md5(FILE_151), wrapper: { dir: WRAP, sha256: w.sha256 }, reference: { pre: PRE, post: POST },
+    version: 1, release: RELEASE, migration_md5: md5(FILE_NEXT), wrapper: { dir: WRAP, sha256: w.sha256 }, reference: { pre: PRE, post: POST },
     precheck: { file: PRECHECK, sha256: sha256(readFileSync(PRECHECK, 'utf8')) },
     window: { from: new Date(Date.now() - hour).toISOString(), to: new Date(Date.now() + 3 * hour).toISOString() },
     centres: ['demo', 'home', 'c01'], backup: { kind: 'export', folder: EXPORT }, function: null, ...over,
@@ -233,14 +281,20 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   assert.match(reh.io.text(), /U3 rehearsal on local:[^:]+: dry run DRYRUN_OK, apply ok, second apply refused by the ledger guard/);
   where(C, post, 'after the rehearsal');
   assert.ok(ST.readRehearsal(STATE, w.sha256), 'the rehearsal record is written, keyed by the wrapper pair');
-  assert.equal(psql(C, "select created_by from supabase_migrations.schema_migrations where version = '151'"), 'synthetic-operator', 'created_by copied from row 150 where the ledger has the column');
+  assert.equal(psql(C, `select created_by from supabase_migrations.schema_migrations where version = '${NEXT}'`), 'synthetic-operator', 'created_by copied from the previous row where the ledger has the column');
   await refused(() => update(['rehearse', '--approval', ap0, '--stack', ref(C)], REG0), 'rehearsal-stack', 'a rehearsal on a stack that is not the clean build');
-  pass(`L2 clean builds 150/151, wrapper ${w.sha256.slice(0, 12)}…, rehearsal on a private stack (DRYRUN_OK, apply, second apply refused); created_by copied; refusals: mark, centre, hosted, failing dry run, stack not clean, file in git`);
+  pass(`L2 clean builds ${CEIL}/${NEXT}, wrapper ${w.sha256.slice(0, 12)}…, rehearsal on a private stack (DRYRUN_OK, apply, second apply refused); created_by copied; refusals: mark, centre, hosted, failing dry run, stack not clean, file in git`);
 
   // ── L3 baselines and refusals before any change ─────────────────────────────
   await freshStacks([C], { [C]: 'c01' });
   const allAt = (refd, label) => [A, B, C].map(i => where(i, refd, label));
-  allAt(pre, 'fleet at 150');
+  allAt(pre, `fleet at ${CEIL}`);
+  // Before any baseline: no state record is drift, said plainly, never a pass.
+  const st00 = await status(['--reference-file', PRE]);
+  assert.equal(st00.code, 4, st00.io.text());
+  for (const k of KEYS) assert.match(st00.io.text(), new RegExp(`DRIFT ${k}: no state record for this centre: its ledger rows' text, jobs and settings were NOT compared \\(not a pass; take its baseline first\\)`));
+  assert.doesNotMatch(st00.io.text(), /equal to the state record|no drift/);
+  assert.equal((await update(['check', '--approval', approval()])).code, 4, 'update refuses to start without state records');
   for (const k of KEYS) {
     const io = recIo();
     try { await status(['baseline', '--centre', k, '--reference-file', PRE], REG1, io); } catch (error) { throw new Error(`baseline ${k}: ${error.message}\n${io.text()}`); }
@@ -252,7 +306,7 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   const ap = approval();
   const chk = await update(['check', '--approval', ap]);
   assert.equal(chk.code, 0, chk.io.text());
-  assert.match(chk.io.text(), /release 151_centres_update_probe: demo → home → c01/);
+  assert.ok(chk.io.text().includes(`release ${RELEASE}: demo → home → c01`));
   assert.match(chk.io.text(), /OK    home: pre-check marker_rows=0/);
 
   await refused(() => update(['apply', '--approval', approval({ centres: ['demo', 'home'] })]), 'approval-centres', 'a live centre not named');
@@ -285,7 +339,7 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   await refused(() => status(['--reference-file', PRE], REGX), 'target-local-not-named', 'a local stack the session did not name');
   await refused(() => S.main(['--reference-file', PRE], { env: { ...envWith(REG1), HILLS_LOCAL_STACK: ids[A] }, io: recIo() }), 'target-local-not-named', 'a stack left out of HILLS_LOCAL_STACK');
   allAt(pre, 'after every refusal');
-  pass('L3 baselines; refused before any change: centre not named, window, wrapper, migration, pre-check, references, unknown centre, no function, no commit, unknown option, backup missing, backup sums, not rehearsed, register/approval in git, open file mode, stack not named');
+  pass('L3 without state records: drift, said plainly, update refused; baselines; refused before any change: centre not named, window, wrapper, migration, pre-check, references, unknown centre, no function, no commit, unknown option, backup missing, backup sums, not rehearsed, register/approval in git, open file mode, stack not named');
 
   // ── L4 a centre changed by hand ─────────────────────────────────────────────
   psql(B, 'create function public.centres_hand_made() returns int language sql as $f$ select 1 $f$;');
@@ -330,22 +384,22 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   const fa = await update(['apply', '--approval', ap], REG1, failIo);
   assert.equal(fa.code, 5, fa.io.text());
   const ft = fa.io.text();
-  assert.match(ft, /DRY   demo: DRYRUN_OK all 151 guards passed/);
-  assert.match(ft, /APPLY demo: at 151, nine digests equal the clean build; state record written/);
-  assert.match(ft, /DRY   home: DRYRUN_OK all 151 guards passed/);
+  assert.ok(ft.includes(`DRY   demo: DRYRUN_OK all ${NEXT} guards passed`));
+  assert.ok(ft.includes(`APPLY demo: at ${NEXT}, nine digests equal the clean build; state record written`));
+  assert.ok(ft.includes(`DRY   home: DRYRUN_OK all ${NEXT} guards passed`));
   assert.match(ft, /FAIL  home: the apply failed/);
-  assert.match(ft, /home is unchanged \(at 150\)/);
+  assert.ok(ft.includes(`home is unchanged (at ${CEIL})`));
   assert.match(ft, /upgraded: demo; not touched: c01\. The merge waits/);
-  assert.doesNotMatch(ft, /c01: DRYRUN_OK|Type the centre key to confirm the apply of 151_centres_update_probe on c01/);
+  assert.ok(!ft.includes('c01: DRYRUN_OK') && !ft.includes(`confirm the apply of ${RELEASE} on c01`));
   where(A, post, 'the first stays upgraded');
   where(B, pre, 'the second is unchanged');
   where(C, pre, 'the third is untouched');
   assert.equal(TG.parseMark(db(A).read(TG.MARK_SQL)).centre_key, 'demo');
-  assert.equal(JSON.parse(readFileSync(join(STATE, 'demo.state.json'), 'utf8')).ceiling, '151', 'the first centre\'s state record says 151');
+  assert.equal(JSON.parse(readFileSync(join(STATE, 'demo.state.json'), 'utf8')).ceiling, NEXT, 'the first centre\'s state record is at the new ceiling');
   assert.equal(readFileSync(join(STATE, 'home.state.json'), 'utf8'), statesBefore.home, 'the second centre\'s record is unchanged');
   assert.equal(readFileSync(join(STATE, 'c01.state.json'), 'utf8'), statesBefore.c01, 'the third centre\'s record is unchanged');
-  pass('L6 the second centre fails at the apply: demo stays upgraded, home unchanged at 150, c01 untouched; the script says so (exit 5) and stops');
-  // Back to the starting point: demo rebuilt at 150, the row removed, demo's record taken again.
+  pass('L6 the second centre fails at the apply: demo stays upgraded, home unchanged at the previous ceiling, c01 untouched; the script says so (exit 5) and stops');
+  // Back to the starting point: demo rebuilt at the ceiling, the row removed, demo's record taken again.
   psql(B, "delete from public.app_config where key = 'centres-probe-marker';");
   await freshStacks([A], { [A]: 'demo' });
   rmSync(join(STATE, 'demo.state.json'));
@@ -360,23 +414,23 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   for (const i of [A, B, C]) {
     const o = where(i, post, 'after the clean run');
     const row = o.ledger.at(-1);
-    assert.deepEqual([row.version, row.name, row.parts, row.md5], ['151', 'centres_update_probe', 1, md5(FILE_151)], 'the ledger row holds the reviewed file');
+    assert.deepEqual([row.version, row.name, row.parts, row.md5], [NEXT, 'centres_update_probe', 1, md5(FILE_NEXT)], 'the ledger row holds the reviewed file');
     assert.equal(TG.parseMark(db(i).read(TG.MARK_SQL)).centre_key, KEYS[i], 'the mark is unchanged');
-    assert.equal(JSON.parse(readFileSync(join(STATE, `${KEYS[i]}.state.json`), 'utf8')).step, 'update:151_centres_update_probe');
+    assert.equal(JSON.parse(readFileSync(join(STATE, `${KEYS[i]}.state.json`), 'utf8')).step, `update:${RELEASE}`);
   }
   const ver = await update(['verify', '--approval', ap]);
   assert.equal(ver.code, 0, ver.io.text());
-  assert.match(ver.io.text(), /U7: every centre at 151, no difference/);
+  assert.ok(ver.io.text().includes(`U7: every centre at ${NEXT}, no difference`));
   const st1 = await status(['--reference-file', POST]);
   assert.equal(st1.code, 0, st1.io.text());
   const again = await update(['apply', '--approval', ap]);
   assert.equal(again.code, 4, 'a second apply is refused');
-  assert.match(again.io.text(), /DRIFT demo: ahead: ledger at 151, the fleet's ceiling is 150/);
+  assert.ok(again.io.text().includes(`DRIFT demo: ahead: ledger at ${NEXT}, the fleet's ceiling is ${CEIL}`));
   const raw = db(A).run(W.renderWrapper(W.loadWrapper(WRAP).apply, 'demo'));
   assert.notEqual(raw.status, 0);
   assert.match(raw.stderr, /R2_PRE_LEDGER/, 'the wrapper itself refuses a second apply (ledger guard)');
   allAt(post, 'after the refused second apply');
-  pass(`L7 clean run on demo → home → c01 (ledger row 151 = file ${md5(FILE_151).slice(0, 8)}…), verify, status; a second apply refused by U0 and by the wrapper's ledger guard`);
+  pass(`L7 clean run on demo → home → c01 (ledger row ${NEXT} = file ${md5(FILE_NEXT).slice(0, 8)}…), verify, status; a second apply refused by U0 and by the wrapper's ledger guard`);
 
   // ── L8 platform-target-u9 ───────────────────────────────────────────────────
   const apF = approval({ function: { slug: 'sendReceiptEmail' } });
@@ -468,9 +522,9 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   } });
   const client = { ...line('c01', C, 'client'), hosting_project: 'example-client-c', url: 'https://c01.example.invalid' };
   const host = answers => T.hostingTransport('example-client-c', { token: `token-${SECRET}`, fetchImpl: hostingFetch(answers) });
-  const good = await S.checkCentre(client, { db: db(C), hosting: host(goodHosting), web: web(false), reference: post, expectedCeiling: '151', state: undefined });
+  const good = await S.checkCentre(client, { db: db(C), hosting: host(goodHosting), web: web(false), reference: post, expectedCeiling: NEXT, state: undefined });
   assert.deepEqual(good.drift, [], 'a client as the rules want it');
-  const bad = await S.checkCentre(client, { db: db(C), hosting: host(badHosting), web: web(true), reference: post, expectedCeiling: '151', state: undefined });
+  const bad = await S.checkCentre(client, { db: db(C), hosting: host(badHosting), web: web(true), reference: post, expectedCeiling: NEXT, state: undefined });
   assert.deepEqual(bad.drift, [
     'hosting: required settings missing: NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, RESEND_FROM_ADDRESS',
     'hosting: 1 setting(s) exist for an environment other than Production',
@@ -482,7 +536,7 @@ from public.app_config where key = 'centres-probe-marker';\n`);
     'web: a protected page does not redirect to /login',
     'web: /api/cron/crm-insights does not answer « skipped, module off »',
   ]);
-  await refused(() => S.checkCentre(client, { db: db(C), hosting: host(p => (p.startsWith('/v9/projects?') ? { projects: [{ name: 'example-client-c' }, { name: 'example-other' }] } : goodHosting(p))), reference: post, expectedCeiling: '151', state: undefined }), 'hosting-token-reach', 'a hosting token that reaches another project');
+  await refused(() => S.checkCentre(client, { db: db(C), hosting: host(p => (p.startsWith('/v9/projects?') ? { projects: [{ name: 'example-client-c' }, { name: 'example-other' }] } : goodHosting(p))), reference: post, expectedCeiling: NEXT, state: undefined }), 'hosting-token-reach', 'a hosting token that reaches another project');
   assert.ok(methods.length > 0 && methods.every(m => m === 'GET'), 'the hosting received read requests only');
   assert.ok(!JSON.stringify([good, bad]).includes(SECRET), 'no setting value is kept');
   pass('L9 status with recorded hosting and web answers: client rules, anonymous checks, hosting token reach; GET only; no value kept');

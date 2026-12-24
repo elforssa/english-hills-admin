@@ -100,7 +100,7 @@ try {
   }
   const same = { ceiling: '150', ledger: record.ledger, digests: record.digests, jobs: record.jobs, function: record.function, auth_templates_sha256: record.auth_templates_sha256, hosting_env: record.hosting_env };
   assert.deepEqual(stateDifferences(record, same), []);
-  assert.deepEqual(stateDifferences(null, same), ['no state record for this centre']);
+  assert.deepEqual(stateDifferences(null, same), ["no state record for this centre: its ledger rows' text, jobs and settings were NOT compared (not a pass; take its baseline first)"], 'no state record is drift, never a pass');
   const differs = (label, change, pattern) => { const o = structuredClone(same); change(o); assert.ok(stateDifferences(record, o).some(x => pattern.test(x)), label); };
   differs('ledger row', o => { o.ledger[1].md5 = 'f'.repeat(32); }, /ledger row 150 differs/);
   differs('missing row', o => { o.ledger.pop(); o.ceiling = '149'; }, /ceiling 149|row 150 of the state record is missing/);

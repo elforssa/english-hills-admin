@@ -693,6 +693,14 @@ jobs:
       - name: Desk payments over HTTP — double click, retry, two tabs, two staff (RWR-r5 PR C1, invariant 13)
         if: matrix.shard == 'sql-and-concurrency'
         run: node scripts/test-receipt-idempotency-local.mjs
+      # NCS-r3 PR 2: its own three database-only stacks (own project ids, ports 253xx-255xx), started and
+      # removed by the test; the shared stack is not touched.
+      - name: Centre release tools on three database-only stacks — digests, rehearsal, drift, pre-check failure, apply failure at the second centre, clean run, second apply refused, platform-target-u9 (NCS-r3 PR 2)
+        if: matrix.shard == 'sql-and-concurrency'
+        env:
+          CENTRES_TEST_START_STACKS: ncsci
+          HILLS_LOCAL_STACK: ncscia,ncscib,ncscic
+        run: npm run test:centres-update-local
       # Last in its shard: it keeps its synthetic director login after cleanup.
       - name: Competing payments and duplicate idempotency key race
         if: matrix.shard == 'sql-and-concurrency'

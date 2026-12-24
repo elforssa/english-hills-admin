@@ -139,12 +139,23 @@ option lists, and a scan for references, addresses, keys and names.
 CENTRES_TEST_ROOTS=<a>:<b>:<c> HILLS_LOCAL_STACK=<a id>,<b id>,<c id> node scripts/test-centres-update-local.mjs
 ```
 
-Three private database-only stacks of this session, each in its own folder with its own `project_id` and
-ports. The test resets them several times, adds a synthetic migration 151 in a scratch copy of the
-repository, and runs: digests equal and different, the rehearsal, the refusals, a centre changed by hand,
-a pre-check failure, an apply failure at the second centre, a clean run and a second apply, the U9 target
-checks with a recorded platform, and status with recorded hosting and web answers. It takes about three
-minutes.
+Or let the test start its own three stacks and remove them at the end (as Verify does, at the end of the
+`sql-and-concurrency` shard):
+
+```bash
+CENTRES_TEST_START_STACKS=ncsci HILLS_LOCAL_STACK=ncscia,ncscib,ncscic npm run test:centres-update-local
+```
+
+Three private database-only stacks, each in its own folder with its own `project_id` and ports (the started
+ones use 253xx, 254xx and 255xx). The test resets them several times through the local stack guard, adds a
+synthetic next migration (151 while the ceiling is 150) in a scratch copy of the repository, and runs:
+digests equal and different, the rehearsal, a fleet without state records (drift, never a pass), the
+refusals, a centre changed by hand, a pre-check failure, an apply failure at the second centre, a clean run
+and a second apply, the U9 target checks with a recorded platform, and status with recorded hosting and web
+answers. About three minutes with stacks given, four when it starts them.
+
+A centre with no state record is reported as drift (« its ledger rows' text, jobs and settings were NOT
+compared »), never as a pass, and `centres update` refuses to start; take its `baseline` first.
 
 ## Not proven on a hosted project
 

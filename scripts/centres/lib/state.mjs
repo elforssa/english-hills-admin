@@ -50,7 +50,7 @@ export function writeState(dir, record) {
 // What differs between a centre as read now and its state record, field by field (names only).
 export function stateDifferences(record, observed) {
   const out = [];
-  if (!record) return ['no state record for this centre'];
+  if (!record) return ["no state record for this centre: its ledger rows' text, jobs and settings were NOT compared (not a pass; take its baseline first)"];
   if (record.ceiling !== observed.ceiling) out.push(`ceiling ${observed.ceiling}, state record ${record.ceiling}`);
   const before = new Map(record.ledger.map(r => [r.version, r]));
   for (const row of observed.ledger) {
