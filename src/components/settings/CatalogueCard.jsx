@@ -7,8 +7,8 @@ import { useCatalogue } from '@/lib/useCatalogue';
 import { DEFAULT_SCHOOL_YEAR, SCHOOL_YEAR_OPTIONS } from '@/lib/receiptPresentation';
 import { useAuth } from '@/context/AuthContext';
 import { isModuleOn } from '@/lib/modules.mjs';
-import { AUDIENCES, audienceLabel, isUsed, moveChanges, programmeNameRefusal, usageText } from './listCards.mjs';
-import { ErrorLine, OrderButtons, RenameField, control, smallButton, useListsAdmin } from './ListCardParts';
+import { AUDIENCES, audienceLabel, isUsed, moveChanges, programmeNameRefusal, usageNotice, usageState, usageText } from './listCards.mjs';
+import { ErrorLine, OrderButtons, RenameField, UsageNotice, control, smallButton, useListsAdmin } from './ListCardParts';
 
 const mad = value => `${Number(value).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} MAD`;
 
@@ -32,11 +32,17 @@ export default function CatalogueCard() {
   if (catalogue.isPending || admin.lists.isPending) return <p className="text-sm text-muted-foreground">Chargement du catalogue…</p>;
   if (catalogue.isError || !catalogue.data || admin.lists.isError || !admin.lists.data) return <p role="alert" className="text-sm text-red-800">Catalogue indisponible. Rechargez la page.</p>;
 
-  const usage = admin.usage.data || null;
+  // Until get_centre_list_usage() has answered, nothing is shown as unused (no « Jamais utilisé »,
+  // rules locked, no « Supprimer »): `usageReady` gates every action that needs « unused ».
+  const usageStatus = usageState(admin.usage);
+  const usageReady = usageStatus === 'ready';
+  const usage = usageReady ? admin.usage.data : null;
   const all = (admin.lists.data.programmes || []).filter(p => p.system_line !== 'history');
   const offered = all.filter(p => p.active);
   const retired = all.filter(p => !p.active);
-  // Only programmes that are not online lines can be ordered (the online lines come last in every picker).
+  // Only programmes that are not online lines can be ordered: migration 149 changes nothing of an
+  // online line but « Proposé aux prospects ». (The staff pickers built by sessionTypes() list them
+  // after the others; the CRM's marketing filter leaves them out.)
   const orderable = offered.filter(p => p.system_line !== 'online');
   const busy = admin.busy !== null;
   const priced = code => catalogue.data.programmes.find(p => p.code === code) || null;
@@ -66,6 +72,7 @@ export default function CatalogueCard() {
     <div className="flex items-center gap-3"><BookOpen size={18} style={{ color: 'var(--brand)' }} aria-hidden="true" /><h2 className="font-semibold">Catalogue des programmes</h2></div>
     <p className="text-sm text-muted-foreground">Le prix est facultatif. Sans prix, l’équipe saisit le montant à la main ; avec un prix, il est proposé dans « Encaisser » et « Inscrire et encaisser » (toujours modifiable). Les reçus déjà émis ne changent pas.</p>
     <p className="text-sm text-muted-foreground">« Modifier » ouvre le nom, l’ordre, les niveaux et l’état d’un programme. Un programme retiré n’est plus proposé pour un nouveau choix ; ce qui l’utilise déjà continue (groupes, apprenants, soldes). Seul un programme jamais utilisé se supprime.</p>
+    <UsageNotice state={usageStatus} />
     <label className="flex flex-wrap items-center gap-2 text-sm font-medium">Année scolaire
       <select aria-label="Année scolaire du catalogue" className={control} value={year} onChange={e => { setYear(e.target.value); setDrafts({}); admin.clearError(); }}>
         {SCHOOL_YEAR_OPTIONS.map(y => <option key={y} value={y}>{y}</option>)}
@@ -106,7 +113,7 @@ export default function CatalogueCard() {
             <ErrorLine message={admin.errorFor(programme.code) || admin.errorFor(`sel:${programme.code}`) || (!expanded && admin.errorFor(`p:${programme.code}`))} />
           </div>
           {online && <p className="mt-1 text-xs text-muted-foreground">Ligne du système (cours en ligne) : seuls le prix et « Proposé aux prospects » se modifient.</p>}
-          {expanded && <ProgrammePanel programme={programme} admin={admin} usage={usage} busy={busy} save={save}
+          {expanded && <ProgrammePanel programme={programme} admin={admin} usage={usage} usageStatus={usageStatus} busy={busy} save={save}
             index={orderable.indexOf(programme)} count={orderable.length} onMove={move} />}
         </div>;
       })}
@@ -122,7 +129,7 @@ export default function CatalogueCard() {
           return <li key={p.code} className="flex flex-wrap items-center gap-3 py-2" data-testid={`catalogue-retired-${p.code}`}>
             <span className="min-w-48 flex-1 text-sm">{p.label}{used && <span className="block text-xs text-muted-foreground">Toujours utilisé : {used}</span>}</span>
             <button type="button" className={smallButton} disabled={busy} onClick={() => save(p, { active: true }, `${p.label} est de nouveau proposé`)}>Rétablir<span className="sr-only"> {p.label}</span></button>
-            {!used && p.system_line == null && <button type="button" className={smallButton} disabled={busy}
+            {usageReady && !used && p.system_line == null && <button type="button" className={smallButton} disabled={busy}
               onClick={() => admin.run(`p:${p.code}`, [['catalogue_delete_programme', { p_code: p.code, p_expected_version: p.version }]], `${p.label} supprimé`)}>Supprimer<span className="sr-only"> {p.label}</span></button>}
             <ErrorLine message={admin.errorFor(`p:${p.code}`)} />
           </li>;
@@ -132,19 +139,20 @@ export default function CatalogueCard() {
   </div>;
 }
 
-function ProgrammePanel({ programme: p, admin, usage, busy, save, index, count, onMove }) {
+function ProgrammePanel({ programme: p, admin, usage, usageStatus, busy, save, index, count, onMove }) {
+  const usageReady = usageStatus === 'ready';
   const used = usageText(usage?.programmes?.[p.code]);
   const free = p.system_line === 'free';
-  const rulesLocked = Boolean(used);
+  const rulesLocked = !usageReady || Boolean(used);
   const [rules, setRules] = useState({ audience: p.audience, dates_required: p.dates_required, individual: p.individual });
   const rulesChanged = rules.audience !== p.audience || rules.dates_required !== p.dates_required || rules.individual !== p.individual;
   return <div id={`programme-${p.code}-panel`} className="mt-3 space-y-3 rounded-lg border border-border bg-muted/30 p-3" data-testid={`programme-panel-${p.code}`}>
-    <p className="text-xs text-muted-foreground">{used ? `Utilisé : ${used}.` : 'Jamais utilisé.'}</p>
+    <p className="text-xs text-muted-foreground">{!usageReady ? usageNotice(usageStatus) : used ? `Utilisé : ${used}.` : 'Jamais utilisé.'}</p>
     <ProgrammeRename programme={p} busy={busy} save={save} admin={admin} />
     <div className="flex flex-wrap items-center gap-2 text-sm">Ordre <OrderButtons name={p.label} index={index} count={count} disabled={busy} onMove={onMove} /></div>
     {!free && <fieldset className="space-y-2" disabled={busy || rulesLocked}>
       <legend className="text-sm font-medium">Public et règles</legend>
-      {rulesLocked && <p className="text-xs text-muted-foreground">Ce programme est utilisé : son public et ses règles ne changent plus. Créez un autre programme pour d’autres règles.</p>}
+      {used && <p className="text-xs text-muted-foreground">Ce programme est utilisé : son public et ses règles ne changent plus. Créez un autre programme pour d’autres règles.</p>}
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-sm">Public
           <select className={control} value={rules.audience} onChange={e => setRules(r => ({ ...r, audience: e.target.value }))}>
@@ -162,11 +170,11 @@ function ProgrammePanel({ programme: p, admin, usage, busy, save, index, count, 
       ? <p className="text-xs text-muted-foreground">Programme par défaut : il ne se retire pas. Choisissez d’abord un autre programme par défaut.</p>
       : <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={smallButton} disabled={busy} onClick={() => save(p, { active: false }, `${p.label} retiré`)}>Retirer ce programme</button>
-        {!used && !p.system_line && <button type="button" className={smallButton} disabled={busy}
+        {usageReady && !used && !p.system_line && <button type="button" className={smallButton} disabled={busy}
           onClick={() => admin.run(`p:${p.code}`, [['catalogue_delete_programme', { p_code: p.code, p_expected_version: p.version }]], `${p.label} supprimé`)}>Supprimer ce programme</button>}
       </div>}
     <ErrorLine message={admin.errorFor(`p:${p.code}`)} />
-    <LevelsEditor programme={p} admin={admin} usage={usage} busy={busy} />
+    <LevelsEditor programme={p} admin={admin} usage={usage} usageReady={usageReady} busy={busy} />
   </div>;
 }
 
@@ -179,7 +187,7 @@ function ProgrammeRename({ programme: p, busy, save, admin }) {
   </div>;
 }
 
-function LevelsEditor({ programme: p, admin, usage, busy }) {
+function LevelsEditor({ programme: p, admin, usage, usageReady, busy }) {
   const [name, setName] = useState('');
   const levels = p.levels || [];
   const key = `l:${p.code}`;
@@ -195,7 +203,7 @@ function LevelsEditor({ programme: p, admin, usage, busy }) {
     <ul className="divide-y divide-slate-100 rounded-md border border-border bg-white" aria-label={`Niveaux de ${p.label}`}>
       {levels.map((l, i) => {
         const pairUsed = usageText(usage?.programme_levels?.[`${p.code} · ${l.level}`]);
-        const nameLocked = isUsed(usage?.levels?.[l.level]) || sharedWith(l.level);
+        const nameLocked = !usageReady || isUsed(usage?.levels?.[l.level]) || sharedWith(l.level);
         return <li key={l.level} className="flex flex-wrap items-center gap-2 px-2 py-2" data-testid={`level-${p.code}-${l.level}`}>
           <span className={`min-w-32 flex-1 text-sm ${l.active ? '' : 'text-muted-foreground line-through'}`}>{l.level}{!l.active && <span className="sr-only"> (retiré)</span>}
             {pairUsed && <span className="block text-xs text-muted-foreground no-underline">Utilisé : {pairUsed}</span>}</span>
@@ -205,7 +213,7 @@ function LevelsEditor({ programme: p, admin, usage, busy }) {
           {l.active
             ? <button type="button" className={smallButton} disabled={busy} onClick={() => saveLevel(l, { active: false }, `${l.level} retiré de ${p.label}`)}>Retirer<span className="sr-only"> {l.level}</span></button>
             : <button type="button" className={smallButton} disabled={busy} onClick={() => saveLevel(l, { active: true }, `${l.level} de nouveau proposé`)}>Rétablir<span className="sr-only"> {l.level}</span></button>}
-          {!pairUsed && <button type="button" className={smallButton} disabled={busy}
+          {usageReady && !pairUsed && <button type="button" className={smallButton} disabled={busy}
             onClick={() => admin.run(key, [['catalogue_remove_level', { p_programme: p.code, p_level: l.level, p_expected_version: l.version }]], `${l.level} supprimé de ${p.label}`)}>Supprimer<span className="sr-only"> {l.level}</span></button>}
         </li>;
       })}

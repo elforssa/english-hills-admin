@@ -11,7 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getBrowserClient } from '@/lib/supabase';
 import { CENTRE_LISTS_KEY, useRefreshCentreLists } from '@/lib/lists/CentreListsProvider';
 import { crmRpc, useCrmRefresh } from '@/lib/crm/queries';
-import { listErrorMessage, needsReread } from './listCards.mjs';
+import { listErrorMessage, runListCommands, usageNotice } from './listCards.mjs';
 
 export const control = 'min-h-9 rounded-md border border-border bg-white px-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 export const smallButton = 'inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-white px-2.5 text-xs font-medium hover:bg-muted disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
@@ -39,20 +39,21 @@ export function useListsAdmin() {
   async function run(key, calls, success) {
     if (lock.current) return false;
     lock.current = true; setBusy(key); setError(null);
-    let ok = false;
-    try {
-      for (const [name, args] of calls) await crmRpc(name, args);
-      ok = true;
-      if (success) toast.success(success);
-    } catch (err) {
-      setError({ key, message: listErrorMessage(err) });
-      if (!needsReread(err)) { lock.current = false; setBusy(null); return false; }
-    }
+    const { ok, error: err, reread } = await runListCommands(calls, crmRpc);
+    if (ok) { if (success) toast.success(success); } else setError({ key, message: listErrorMessage(err) });
+    if (!reread) { lock.current = false; setBusy(null); return false; }
     try { await Promise.all([refreshLists(), refreshCrm()]); } finally { lock.current = false; setBusy(null); }
     return ok;
   }
   const errorFor = key => (error && error.key === key ? error.message : null);
   return { lists, usage, run, busy, errorFor, clearError: () => setError(null), fail: (key, message) => setError({ key, message }) };
+}
+
+/** While get_centre_list_usage() is pending or has failed: a plain French line (nothing otherwise). */
+export function UsageNotice({ state }) {
+  const message = usageNotice(state);
+  if (!message) return null;
+  return <p role={state === 'unavailable' ? 'alert' : 'status'} className={`text-xs ${state === 'unavailable' ? 'text-red-800' : 'text-muted-foreground'}`} data-testid="usage-notice">{message}</p>;
 }
 
 export function ErrorLine({ message }) {
