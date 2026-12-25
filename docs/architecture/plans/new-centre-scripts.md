@@ -875,7 +875,7 @@ The item 4 row of the [active plans index](README.md) is left as on `main`: its 
 
 ## Implementation record — pull request 2 (release tools, `centres status`, `centres update`)
 
-**State:** implemented on branch `claude/feat-centres-tools-7bc474`, based on `origin/main` `d1b7dd3463406de025d4176a2291bcceb54a3744` with PR #271's content (`cb58bdfad242aeaa08fc261eda42aea2b05a7f0d`) as one first commit marked temporary, to be dropped when #271 is merged. No pull request is open yet (the coordinator opens the way once #271 is merged). Not reviewed, merged or released. Nothing was run against a hosted project: no Production access, no hosted project of any kind, no real token, reference, address, key or centre name in any file.
+**State:** implemented on branch `claude/feat-centres-tools-7bc474`, rebased on `origin/main` `14731ea295ce5c679f83deae83f39d8052549442`, which contains pull request 1 (#271, merged) and #270. Migration 150 is applied on Production (the coordinator's information; not checked by this session, which has no Production access). The enrolment of the home centre is in progress and not yet confirmed. The temporary commit with #271's content was dropped at the rebase; the tools' files are unchanged by it. Opened as a draft pull request; not reviewed, merged or released. Nothing was run against a hosted project: no Production access, no hosted project of any kind, no real token, reference, address, key or centre name in any file.
 
 ### What was built
 
