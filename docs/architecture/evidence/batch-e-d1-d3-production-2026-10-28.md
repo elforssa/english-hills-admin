@@ -76,6 +76,8 @@ File `supabase/manual/batch_e_d3_legacy_rounding.sql` at blob `a9d43146ae05ed56f
 
 Their own target predicates: `batch_e_d1_reverse.sql` would find **54** historical numbers; `batch_e_d3_reverse.sql` would find **16** charges (latest D3-family event is a forward D3 correction, discount still equal to its "after", not voided). Neither was run.
 
+> **Note (2026-12-24, added later; the record above is unchanged):** the owner retired `batch_e_d1_reverse.sql` (« Retire it », in answer to « Retire the old undo script for receipt numbers? »). It would have removed the numbers of these 54 old receipts and the rule that every receipt has a number, which migration 150 (PR #271) relies on. The file was removed from `supabase/manual/` by the list cards follow-up (PR #272); it stays readable in the git history. The same pull request changed only comments in `batch_e_d1_historical_receipt_numbers.sql` (its « Reverse » line), so that file's blob now differs from the one recorded above for the run. `batch_e_d3_reverse.sql` is unchanged.
+
 ## Logs and routes (03:40–03:47)
 
 Postgres logs: 10 entries, no `ERROR`/`FATAL`. PostgREST: the recurring timeout-manager line only. API (edge) logs: 4 requests, no 4xx/5xx. `/` and `/crm/leads` → 307 to `/login` (03:45). Vercel runtime errors not verified (no Vercel access from the release session).

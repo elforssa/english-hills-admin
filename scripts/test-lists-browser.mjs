@@ -16,7 +16,12 @@
 //  - admin, reception and the teacher see none of the three cards;
 //  - a phone width (375 px): the cards fit without sideways scrolling and a rename works;
 //  - labels and keyboard: every field and button of the cards has a name; a panel opens and a
-//    rename saves with the keyboard alone.
+//    rename saves with the keyboard alone;
+//  - follow-up of #270's review: an out-of-date 22023 refusal (default, term « en cours ») re-reads
+//    the lists without a reload; while the usage read is pending or has failed, no card says
+//    « Jamais utilisé », unlocks the rules or offers « Supprimer »; an emptied age field is refused
+//    (never sent as 0) when adding and when editing, 0 typed on purpose is kept; the second command
+//    of a two-command move fails and the lists are re-read.
 // Restores what it changed (the default programme, the order of « Autre programme ») and removes its
 // items, users and rows.
 import assert from 'node:assert/strict';
@@ -26,7 +31,9 @@ import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { assertLocalStack } from './lib/local-stack.mjs';
 import { centreSchoolYear } from '../src/lib/centreClock.mjs';
-import { CONCURRENT_CHOICE_MESSAGE, RESERVED_PROGRAMME_NAME, listErrorMessage } from '../src/components/settings/listCards.mjs';
+import {
+  AGE_EMPTY_MESSAGE, CONCURRENT_CHOICE_MESSAGE, RESERVED_PROGRAMME_NAME, USAGE_LOADING_MESSAGE, USAGE_UNAVAILABLE_MESSAGE, listErrorMessage,
+} from '../src/components/settings/listCards.mjs';
 
 const stack = assertLocalStack({});
 const api = `http://127.0.0.1:${stack.apiPort}`;
@@ -245,6 +252,9 @@ try {
   if (!(await panel.isVisible())) await row.getByRole('button', { name: `Modifier ${P2}` }).click();
   await panel.getByRole('button', { name: 'Retirer ce programme' }).click();
   await alertIn(panel, 'Le programme par défaut ne se retire pas').waitFor();
+  // Follow-up: the refusal means the screen was out of date, so the lists are re-read (no reload).
+  await panel.getByText('Programme par défaut : il ne se retire pas.').waitFor();
+  assert.equal(await panel.getByRole('button', { name: 'Retirer ce programme' }).count(), 0, 'default_retire re-reads: no « Retirer » offered');
   sql(markDefault(savedDefault));
   pass('refusal: the default programme is never retired (French sentence)');
 
@@ -352,6 +362,9 @@ try {
   sql(markCurrent(T2));
   await termRow2.getByRole('button', { name: `Retirer ${T2}` }).click();
   await alertIn(termRow2, 'Le terme en cours ne se retire pas').waitFor();
+  // Follow-up: the lists are re-read without a reload; the term shows « En cours », no « Retirer ».
+  await termRow2.getByText('En cours', { exact: true }).waitFor();
+  assert.equal(await termRow2.getByRole('button', { name: `Retirer ${T2}` }).count(), 0, 'current_term_retire re-reads: no « Retirer » offered');
   sql(markCurrent(savedCurrentTerm));
   await page.reload(); await tab(page, 'Termes').click();
   await termRow2.getByRole('button', { name: `Retirer ${T2}` }).click();
@@ -429,6 +442,127 @@ try {
   await kbRow.getByText(otherName, { exact: true }).first().waitFor();
   assert.equal(sql(`select label_fr from public.programmes where code='Other'`), otherName);
   pass('labels: every field and button of the three cards has a name; keyboard: a panel opens and a rename saves (Enter)');
+
+  // ── Follow-up of #270's review notes ────────────────────────────────────────
+  const Ta = `Ta ${tag}`, Tb = `Tb ${tag}`, Tc = `Tc ${tag}`, Ba = `Ba ${tag}`, Bu = `Bu ${tag}`;
+  for (const name of [Ta, Tb]) assert.equal((await rpcAs('director', 'catalogue_add_term', { p_data: { name } })).status, 200, name);
+  assert.equal((await rpcAs('director', 'catalogue_add_age_band', { p_data: { label: Bu, min_age: 5, max_age: 6, is_child: true } })).status, 200, Bu);
+
+  // An emptied age field is refused in French and sends nothing; 0 typed on purpose is kept.
+  await page.goto(app + '/settings'); await tab(page, 'Tranches d’âge').click();
+  let bandCalls = 0;
+  const countBand = req => { if (/\/rpc\/catalogue_(add|save)_age_band/.test(req.url())) bandCalls += 1; };
+  page.on('request', countBand);
+  await bands.getByRole('button', { name: 'Ajouter une tranche d’âge' }).click();
+  await addBand.getByLabel('Nom').fill(Ba);
+  await addBand.getByLabel('à').fill('10');
+  await addBand.getByRole('button', { name: 'Ajouter la tranche' }).click();
+  await alertIn(addBand, AGE_EMPTY_MESSAGE).waitFor();
+  assert.equal(bandCalls, 0, 'an empty « De » sends nothing');
+  await addBand.getByLabel('De').fill('0');
+  await addBand.getByRole('button', { name: 'Ajouter la tranche' }).click();
+  const baRow = bands.getByTestId(`age-band-${Ba}`);
+  await baRow.getByText('0–10 ans').waitFor();
+  assert.equal(sql(`select min_age||'-'||max_age from public.age_bands where code=${q(Ba)}`), '0-10', '0 typed on purpose is saved');
+  await baRow.getByRole('button', { name: `Modifier ${Ba}` }).click();
+  const baPanel = bands.getByTestId(`age-band-panel-${Ba}`);
+  await baPanel.getByLabel('à').fill('');
+  await baPanel.getByRole('button', { name: 'Enregistrer les âges' }).click();
+  await alertIn(baRow, AGE_EMPTY_MESSAGE).waitFor();
+  assert.equal(bandCalls, 1, 'an emptied « à » sends nothing');
+  assert.equal(sql(`select min_age||'-'||max_age from public.age_bands where code=${q(Ba)}`), '0-10', 'never saved as 0');
+  page.off('request', countBand);
+  pass('ages: an empty field is refused in French when adding and when editing (nothing sent); 0 typed on purpose is kept');
+
+  // A two-command move whose second command fails: the first is saved, the card shows the refusal
+  // and re-reads the lists, so the next change carries the new version (no « a changé » refusal).
+  await tab(page, 'Termes').click();
+  const tbRow = terms.getByTestId(`term-${Tb}`);
+  await tbRow.waitFor();
+  const orderOf = name => Number(sql(`select sort_order from public.terms where name=${q(name)}`));
+  const [taOrder, tbOrder] = [orderOf(Ta), orderOf(Tb)];
+  assert.notEqual(taOrder, tbOrder, 'two different orders: a move is two commands');
+  let saves = 0, failedAt = 0, rereads = 0;
+  await page.route('**/rest/v1/rpc/catalogue_save_term', route => {
+    saves += 1;
+    if (saves !== 2) return route.continue();
+    failedAt = Date.now();
+    return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '22023', hint: 'catalogue.value_invalid', details: null, message: 'Ordre invalide.' }) });
+  });
+  const countReread = req => { if (failedAt && req.url().includes('/rpc/get_centre_lists')) rereads += 1; };
+  page.on('request', countReread);
+  await tbRow.getByRole('button', { name: `Monter ${Tb}` }).click();
+  await alertIn(tbRow, 'Ordre invalide.').waitFor();
+  for (let i = 0; i < 50 && rereads === 0; i++) await new Promise(r => setTimeout(r, 100));
+  assert.equal(saves, 2, 'both commands of the move were sent');
+  assert.ok(rereads > 0, 'the lists were re-read after the failed second command');
+  assert.equal(orderOf(Tb), taOrder, 'the first command was saved');
+  assert.equal(orderOf(Ta), taOrder, 'the second command was not');
+  await page.unroute('**/rest/v1/rpc/catalogue_save_term');
+  page.off('request', countReread);
+  await page.waitForLoadState('networkidle');
+  await tbRow.getByLabel(`Nouveau nom de ${Tb}`).fill(Tc);
+  await tbRow.getByRole('button', { name: 'Renommer' }).click();
+  await terms.getByTestId(`term-${Tc}`).waitFor();
+  assert.equal(sql(`select count(*) from public.terms where name=${q(Tc)}`), '1', 'the re-read version is accepted');
+  pass('a two-command move whose second command fails: the refusal is shown and the lists are re-read (first command kept)');
+
+  // While get_centre_list_usage() is pending, then failed: no « Jamais utilisé », rules locked, no
+  // « Supprimer »; once it answers, the unused items offer « Supprimer » again.
+  {
+    const s = await signIn('director');
+    const held = [];
+    let failUsage = false;
+    await s.context.route('**/rest/v1/rpc/get_centre_list_usage', route => {
+      if (failUsage) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'synthetic failure' }) });
+      held.push(route);
+    });
+    await s.page.goto(app + '/settings'); await tab(s.page, 'Termes').click();
+    const sTerms = s.page.getByTestId('terms-card');
+    await sTerms.getByTestId(`term-${Ta}`).waitFor();
+    await sTerms.getByRole('status').filter({ hasText: USAGE_LOADING_MESSAGE }).waitFor();
+    for (const name of [Ta, Tc]) {
+      assert.equal(await sTerms.getByRole('button', { name: `Supprimer ${name}` }).count(), 0, `pending: no « Supprimer ${name} »`);
+      assert.equal(await sTerms.getByLabel(`Nouveau nom de ${name}`).count(), 0, `pending: no rename of ${name}`);
+    }
+    failUsage = true;
+    for (const route of held.splice(0)) await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'synthetic failure' }) });
+    await alertIn(sTerms, USAGE_UNAVAILABLE_MESSAGE).waitFor();
+    assert.equal(await sTerms.getByRole('button', { name: `Supprimer ${Ta}` }).count(), 0, 'failed: no « Supprimer »');
+
+    await tab(s.page, 'Tranches d’âge').click();
+    const sBands = s.page.getByTestId('age-bands-card');
+    await alertIn(sBands, USAGE_UNAVAILABLE_MESSAGE).waitFor();
+    await sBands.getByTestId(`age-band-${Bu}`).getByRole('button', { name: `Modifier ${Bu}` }).click();
+    const buPanel = sBands.getByTestId(`age-band-panel-${Bu}`);
+    assert.equal(await buPanel.getByRole('button', { name: 'Supprimer cette tranche' }).count(), 0, 'failed: no « Supprimer cette tranche »');
+    assert.equal(await buPanel.getByRole('button', { name: 'Enregistrer les âges' }).count(), 0, 'failed: ages locked');
+    assert.ok(await buPanel.getByRole('spinbutton', { name: 'De ans' }).isDisabled(), 'failed: the age fields are disabled');
+
+    await tab(s.page, 'Catalogue').click();
+    const sCard = s.page.getByTestId('catalogue-card');
+    await alertIn(sCard, USAGE_UNAVAILABLE_MESSAGE).waitFor();
+    await sCard.getByTestId('catalogue-Adults').getByRole('button', { name: /^Modifier/ }).click();
+    const adults = sCard.getByTestId('programme-panel-Adults');
+    await adults.getByText(USAGE_UNAVAILABLE_MESSAGE).waitFor();
+    assert.equal(await adults.getByText('Jamais utilisé.').count(), 0, 'failed: never « Jamais utilisé »');
+    assert.equal(await adults.getByRole('button', { name: /Supprimer/ }).count(), 0, 'failed: no « Supprimer » for the programme or its levels');
+    assert.equal(await adults.getByRole('button', { name: 'Enregistrer les règles' }).count(), 0, 'failed: rules locked');
+    assert.ok(await adults.locator('fieldset').first().getByRole('combobox').isDisabled(), 'failed: the rules (Public) are disabled');
+    assert.equal(await adults.getByLabel(/^Nouveau nom de /).count(), 1, 'failed: only the programme name stays renamable (levels locked)');
+
+    // The usage answers: the notice goes, the unused term and band offer « Supprimer » again.
+    await s.context.unroute('**/rest/v1/rpc/get_centre_list_usage');
+    await s.page.reload(); await tab(s.page, 'Termes').click();
+    await sTerms.getByRole('button', { name: `Supprimer ${Ta}` }).waitFor();
+    assert.equal(await sTerms.getByTestId('usage-notice').count(), 0, 'ready: no notice');
+    await tab(s.page, 'Tranches d’âge').click();
+    await sBands.getByTestId(`age-band-${Bu}`).getByRole('button', { name: `Modifier ${Bu}` }).click();
+    await buPanel.getByRole('button', { name: 'Supprimer cette tranche' }).waitFor();
+    await s.context.close();
+  }
+  pass('usage pending then failed: « en cours de chargement » then « indisponible », no « Jamais utilisé », rules and ages locked, no « Supprimer »; offered again once read');
+
   assert.deepEqual(errors, [], 'no page error');
   await context.close();
 
