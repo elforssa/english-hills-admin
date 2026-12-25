@@ -940,6 +940,7 @@ Three database-only stacks of this session (own `project_id`s and ports, folders
 - `node scripts/test-centres-tools.mjs` — PASS (T1–T8).
 - `CENTRES_TEST_ROOTS=… HILLS_LOCAL_STACK=… npm run test:centres-update-local` — PASS (L1–L9 and the secret scan, 10 parts), 152 s.
 - `CENTRES_TEST_START_STACKS=ncsci HILLS_LOCAL_STACK=ncscia,ncscib,ncscic npm run test:centres-update-local` (the Verify form, stacks started and removed by the test) — PASS, 215 s; no container or volume left.
+- **On the new main `14731ea2`** (after the rebase): the Verify form of the three-stack test — PASS, 220 s, no container left; `test-centres-tools`, `scripts/ci/test_verify.py`, `npm test`, lint (one existing warning) and build — PASS. The wrapper's fingerprint differs on every generation by design (its file dollar-quote tag is random), so it is not a fixed value.
 - `python3 scripts/ci/test_verify.py` — OK (15 tests); `node scripts/test-local-stack-guard.mjs` and `node scripts/test-script-portability.mjs` — PASS.
 - `npm test` — PASS (includes `test-script-portability` and `test-local-stack-guard`).
 - `npm run test:middleware` — PASS (16294 checks).
