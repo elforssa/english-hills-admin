@@ -203,7 +203,7 @@ Migration `113_premium_retirement_finance_contract.sql` redefined only
   are dropped. `get_finance_review_queue` feeds the director's "Contrôles" list on `/finance`.
 - **Data steps** (written, each needs its own approval): `supabase/manual/batch_e_d1_historical_receipt_numbers.sql`
   (EH-HIST-2026 series, then `receipts_number_required`), `batch_e_d2_unpaid_confirmed_enrollments.sql`,
-  `batch_e_d3_legacy_rounding.sql`, each with a reverse script.
+  `batch_e_d3_legacy_rounding.sql`, each with a reverse script (D1's reverse was retired by the owner on 2026-12-24: see the [D1–D3 evidence](architecture/evidence/batch-e-d1-d3-production-2026-10-28.md#reverse-scripts-read-only-count-not-run-034541)).
 
 ### Enrollment at payment (migration 127, released 2026-11-05)
 

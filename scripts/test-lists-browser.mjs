@@ -442,33 +442,6 @@ try {
   await kbRow.getByText(otherName, { exact: true }).first().waitFor();
   assert.equal(sql(`select label_fr from public.programmes where code='Other'`), otherName);
   pass('labels: every field and button of the three cards has a name; keyboard: a panel opens and a rename saves (Enter)');
-  assert.deepEqual(errors, [], 'no page error');
-  await context.close();
-
-  // ── A phone width ───────────────────────────────────────────────────────────
-  const phone = await signIn('director2', { width: 375, height: 812 });
-  await phone.page.goto(app + '/settings');
-  for (const name of ['Catalogue', 'Tranches d’âge', 'Termes']) {
-    await tab(phone.page, name).click();
-    await phone.page.locator('[data-testid$="-card"] h2').first().waitFor();
-    const modify = phone.page.getByRole('button', { name: /^Modifier/ }).first();
-    if (await modify.count()) await modify.click();
-    const overflow = await phone.page.evaluate(() => {
-      const card = document.querySelector('[data-testid="catalogue-card"], [data-testid="age-bands-card"], [data-testid="terms-card"]');
-      const r = card.getBoundingClientRect();
-      return { right: Math.round(r.right), width: window.innerWidth, scroll: card.scrollWidth - card.clientWidth };
-    });
-    assert.ok(overflow.right <= overflow.width && overflow.scroll <= 1, `${name} fits a 375 px screen: ${JSON.stringify(overflow)}`);
-  }
-  await phone.page.getByTestId('terms-card').getByLabel('Nouveau terme').fill(T);
-  await phone.page.getByTestId('terms-card').getByRole('button', { name: 'Ajouter le terme' }).click();
-  const phoneRow = phone.page.getByTestId(`term-${T}`);
-  await phoneRow.getByLabel(`Nouveau nom de ${T}`).fill(T2);
-  await phoneRow.getByRole('button', { name: 'Renommer' }).click();
-  await phone.page.getByTestId(`term-${T2}`).getByRole('button', { name: `Supprimer ${T2}` }).click();
-  await phone.page.getByTestId(`term-${T2}`).waitFor({ state: 'detached' });
-  await phone.context.close();
-  pass('phone (375 px): the three cards fit without sideways scrolling; a term added, renamed and deleted');
 
   // ── Follow-up of #270's review notes ────────────────────────────────────────
   const Ta = `Ta ${tag}`, Tb = `Tb ${tag}`, Tc = `Tc ${tag}`, Ba = `Ba ${tag}`, Bu = `Bu ${tag}`;
@@ -564,7 +537,7 @@ try {
     const buPanel = sBands.getByTestId(`age-band-panel-${Bu}`);
     assert.equal(await buPanel.getByRole('button', { name: 'Supprimer cette tranche' }).count(), 0, 'failed: no « Supprimer cette tranche »');
     assert.equal(await buPanel.getByRole('button', { name: 'Enregistrer les âges' }).count(), 0, 'failed: ages locked');
-    assert.ok(await buPanel.getByLabel('De').isDisabled(), 'failed: the age fields are disabled');
+    assert.ok(await buPanel.getByRole('spinbutton', { name: 'De ans' }).isDisabled(), 'failed: the age fields are disabled');
 
     await tab(s.page, 'Catalogue').click();
     const sCard = s.page.getByTestId('catalogue-card');
@@ -575,7 +548,7 @@ try {
     assert.equal(await adults.getByText('Jamais utilisé.').count(), 0, 'failed: never « Jamais utilisé »');
     assert.equal(await adults.getByRole('button', { name: /Supprimer/ }).count(), 0, 'failed: no « Supprimer » for the programme or its levels');
     assert.equal(await adults.getByRole('button', { name: 'Enregistrer les règles' }).count(), 0, 'failed: rules locked');
-    assert.ok(await adults.locator('fieldset').first().isDisabled(), 'failed: the rules fieldset is disabled');
+    assert.ok(await adults.locator('fieldset').first().getByRole('combobox').isDisabled(), 'failed: the rules (Public) are disabled');
     assert.equal(await adults.getByLabel(/^Nouveau nom de /).count(), 1, 'failed: only the programme name stays renamable (levels locked)');
 
     // The usage answers: the notice goes, the unused term and band offer « Supprimer » again.
@@ -589,6 +562,34 @@ try {
     await s.context.close();
   }
   pass('usage pending then failed: « en cours de chargement » then « indisponible », no « Jamais utilisé », rules and ages locked, no « Supprimer »; offered again once read');
+
+  assert.deepEqual(errors, [], 'no page error');
+  await context.close();
+
+  // ── A phone width ───────────────────────────────────────────────────────────
+  const phone = await signIn('director2', { width: 375, height: 812 });
+  await phone.page.goto(app + '/settings');
+  for (const name of ['Catalogue', 'Tranches d’âge', 'Termes']) {
+    await tab(phone.page, name).click();
+    await phone.page.locator('[data-testid$="-card"] h2').first().waitFor();
+    const modify = phone.page.getByRole('button', { name: /^Modifier/ }).first();
+    if (await modify.count()) await modify.click();
+    const overflow = await phone.page.evaluate(() => {
+      const card = document.querySelector('[data-testid="catalogue-card"], [data-testid="age-bands-card"], [data-testid="terms-card"]');
+      const r = card.getBoundingClientRect();
+      return { right: Math.round(r.right), width: window.innerWidth, scroll: card.scrollWidth - card.clientWidth };
+    });
+    assert.ok(overflow.right <= overflow.width && overflow.scroll <= 1, `${name} fits a 375 px screen: ${JSON.stringify(overflow)}`);
+  }
+  await phone.page.getByTestId('terms-card').getByLabel('Nouveau terme').fill(T);
+  await phone.page.getByTestId('terms-card').getByRole('button', { name: 'Ajouter le terme' }).click();
+  const phoneRow = phone.page.getByTestId(`term-${T}`);
+  await phoneRow.getByLabel(`Nouveau nom de ${T}`).fill(T2);
+  await phoneRow.getByRole('button', { name: 'Renommer' }).click();
+  await phone.page.getByTestId(`term-${T2}`).getByRole('button', { name: `Supprimer ${T2}` }).click();
+  await phone.page.getByTestId(`term-${T2}`).waitFor({ state: 'detached' });
+  await phone.context.close();
+  pass('phone (375 px): the three cards fit without sideways scrolling; a term added, renamed and deleted');
 
   // ── Other staff see none of the cards ───────────────────────────────────────
   for (const key of ['admin', 'teacher', 'reception']) {

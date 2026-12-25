@@ -17,7 +17,10 @@
 --      It must end with "DRYRUN_OK D1 rows=<n>" and change nothing.
 --   3. With the owner's go, set dry_run 'off' and run again. A second run finds no target
 --      and refuses without changing anything.
--- Reverse: supabase/manual/batch_e_d1_reverse.sql.
+-- Reverse: none. The former supabase/manual/batch_e_d1_reverse.sql was retired by the owner on
+-- 2026-12-24 (« Retire it »): it removed the numbers of the old receipts and the rule that every
+-- receipt has a number (receipts_number_required), which migration 150 relies on. D1 ran on
+-- 2026-10-28 and its numbers stay.
 begin;
 -- PARAMETERS (transaction-local).
 select set_config('batch_e.d1_expected_rows', '54', true);
