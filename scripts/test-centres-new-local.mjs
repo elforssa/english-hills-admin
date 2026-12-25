@@ -511,10 +511,18 @@ for (const [step, cmd] of [['n5', 'platform'], ['n7', 'function']]) {
   }
 }
 await test('refuse-function-source-n7: a commit whose function source is not the checkout\'s refuses N7 before any platform request', async () => {
-  // The function's first commit holds another source than this checkout (pull request 2's reviewed-source check).
-  const first = execFileSync('git', ['log', '--format=%H', '--', `supabase/functions/${reference.function.slug}`], { encoding: 'utf8' }).trim().split('\n').at(-1);
+  // A synthetic commit (git objects only: no branch, no change to the checkout or its index; it works in a
+  // shallow clone) whose function source differs from the checkout's by one line.
+  const slug = reference.function.slug;
+  const file = execFileSync('git', ['ls-tree', '-r', '--name-only', 'HEAD', `supabase/functions/${slug}/`], { encoding: 'utf8' }).trim().split('\n')[0];
+  const index = join(PRIV, 'synthetic-index');
+  const git = (args, input) => execFileSync('git', args, { encoding: 'utf8', input, env: { ...process.env, GIT_INDEX_FILE: index } }).trim();
+  const blob = git(['hash-object', '-w', '--stdin'], `${execFileSync('git', ['show', `HEAD:${file}`], { encoding: 'utf8' })}\n// synthetic change\n`);
+  git(['read-tree', 'HEAD']);
+  git(['update-index', '--cacheinfo', `100644,${blob},${file}`]);
+  const other = git(['commit-tree', git(['write-tree']), '-p', 'HEAD', '-m', 'synthetic: another function source (test only)']);
   const p = fakePlatform();
-  refused(await run(['function', ...sheetArg()], { t: { ...T, platform: p }, opts: { commit: first } }), 'function-source');
+  refused(await run(['function', ...sheetArg()], { t: { ...T, platform: p }, opts: { commit: other } }), 'function-source');
   assert.deepEqual([p.writes, p.reads], [[], []], 'no platform request');
   assert.deepEqual(markSteps(), ['N3', 'N4', 'N5', 'N6']);
 });
