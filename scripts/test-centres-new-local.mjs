@@ -516,7 +516,7 @@ await test('refuse-function-source-n7: a commit whose function source is not the
   const slug = reference.function.slug;
   const file = execFileSync('git', ['ls-tree', '-r', '--name-only', 'HEAD', `supabase/functions/${slug}/`], { encoding: 'utf8' }).trim().split('\n')[0];
   const index = join(PRIV, 'synthetic-index');
-  const git = (args, input) => execFileSync('git', args, { encoding: 'utf8', input, env: { ...process.env, GIT_INDEX_FILE: index } }).trim();
+  const git = (args, input) => execFileSync('git', args, { encoding: 'utf8', input, env: { ...process.env, GIT_INDEX_FILE: index, GIT_AUTHOR_NAME: 'synthetic', GIT_AUTHOR_EMAIL: 'synthetic@example.invalid', GIT_COMMITTER_NAME: 'synthetic', GIT_COMMITTER_EMAIL: 'synthetic@example.invalid' } }).trim();
   const blob = git(['hash-object', '-w', '--stdin'], `${execFileSync('git', ['show', `HEAD:${file}`], { encoding: 'utf8' })}\n// synthetic change\n`);
   git(['read-tree', 'HEAD']);
   git(['update-index', '--cacheinfo', `100644,${blob},${file}`]);
