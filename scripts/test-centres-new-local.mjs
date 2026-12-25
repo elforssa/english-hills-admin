@@ -20,7 +20,7 @@
 // supabase/config.toml carrying its own project_id and ports (256xx, 257xx: below Linux's ephemeral range); then
 // scripts/test-centres-secrets.mjs runs on the same two stacks; both are stopped and removed at the end.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,7 +32,7 @@ import { makeWrapper } from './centres/make-wrapper.mjs';
 import { main as newMain, defaultNewTransports, fleetCeiling, LOCAL_STEPS, newCentre } from './centres/new.mjs';
 import { runCancelled, factsSql } from './centres/proof.mjs';
 import { main as repairMain } from './centres/repair.mjs';
-import { digestQuery, MIGRATIONS_DIR, observeDatabase, referenceFromStack, stateRecordFrom } from './centres/status.mjs';
+import { digestSelects, MIGRATIONS_DIR, observeDatabase, referenceFromStack, stateRecordFrom } from './centres/status.mjs';
 import { build, chain, readMark, referenceDigests, runSecretSql, stepNames } from './centres/steps/database.mjs';
 import { checkHosting, technicalAddress } from './centres/steps/hosting.mjs';
 import { authSettingsBody, localFunctionUrl, newPlatformTransport, platformTargetCheck, siteUrl } from './centres/steps/platform.mjs';
@@ -247,8 +247,8 @@ writeFileSync(NEXT_FILE, `-- synthetic release for the catch-up test (never in t
 const pre = referenceFromStack(REF, { env });
 function postDigests() {
   // The clean build at NEXT: the release applied on the reference inside a transaction that is rolled back.
-  const names = ['schemas', 'functions', 'relations', 'columns', 'constraints', 'indexes', 'policies', 'triggers', 'default_acl'];
-  const sql = `begin;\n${readFileSync(NEXT_FILE, 'utf8')}\n${names.map(n => `${digestQuery(n)};`).join('\n')}\nrollback;\n`;
+  // The nine digests under the digest search path, as pull request 2's digestSelects gives them.
+  const sql = `begin;\n${readFileSync(NEXT_FILE, 'utf8')}\n${digestSelects()}\nrollback;\n`;
   const r = refDb.run(sql);
   assert.equal(r.status, 0, r.stderr);
   const rows = r.stdout.trim().split('\n').filter(l => l.startsWith('{'));
@@ -402,8 +402,13 @@ await test('refuse-supabase-reach: a Supabase token that reaches another project
   refused(await run(['check'], { t: { platform } }), 'token-reach');
   assert.deepEqual(platform.writes, []);
 });
-await test('refuse-old-settings-removable: R13 « removable » is refused while the application reads the rows', async () => {
-  refused(await run(['check'], { opts: { reference: { ...reference, old_settings: { ...reference.old_settings, removable: true } } } }), 'old-settings-read');
+await test('refuse-old-settings-removable: R13 « removable » is refused while a source file reads the rows', async () => {
+  assert.equal(reference.old_settings.removable, true, 'R13: the rows are removable since #270 (no reader in src/)');
+  // A synthetic source folder that still names one key: refused, the real src/ is not changed.
+  const src = join(PRIV, 'src-with-reader'); mkdirSync(src, { recursive: true, mode: 0o700 });
+  writeFileSync(join(src, 'reader.mjs'), "export const key = 'current_term';\n");
+  refused(await run(['check'], { opts: { srcDir: src } }), 'old-settings-read');
+  ok(await run(['check']));
 });
 await test('refuse-dry-run-not-passed: the real form is never sent when the dry run did not pass in this run', async () => {
   const sent = [];
@@ -505,6 +510,14 @@ for (const [step, cmd] of [['n5', 'platform'], ['n7', 'function']]) {
     });
   }
 }
+await test('refuse-function-source-n7: a commit whose function source is not the checkout\'s refuses N7 before any platform request', async () => {
+  // The function's first commit holds another source than this checkout (pull request 2's reviewed-source check).
+  const first = execFileSync('git', ['log', '--format=%H', '--', `supabase/functions/${reference.function.slug}`], { encoding: 'utf8' }).trim().split('\n').at(-1);
+  const p = fakePlatform();
+  refused(await run(['function', ...sheetArg()], { t: { ...T, platform: p }, opts: { commit: first } }), 'function-source');
+  assert.deepEqual([p.writes, p.reads], [[], []], 'no platform request');
+  assert.deepEqual(markSteps(), ['N3', 'N4', 'N5', 'N6']);
+});
 await test('refuse-platform-readback-n7: JWT check on, a missing secret or a foreign address refuse N7 before the vault', async () => {
   const vaultBefore = snapshot();
   for (const change of [
@@ -608,7 +621,7 @@ for (let i = 1; i <= 16; i++) {
   await test(`requirements-R${i}: covered by a named check of the proof`, async () => {
     const hit = proofLogs.filter(l => new RegExp(`^(OK|WAIT) +R${i}(\\.|:)`).test(l));
     assert.ok(hit.length, `no line for R${i}`);
-    if (i === 13) assert.match(hit[0], /^WAIT/); else assert.ok(hit.every(l => l.startsWith('OK')), hit.join(' / '));
+    assert.ok(hit.every(l => l.startsWith('OK')), hit.join(' / '));
   });
 }
 await test('refuse-proof-commit: the seal refuses a proof recorded from another commit (invariant 9)', async () => {

@@ -111,7 +111,7 @@ export function requirementChecks(f, { sheet, reference, jobs, platformLines = {
   // R13
   const oldLeft = f.app_config.filter(k => reference.old_settings.keys.includes(k));
   if (reference.old_settings.removable) check('R13', oldLeft.length === 0, 'no row of the seven old settings left');
-  else check('R13', 'waiting', `WAITING: the ${oldLeft.length} old settings rows stay until the code no longer reads them (${reference.old_settings.why_not_yet})`);
+  else check('R13', 'waiting', `WAITING: the ${oldLeft.length} old settings rows stay until the code no longer reads them (${reference.old_settings.why})`);
   // R16
   check('R16', f.vault.entries === 2 && f.vault.url_own === true && f.vault.token_form === true, 'the vault holds the centre\'s own function address (compared, not shown) and a 32-byte token');
   return out;

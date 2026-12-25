@@ -42,7 +42,7 @@ import { assertMark, assertPinnedCli, assertRegisterState, assertTokenReach, con
 import { databaseTransport, gitHead, hostingTokenName, hostingTransport, webTransport } from './lib/transport.mjs';
 import { loadWrapper, renderWrapper } from './make-wrapper.mjs';
 import { digestDifferences, loadReference as loadDigests, MIGRATIONS_DIR, observeDatabase, repoMigrations, stateRecordFrom } from './status.mjs';
-import { stdinIo } from './update.mjs';
+import { assertFunctionSource, functionSource, stdinIo } from './update.mjs';
 import { accountCount, build, chain, readLedgerRows, readMark, referenceDigests, runSecretSql, stepNames } from './steps/database.mjs';
 import { checkHosting, technicalAddress, waitServed } from './steps/hosting.mjs';
 import { localFunctionUrl, N6_FIELDS, newCallToken, newPlatformTransport, platformTargetCheck, writePlatformSettings } from './steps/platform.mjs';
@@ -304,6 +304,10 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
     let url;
     if (t.platform) {
       const slug = ctx.reference.function.slug;
+      // Before any platform call, as pull request 2's `function` command: the checkout holds exactly the
+      // function's source at the commit this run records, nothing changed, added or ignored in it.
+      const source = assertFunctionSource({ slug, commit: ctx.commit, source_sha256: functionSource(slug, { commit: ctx.commit }).sha256 });
+      ctx.io.log(`N7 source of ${slug}: ${source.files.length} file(s), fingerprint ${source.sha256.slice(0, 12)}… = commit ${ctx.commit.slice(0, 12)}`);
       await platformTargetCheck({ centre, state: 'setup', db: t.db, platform: t.platform, allowed: [centre.supabase_ref], io: ctx.io, what: `the deployment of ${slug} and its call token (N7)` });
       await t.platform.deployFunction(slug);
       const fn = await t.platform.functionVersion(slug);

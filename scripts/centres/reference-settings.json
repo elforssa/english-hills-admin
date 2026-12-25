@@ -48,8 +48,8 @@
   },
   "old_settings": {
     "keys": ["current_term", "current_year", "center_name", "center_email", "center_phone", "center_address", "center_tagline"],
-    "removable": false,
-    "why_not_yet": "Finding 8: the settings page reads current_term, current_year and center_info until pull request 3 of item 3(d) is released. Set removable to true only in a reviewed change made after that release; new.mjs refuses true while the application still reads them."
+    "removable": true,
+    "why": "Finding 8: pull request 3 of item 3(d) (#270) is released and no file of src/ reads these keys any more; new.mjs refuses removable while a source file still names one."
   },
   "proof": {
     "security_headers": ["strict-transport-security", "x-content-type-options", "x-frame-options", "content-security-policy", "referrer-policy"],

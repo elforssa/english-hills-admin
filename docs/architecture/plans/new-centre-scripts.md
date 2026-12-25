@@ -530,7 +530,7 @@ Each line is its own approval. None is given by approving this plan.
 | Gate | What | Notes |
 | --- | --- | --- |
 | G0 | Approval of this plan with D1–D15 answered | Architecture only |
-| G1 | PR 1: independent review, then the release of 150 on English Hills (pre-checks, dry run, apply, post-checks), the merge, and the enrolment of English Hills as `home` | 150 deletes nothing and drops nothing: no full backup is required by the standing rule; the pre-check reads the existing constraint's definition |
+| G1 | PR 1: independent review, then the release of 150 on English Hills (pre-checks, dry run, apply, post-checks), the merge, and the enrolment of English Hills as `home` — **done 2026-12-25** ([release record](#release-record--migration-150-and-gate-g1)) | 150 deletes nothing and drops nothing: no full backup is required by the standing rule; the pre-check reads the existing constraint's definition |
 | G2 | PR 2: independent review, merge. Then `centres status` on English Hills, read-only | First use of the reviewed digest queries on Production: their result must equal the last release record's |
 | G3 | PR 3: independent review, merge | After pull request 2 of item 3(d) |
 | G4 | Supabase Pro for the organisation; Vercel's paid plan if not already | Owner, by hand; paid |
@@ -731,7 +731,7 @@ Each pull request adds its implementation record to this plan (what was built, d
 
 ## Implementation record — pull request 1 (migration 150)
 
-**State:** implemented in [PR #271](https://github.com/elforssa/english-hills-admin/pull/271), branch `claude/feat-centre-mark-150-1346ad`, based on `origin/main` `d1b7dd3463406de025d4176a2291bcceb54a3744`. Not reviewed, merged or released; migration 150 has been applied to private local databases only. Gate G1 (release of 150) and the enrolment of English Hills each need the owner's separate approval. No Production access of any kind was used.
+**State:** **RELEASED 2026-12-25** ([release record below](#release-record--migration-150-and-gate-g1)). Implemented in [PR #271](https://github.com/elforssa/english-hills-admin/pull/271), branch `claude/feat-centre-mark-150-1346ad`, based on `origin/main` `d1b7dd3463406de025d4176a2291bcceb54a3744`; the text below is the record as written before the review and the release, when 150 had been applied to private local databases only.
 
 ### What was built
 
@@ -794,7 +794,7 @@ Each pull request adds its implementation record to this plan (what was built, d
 11. **Outside the manifest:**
     - `docs/ai/OWNER_DECISIONS.md` gains the item 4 approval line with D1–D15, which was missing, as the brief asked (placed after the « Each still needs » line, so that it does not touch the line #270 adds);
     - `package.json` gains one script line.
-12. **Follow-up, not changed:** `supabase/manual/batch_e_d1_reverse.sql` (Batch E D1's reverse) drops `receipts_number_required` and nulls the EH-HIST numbers. After 150 that would remove a rule the migration now owns. It is outside the manifest; the owner should decide whether to retire it or mark it « before 150 only ».
+12. **Follow-up, not changed:** `supabase/manual/batch_e_d1_reverse.sql` (Batch E D1's reverse) drops `receipts_number_required` and nulls the EH-HIST numbers. After 150 that would remove a rule the migration now owns. It is outside the manifest; the owner should decide whether to retire it or mark it « before 150 only ». **Closed:** the owner chose « Retire it » (2026-12-24); the file was removed by #272 (merged 2026-12-25).
 
 ### Scan of finding 7, repeated
 
@@ -816,7 +816,7 @@ Inserts into `public.receipts` without `receipt_number` while the numbering trig
   - the `test-premium-retirement-*` suites;
   - `test-receipt-prefix-concurrency.py`, `test-receipt-school-year-migration.sh`, `test-receipt-settings-148.sql`;
   - `rollback/125`.
-- **Manual file:** `supabase/manual/batch_e_d1_reverse.sql` (deviation 12).
+- **Manual file:** `supabase/manual/batch_e_d1_reverse.sql` (deviation 12; since retired by #272).
 
 ### Changed assertions in existing tests
 
@@ -864,7 +864,7 @@ All of the following pass locally:
 
 ### Plan index
 
-The item 4 row of the [active plans index](README.md) is left as on `main`: its neighbouring row (item 3(d)) changes in #270, which merges first, and the two edits would conflict. The row is updated at the closeout of gate G1.
+The item 4 row of the [active plans index](README.md) is left as on `main`: its neighbouring row (item 3(d)) changes in #270, which merges first, and the two edits would conflict. The row is updated at the closeout of gate G1 (done with pull request 3, below).
 
 ### Not verified
 
@@ -872,6 +872,18 @@ The item 4 row of the [active plans index](README.md) is left as on `main`: its 
 - The enrolment file's documented transport (`supabase db query --linked`): run with `psql` locally only.
 - The remaining shards are left to GitHub Verify on the exact head.
 - The first real run of 150 (gate G1) and the enrolment of English Hills: not approved.
+
+## Release record — migration 150 and gate G1
+
+**RELEASED 2026-12-25: MIGRATION 150 APPLIED, #271 MERGED AND DEPLOYED, ENGLISH HILLS ENROLLED AS `home`.** Source: the coordinator's record ([SaaS ledger](../../ai/SAAS_LEDGER.md), 2026-12-25), written into the repository by the pull request 3 session, which had no Production access. Counts, fingerprints and times only.
+
+- **Approval:** the owner approved gate G1 (« Approve the release », in answer to « Approve the release of the new-centre database mark? ») with the steps listed: repeat the checks, trial run, apply once and check, merge #271 and check the live application, enrol English Hills (trial, then real). No new backup (150 deletes and drops nothing; standing rule); the restore file was not approved and not used.
+- **Pre-checks:** read-only, 8 of 8 PASS on 2026-12-24 (12:36Z), repeated 8 of 8 on 2026-12-25 15:34:39–15:34:48Z: ledger at 149, the preconditions of 150 met, the receipt rule as expected and validated, no receipt without a number.
+- **Apply:** trial run `DRYRUN_OK`, then the real run sent once, `M150_COMMITTED`, 15:35:09–15:35:12Z. Post-checks PASS: ledger 001–150 with the file's text (MD5 `063735098171d20b8319be2afd74a7f0`); 13 catalogue entries added, none removed or changed; the receipt rule unchanged; no API privilege on the mark; the mark `live` without a key; receipt count and counter as before.
+- **Merge and deployment:** #271 squash-merged as `14731ea` from reviewed head `cb58bdfad242aeaa08fc261eda42aea2b05a7f0d` (main's tree equals that head merged on `02e355e`); GitHub `Production` deployment `8845905088` `success` 15:39:32Z; live application probed: normal.
+- **Enrolment:** trial `DRYRUN_OK` 15:40:21Z, the real form sent once 15:40:31Z: the mark `home`, `live`, one row. After-checks PASS: ledger 150, catalogue unchanged since the apply, receipts unchanged, no API privilege.
+- **Evidence:** in the private release kit outside the repository; the coordinator verified its checksums (105 of 105 after the apply, 133 of 133 after the enrolment).
+- **Open after G1:** none for 150. The old undo script of Batch E D1 was retired by #272 (deviation 12 above).
 
 ## Implementation record — pull request 2 (release tools, `centres status`, `centres update`)
 
@@ -999,7 +1011,7 @@ Shared files changed in round 1 that pull request 3 builds on: `scripts/centres/
 
 ## Implementation record — pull request 3 (`centres new`, `centres repair`, the readiness proof)
 
-**State:** implemented on branch `claude/feat-centres-new-7ba166`, based on `origin/main` `d1b7dd3463406de025d4176a2291bcceb54a3744` with pull request 2's branch (`claude/feat-centres-tools-7bc474` at `5873d72757e75cd79eb7873b01ef0ba02607f3db`, which carries #271) as one first commit marked temporary, to be dropped when pull request 2 is merged. Started before pull request 2's review with the owner's approval; its review may change this work. No pull request is open. Not reviewed, merged or released. Nothing was run against a hosted project; no real token, reference, address, key, person or centre name is in any file; no e-mail was sent. Pull request 2's files were not edited.
+**State:** implemented on branch `claude/feat-centres-new-7ba166`, rebased on `origin/main` `d1230080766aa0202a85a0ea146c7055d531ef20` (pull request 2 merged as #273); the temporary first commit that held pull request 2's earlier tree is dropped, and a diff against `main` shows only this pull request's files (no file of pull request 2 or of `main` reverted). Started before pull request 2's review with the owner's approval. Draft pull request; not reviewed, merged or released. Nothing was run against a hosted project; no real token, reference, address, key, person or centre name is in any file; no e-mail was sent. Pull request 2's files were not edited.
 
 ### What was built
 
@@ -1029,7 +1041,7 @@ Shared files changed in round 1 that pull request 3 builds on: `scripts/centres/
 | The cancelled receipt is `<prefix>-<year>-00001`, counter unchanged | `proof-cancelled-receipt` |
 | The browser walk-through shows no English Hills value | `test-centres-new-browser` (ten pages, see below) |
 | No marker secret in any output | `test-centres-secrets` S1–S5 |
-| R1–R16 covered line by line | `requirements-R1` … `requirements-R16`: each needs an `OK` line of the proof named for it (R4 also `R4.logo`); R13 needs `WAIT` (below) |
+| R1–R16 covered line by line | `requirements-R1` … `requirements-R16`: each needs an `OK` line of the proof named for it (R4 also `R4.logo`); R13 is `OK` since `removable` is set (below) |
 | « then the existing second-centre checks » (local tests) | `second-centre-checks` (below) |
 
 Review note 1's cases: `catch-up-setup-behind` (the wrapper with `setup` expected applies, then the nine digests equal a clean build and the set-up continues), `catch-up-live`, `catch-up-other-key`, `catch-up-blank`, `catch-up-at-ceiling`, and also `catch-up-not-open`, `catch-up-behind-refusal`, `catch-up-wrong-expect`, `catch-up-ceiling`, `catch-up-pre`, `catch-up-post`, `catch-up-step-failed` and the approval refusals.
@@ -1059,7 +1071,7 @@ Review note 1's cases: `catch-up-setup-behind` (the wrapper with `setup` expecte
 | R10 | the four system lines and the history level `CECRL` |
 | R11 | one default programme and one current term, the sheet's |
 | R12 | the two online programmes inactive; no `ONLINE_*` hosting setting |
-| R13 | `WAIT`: the seven rows stay; `new.mjs` refuses `removable: true` while `src/` reads them (`refuse-old-settings-removable`) |
+| R13 | `OK`: no row of the seven old settings left after N4; `new.mjs` refuses `removable: true` while a source file names a key (`refuse-old-settings-removable`) |
 | R14 | no list holds an item the centre did not choose |
 | R15 | the counter at 0 before the first receipt; with the cancelled transaction, the first receipt is `00001` |
 | R16 | the vault holds the centre's own function address (compared in SQL) and a 32-byte token |
@@ -1087,13 +1099,13 @@ None. No existing test was changed.
 Three stacks of this session, own `project_id`s and ports, folders outside the checkout: `ncs3a` (database only, empty migrations folder: a reset leaves a blank database), `ncs3b` (database only, migrations 001–150: the clean build), `ncs3c` (full stack with Auth and the API gateway, empty migrations folder, for the browser test). The default stack of the checkout was not touched.
 
 - Build on a blank stack: 150 files in about 10 s; ledger equals the repository; nine digests equal the clean build.
-- `whole-centre` with recorded platform, hosting and web: all thirteen steps, every R line `OK`, R13 `WAIT`, « NOT PROVEN (risk 7) » printed.
+- `whole-centre` with recorded platform, hosting and web: all thirteen steps, every R line `OK` (R13 included), « NOT PROVEN (risk 7) » printed.
 - Cancelled transaction: learner, group, payment recording the enrollment, receipt `CX-<year>-00001`, the e-mail call queued, a booking inside the hours; afterwards counter 0, rows, activity log and queue unchanged.
 - Browser (`ncs3c`, app built with the stack's keys and `NEXT_PUBLIC_SENTRY_DSN` empty, served on `localhost`, every request to another host aborted): the scripts set up and seal the example centre; the director signs in; the dashboard shows the sheet's address and the menu the sheet's logo; the learner form offers only the sheet's programmes and age bands; a desk payment records the enrollment and prints `CX-2026-00001`; « PDF A5 » downloads a PDF named after it; no home-centre identity value, receipt line or `EH-` number on `/login`, the dashboard, `/students/new`, `/receipts/new`, the receipt page, `/settings`, `/students`, `/receipts`, `/groups`, `/placement-tests`; no queued e-mail call.
 
 ### What was run, exactly
 
-- `CENTRES_TEST_START_STACKS=ncsnew HILLS_LOCAL_STACK=ncsnews,ncsnewr node scripts/test-centres-new-local.mjs` (the Verify form: two stacks started, used and removed by the test, with `test-centres-secrets.mjs` on them) — PASS, 120 results (119 tests, and the secrets test with its 5 checks counted as one), about 285 s; no container left.
+- `CENTRES_TEST_START_STACKS=ncsnew HILLS_LOCAL_STACK=ncsnews,ncsnewr node scripts/test-centres-new-local.mjs` (the Verify form: two stacks started, used and removed by the test, with `test-centres-secrets.mjs` on them) — PASS, 121 results (120 tests, and the secrets test with its 5 checks counted as one), about 290 s, on the rebased tree; no container left.
 - Before that, on this session's stacks `ncs3a` and `ncs3b`: the local test (117 at the time) and `node scripts/test-centres-secrets.mjs` — PASS.
 - `python3 scripts/ci/test_verify.py` — OK; `node scripts/test-local-stack-guard.mjs`, `node scripts/test-script-portability.mjs` — PASS.
 - `node scripts/test-centres-new-browser.mjs` (`ncs3c`, reference `ncs3b`, app on port 3177) — PASS, 5 checks.
@@ -1113,10 +1125,13 @@ Three stacks of this session, own `project_id`s and ports, folders outside the c
 - **Anything hosted:** the platform paths and answers (`PATCH /v1/projects/{ref}/config/auth`, `PATCH …/postgrest`, `GET`/`POST …/secrets`, `POST …/database/query`, `GET /v1/projects/{ref}`), the function deployment with the pinned CLI, scoped tokens, `set local role authenticated` on a hosted project, and the build on a fresh hosted project. All are built from the suppliers' documentation and tested with recorded answers; their first use is a gate with its own approval.
 - **The e-mail keys and the access e-mail** (risk 7): printed as not proven by the proof.
 
-### Waiting for #270
+### After the rebase on pull request 2's final form
 
-- **R13**, the deletion of the seven old settings rows: `removable` stays `false` until pull request 3 of item 3(d) is released; a reviewed change then sets it to `true` (`new.mjs` refuses `true` while `src/` reads the keys).
-- **The final acceptance and gate G5.**
+- **Digests:** pull request 2's digests now run under a fixed search path and refuse another (`digest-path`); every read of this pull request goes through `readDigests`/`observeDatabase`, unchanged; the test's post-image of the synthetic release uses `digestSelects()` (the path set first). The nine widened digest files are `main`'s.
+- **The function's reviewed source (N7):** before any platform request, N7 runs pull request 2's `assertFunctionSource` against the commit the run records: the checkout must hold exactly that commit's source of the function, nothing changed, added or ignored. `refuse-function-source-n7` (a commit whose function source differs) records no platform request.
+- **`BACKUP.json` and `upgraded`:** they belong to `centres update`'s approval and are not used by `centres new`, `catch-up` (its own approval, deviation 4) or `centres repair`; nothing to adapt.
+- **R13 done:** #270 is released and no file of `src/` names the seven keys, so `reference-settings.json` sets `removable: true` (the plan's condition). N4 deletes the seven rows, the proof's R13 line is `OK` (no row left), and `refuse-old-settings-removable` now proves the refusal with a synthetic source folder that still names a key, then that the real `src/` passes.
+- **The final acceptance and gate G5** wait for this pull request's review and the owner.
 
 ### Coordinator decisions (2026-12-24)
 
