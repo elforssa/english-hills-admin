@@ -25,6 +25,8 @@
     "audit:policy": "node scripts/check-dependency-audit.mjs",
     "test:audit-policy": "node scripts/test-dependency-audit-policy.mjs",
     "test:inspector-monitor": "node scripts/test-meta-debugger-transport-monitor.mjs",
+    "test:centres-tools": "node scripts/test-centres-tools.mjs",
+    "test:centres-update-local": "node scripts/test-centres-update-local.mjs",
     "test:crm-work-calendar": "node scripts/test-crm-work-calendar.mjs",
     "test:crm-work-calendar-local": "node scripts/test-crm-work-calendar-local.mjs",
     "test:crm-next-action-local": "node scripts/test-crm-concurrency-local.mjs && node scripts/test-crm-time-travel-local.mjs && node scripts/test-crm-sequences.mjs && node scripts/test-crm-next-action-local.mjs",

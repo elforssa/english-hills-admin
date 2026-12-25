@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "centres": [
+    {
+      "key": "demo",
+      "kind": "demo",
+      "state": "live",
+      "supabase_ref": "exampledemoaaaaaaaaa",
+      "hosting_project": "example-demo",
+      "url": "https://demo.example.invalid",
+      "online": false,
+      "created": "2027-01-04"
+    },
+    {
+      "key": "home",
+      "kind": "home",
+      "state": "live",
+      "supabase_ref": "examplehomeaaaaaaaaa",
+      "hosting_project": "example-home",
+      "url": "https://home.example.invalid",
+      "online": true,
+      "created": "2024-09-01"
+    },
+    {
+      "key": "c03",
+      "kind": "client",
+      "state": "setup",
+      "supabase_ref": "exampleclientcaaaaaa",
+      "hosting_project": "example-c03",
+      "url": null,
+      "online": false,
+      "created": "2027-02-01"
+    }
+  ]
+}

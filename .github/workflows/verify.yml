@@ -98,6 +98,8 @@ jobs:
         run: node scripts/test-centre-documents.mjs
       - name: Supabase Auth templates rendered from the seed equal supabase/templates and config.toml subjects byte for byte (BRC-r3 D7)
         run: node scripts/test-render-auth-templates.mjs
+      - name: Centre release tools — register, state records, target guard, transports (hosting reads only), the wrapper equals WORKFLOWS statement by statement, the nine digests, no option that skips a guard, no reference or centre name (NCS-r3 PR 2; the three-stack update test runs in the sql-and-concurrency shard)
+        run: npm run test:centres-tools
       - name: Identity ratchet — no centre name, domain, address, tagline, phone, logo file or typed receipt prefix in src or supabase/functions outside the allow-list (BRC-r3, RTP-r1)
         run: node scripts/test-centre-identity-ratchet.mjs
       - name: Receipt template — page, PDF and bulk PDF byte for byte today's recordings with the seed, refusals, a second centre (RTP-r1)
@@ -691,6 +693,14 @@ jobs:
       - name: Desk payments over HTTP — double click, retry, two tabs, two staff (RWR-r5 PR C1, invariant 13)
         if: matrix.shard == 'sql-and-concurrency'
         run: node scripts/test-receipt-idempotency-local.mjs
+      # NCS-r3 PR 2: its own three database-only stacks (own project ids, ports 253xx-255xx), started and
+      # removed by the test; the shared stack is not touched.
+      - name: Centre release tools on three database-only stacks — digests and their negative cases, rehearsal, drift, pre-check failure, apply failure at the second centre, correct and continue, second apply refused, platform-target-u9 (NCS-r3 PR 2)
+        if: matrix.shard == 'sql-and-concurrency'
+        env:
+          CENTRES_TEST_START_STACKS: ncsci
+          HILLS_LOCAL_STACK: ncscia,ncscib,ncscic
+        run: npm run test:centres-update-local
       # Last in its shard: it keeps its synthetic director login after cleanup.
       - name: Competing payments and duplicate idempotency key race
         if: matrix.shard == 'sql-and-concurrency'
