@@ -12,6 +12,7 @@
 //   T7 no option skips a guard; T8 no project reference, address, key or centre name in the tools
 //   node scripts/test-centres-tools.mjs
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,7 +25,8 @@ import {
   pickHostingProject, pickProjects, platformRequests, platformTransport, webTransport,
 } from './centres/lib/transport.mjs';
 import { makeWrapper, migrationBody, PLACEHOLDER, renderWrapper } from './centres/make-wrapper.mjs';
-import { digestQuery, DIGEST_FILES, repoMigrations } from './centres/status.mjs';
+import { assertFunctionSource, BACKUP_RECORD, checkBackup, firstStatementIsReadOnly, functionSource } from './centres/update.mjs';
+import { COMMAND_CREDENTIALS, defaultTransports, digestQuery, DIGEST_FILES, repoMigrations } from './centres/status.mjs';
 
 const refused = async (fn, code, label) => {
   try { await fn(); } catch (error) {
@@ -336,21 +338,24 @@ try {
   for (const name of DIGEST_NAMES) {
     const text = readFileSync(DIGEST_FILES[name], 'utf8');
     const code = text.split('\n').filter(l => !/^\s*--/.test(l)).join('\n').trim();
-    assert.ok(code.startsWith('set transaction read only;'), `${name}: read-only`);
-    assert.equal((code.match(/;\s*(\n|$)/g) || []).length, 2, `${name}: the read-only line and one query`);
-    assert.doesNotMatch(digestQuery(name), /;\s*$|set transaction/, `${name}: the embedded form`);
+    assert.ok(code.startsWith('set transaction read only;\nset local search_path = pg_catalog, pg_temp;\n'), `${name}: read-only first, then the fixed search path`);
+    assert.equal((code.match(/;\s*(\n|$)/g) || []).length, 3, `${name}: the two opening statements and one query`);
+    assert.doesNotMatch(digestQuery(name), /;\s*$|set transaction|search_path =/, `${name}: the embedded form`);
+    assert.match(code, /'path', current_setting\('search_path'\)/, `${name}: it reports the path it ran under`);
     assert.doesNotMatch(text, /\$\$|\{\{/, `${name}: embeddable in a DO block`);
     assert.doesNotMatch(code, /\b(insert|update|delete|truncate|drop|alter|create|grant|revoke)\b/i, `${name}: reads only`);
     appCte.add(/with app as \([\s\S]*?\n\)/.exec(text)[0]);
   }
   assert.equal(appCte.size, 1, 'the nine files use the same list of application schemas');
-  console.log('PASS T6 nine digest files: read-only, one query each, embeddable, the same application schemas');
+  console.log('PASS T6 nine digest files: read-only first, a fixed search path, one query each, embeddable, the same application schemas');
 
   // ── T7 no option skips a guard ──────────────────────────────────────────────
   const optionsOf = file => [...readFileSync(join(REPO_ROOT, file), 'utf8').matchAll(/'(--[a-z-]+)'/g)].map(m => m[1]);
   const uniq = list => [...new Set(list)].sort();
   assert.deepEqual(uniq(optionsOf('scripts/centres/status.mjs')), ['--centre', '--out', '--reference', '--reference-file', '--target']);
-  assert.deepEqual(uniq(optionsOf('scripts/centres/update.mjs')), ['--approval', '--commit', '--stack']);
+  // update.mjs: its own options, plus the read-only git flags of the U9 source check (git status, ls-tree).
+  assert.deepEqual(uniq(optionsOf('scripts/centres/update.mjs')), ['--approval', '--commit', '--ignored', '--name-only', '--porcelain', '--slug', '--stack']);
+  assert.deepEqual([...readFileSync(join(REPO_ROOT, 'scripts/centres/update.mjs'), 'utf8').matchAll(/'(--(?:ignored|name-only|porcelain))'/g)].length, 3, 'the git flags appear only in the source check');
   assert.deepEqual(uniq(optionsOf('scripts/centres/make-wrapper.mjs')), ['--expect', '--migration', '--migrations-dir', '--out', '--post', '--pre', '--probes', '--statement-timeout']);
   assert.deepEqual(uniq(optionsOf('scripts/centres/lib/transport.mjs')), ['--linked', '--no-verify-jwt', '--output-format', '--project-ref', '--workdir'], 'the CLI is never called with --yes or a skip');
   for (const file of readdirSync(join(REPO_ROOT, 'scripts/centres'), { recursive: true }).filter(f => /\.(mjs|sql|json)$/.test(f))) {
@@ -373,6 +378,116 @@ try {
     assert.ok(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[a-z]{2,}/.test(text), `${file}: no e-mail address`);
   }
   console.log(`PASS T8 no project reference, hosted address, key, e-mail address or centre name in ${toolFiles.length} files`);
+
+  // ── T9 the guide's credentials table is the code's (review round 1, I1) ─────
+  const guide = readFileSync(join(REPO_ROOT, 'scripts/centres/README.md'), 'utf8');
+  const tableText = guide.slice(guide.indexOf('| Command | Supabase | Hosting | Other |'), guide.indexOf('\n\n', guide.indexOf('| Command | Supabase | Hosting | Other |')));
+  const rows = tableText.split('\n').slice(2).map(r => r.split('|').slice(1, -1).map(c => c.trim()));
+  const fromGuide = {};
+  for (const [names, supa, host] of rows) {
+    const commands = [...names.matchAll(/`([^`]+)`/g)].map(m => m[1].replace(/^centres (update )?/, ''));
+    const cell = text => (/^None\b/.test(text) ? 'none' : /^`[A-Z_<>]+`, (required and read|required, not read)\b/.exec(text)?.[1] ?? `unreadable: ${text.slice(0, 40)}`);
+    for (const c of commands) fromGuide[c] = { supabase: cell(supa), hosting: cell(host) };
+  }
+  assert.deepEqual(fromGuide, JSON.parse(JSON.stringify(COMMAND_CREDENTIALS)), 'the guide names, per command, what the code requires and reads');
+  assert.ok(rows.filter(r => /CENTRES_HOSTING_TOKEN_<KEY>/.test(r[2])).every(r => /^`CENTRES_HOSTING_TOKEN_<KEY>`/.test(r[2])), 'the hosting cells name the variable');
+  // « Required »: a hosted centre's transports are refused without its hosting token, as the guide says.
+  const hostedCentre = { key: 'c01', kind: 'client', state: 'live', supabase_ref: 'qqqqqqqqqqqqqqqqqqqq', hosting_project: 'synthetic-hosting-project', url: null };
+  await refused(() => defaultTransports(hostedCentre, { env: { SUPABASE_ACCESS_TOKEN: 'synthetic' } }), 'token-missing', 'a hosted centre without its hosting token');
+  assert.ok(defaultTransports(hostedCentre, { env: { SUPABASE_ACCESS_TOKEN: 'synthetic', [hostingTokenName('c01')]: 'synthetic' } }).hosting, 'with it, the hosting transport is built');
+  console.log('PASS T9 the guide\'s credentials table equals COMMAND_CREDENTIALS; a hosted centre is refused without its hosting token');
+
+  // ── T10 U9 deploys the reviewed source only (review round 1, I2) ────────────
+  const fnRoot = join(work, 'fn-repo');
+  const fput = (path, text) => { mkdirSync(join(fnRoot, path, '..'), { recursive: true }); writeFileSync(join(fnRoot, path), text); };
+  const fgit = (...a) => execFileSync('git', ['-c', 'user.name=centres-test', '-c', 'user.email=centres-test', '-c', 'commit.gpgsign=false', ...a], { cwd: fnRoot, encoding: 'utf8' }).trim();
+  fput('supabase/functions/fnx/index.ts', "import { a } from './a.mjs';\nimport { s } from '../_shared/s.mjs';\nexport default () => a + s;\n");
+  fput('supabase/functions/fnx/a.mjs', 'export const a = 1;\n');
+  fput('supabase/functions/_shared/s.mjs', "export { t as s } from './t.mjs';\n");
+  fput('supabase/functions/_shared/t.mjs', 'export const t = 2;\n');
+  fput('supabase/functions/_shared/unused.mjs', 'export const u = 3;\n');
+  fput('supabase/config.toml', 'project_id = "x"\n\n[functions.fnx]\nverify_jwt = false\n\n[functions.other]\nverify_jwt = true\n');
+  fput('.gitignore', '*.log\n');
+  fgit('init', '-q'); fgit('add', '.'); fgit('commit', '-q', '-m', 'one');
+  const firstCommit = fgit('rev-parse', 'HEAD');
+  const src = functionSource('fnx', { root: fnRoot });
+  assert.deepEqual(src.files, ['supabase/config.toml#functions.fnx', 'supabase/functions/_shared/s.mjs', 'supabase/functions/_shared/t.mjs', 'supabase/functions/fnx/a.mjs', 'supabase/functions/fnx/index.ts'], 'the folder, the shared files it imports (followed through), its config section; not an unused shared file');
+  const fnApproval = { slug: 'fnx', commit: firstCommit, source_sha256: src.sha256 };
+  assert.equal(assertFunctionSource(fnApproval, { root: fnRoot }).sha256, src.sha256, 'the right source passes');
+  assert.equal(functionSource('fnx', { root: fnRoot, commit: firstCommit }).sha256, src.sha256, 'the commit holds the same source');
+  const fnRefused = (code, what) => refused(() => assertFunctionSource(fnApproval, { root: fnRoot }), code, what);
+  const original = readFileSync(join(fnRoot, 'supabase/functions/fnx/a.mjs'), 'utf8');
+  fput('supabase/functions/fnx/a.mjs', original.replace('1', '2'));
+  await fnRefused('function-source-dirty', 'one changed byte, not committed');
+  fput('supabase/functions/fnx/a.mjs', original);
+  fput('supabase/functions/_shared/t.mjs', 'export const t = 9;\n');
+  await fnRefused('function-source-dirty', 'one changed byte in a shared file it imports');
+  fgit('checkout', '--', 'supabase/functions/_shared/t.mjs');
+  fput('supabase/functions/fnx/extra.mjs', 'export const e = 1;\n');
+  await fnRefused('function-source-dirty', 'an extra untracked file');
+  rmSync(join(fnRoot, 'supabase/functions/fnx/extra.mjs'));
+  fput('supabase/functions/fnx/debug.log', 'x\n');
+  await fnRefused('function-source-dirty', 'an extra ignored file');
+  rmSync(join(fnRoot, 'supabase/functions/fnx/debug.log'));
+  assert.equal(assertFunctionSource(fnApproval, { root: fnRoot }).sha256, src.sha256, 'back to the approved source');
+  fput('supabase/functions/fnx/a.mjs', original.replace('1', '2')); fgit('commit', '-q', '-am', 'two');
+  await fnRefused('function-source', 'one changed byte, committed: the checkout is no longer the approved source');
+  await refused(() => assertFunctionSource({ ...fnApproval, commit: fgit('rev-parse', 'HEAD'), source_sha256: functionSource('fnx', { root: fnRoot }).sha256.replace(/^./, c => (c === '0' ? '1' : '0')) }, { root: fnRoot }), 'function-source', 'a fingerprint that is not the checkout\'s');
+  await refused(() => assertFunctionSource({ ...fnApproval, source_sha256: functionSource('fnx', { root: fnRoot }).sha256 }, { root: fnRoot }), 'function-commit', 'the wrong commit (it holds another source)');
+  await refused(() => assertFunctionSource({ ...fnApproval, commit: 'e'.repeat(40) }, { root: fnRoot }), 'function-commit', 'a commit not in the repository');
+  fput('supabase/functions/fnx/added.mjs', 'export const n = 1;\n'); fgit('add', '.'); fgit('commit', '-q', '-m', 'three');
+  const three = functionSource('fnx', { root: fnRoot });
+  assert.notEqual(three.sha256, functionSource('fnx', { root: fnRoot, commit: fgit('rev-parse', 'HEAD~1') }).sha256, 'an extra committed file changes the fingerprint');
+  fput('supabase/config.toml', 'project_id = "x"\n\n[functions.fnx]\nverify_jwt = true\n\n[functions.other]\nverify_jwt = true\n'); fgit('commit', '-q', '-am', 'four');
+  assert.notEqual(functionSource('fnx', { root: fnRoot }).sha256, three.sha256, 'the function\'s config section is part of the source');
+  fput('supabase/config.toml', 'project_id = "y"\n\n[functions.fnx]\nverify_jwt = true\n\n[functions.other]\nverify_jwt = false\n'); fgit('commit', '-q', '-am', 'five');
+  assert.equal(functionSource('fnx', { root: fnRoot }).sha256, functionSource('fnx', { root: fnRoot, commit: fgit('rev-parse', 'HEAD~1') }).sha256, 'other sections of the config are not');
+  fput('supabase/functions/fnx/index.ts', "import { x } from '../../../src/x.mjs';\n"); fgit('commit', '-q', '-am', 'six');
+  await refused(() => functionSource('fnx', { root: fnRoot }), 'function-source', 'an import outside supabase/functions');
+  console.log('PASS T10 U9 source: the folder, its shared imports and config section; refused for one changed byte (uncommitted, committed, in a shared file), an extra file (untracked, ignored), the wrong or an unknown commit, an import outside the functions');
+
+  // ── T11 backups tied to their centre; the pre-check's first statement (review round 1, I4) ──
+  const now11 = new Date('2026-12-26T12:00:00Z');
+  const bdir = (name, record, extraFiles = {}) => {
+    const dir = join(work, name);
+    mkdirSync(dir, { mode: 0o700 });
+    chmodSync(dir, 0o700);
+    const files = { 'dump.sql': `-- synthetic ${name}\n`, ...extraFiles };
+    for (const [f, t] of Object.entries(files)) writeFileSync(join(dir, f), t, { mode: 0o600 });
+    const sums = Object.entries(files).map(([f, t]) => `${createHash('sha256').update(t).digest('hex')}  ${f}`).join('\n') + '\n';
+    writeFileSync(join(dir, 'SHA256SUMS'), sums, { mode: 0o600 });
+    if (record) writeFileSync(join(dir, BACKUP_RECORD), JSON.stringify({ version: 1, sums_sha256: createHash('sha256').update(sums).digest('hex'), signed_off_by: 'operator', ...record }), { mode: 0o600 });
+    return dir;
+  };
+  const centres11 = [{ key: 'demo', kind: 'demo', supabase_ref: 'local:d' }, { key: 'home', kind: 'home', supabase_ref: 'local:h' }, { key: 'c01', kind: 'client', supabase_ref: 'local:c' }];
+  const loaded11 = backup => ({ approval: { backup: { max_age_hours: 24, ...backup } }, order: centres11, at: x => x, pre: { ceiling: '150' }, upgraded: [] });
+  const full = (key, over = {}) => ({ kind: 'full', centre: key, supabase_ref: centres11.find(c => c.key === key).supabase_ref, ceiling: '150', taken_at: '2026-12-26T08:00:00Z', restore_proved: { at: '2026-12-26T10:00:00Z', how: 'restore_all.sh on a private stack, counts equal' }, ...over });
+  const exp = (over = {}) => ({ kind: 'export', centre: null, supabase_ref: null, ceiling: '150', taken_at: '2026-12-26T08:00:00Z', restore_proved: null, ...over });
+  assert.match(checkBackup(loaded11({ kind: 'export', folder: bdir('b-exp', exp()) }), { now: now11 })[0], /one export from the clean build at 150 serves every centre: 1 file\(s\) verified, taken 2026-12-26T08:00:00Z, signed off/);
+  const bRefused = (backup, code, what, opts = { now: now11 }) => refused(() => checkBackup(loaded11(backup), opts), code, what);
+  await bRefused({ kind: 'export', folder: bdir('b-norec', null) }, 'backup-record', 'an export without its record');
+  await bRefused({ kind: 'export', folder: bdir('b-exp149', exp({ ceiling: '149' })) }, 'backup-record', 'an export from another clean build');
+  await bRefused({ kind: 'export', folder: bdir('b-expfull', full('home')) }, 'backup-record', 'a full dump given as the export');
+  const stale = bdir('b-stale', exp());
+  writeFileSync(join(stale, 'more.sql'), 'x\n', { mode: 0o600 });
+  writeFileSync(join(stale, 'SHA256SUMS'), `${readFileSync(join(stale, 'SHA256SUMS'), 'utf8')}${createHash('sha256').update('x\n').digest('hex')}  more.sql\n`, { mode: 0o600 });
+  await bRefused({ kind: 'export', folder: stale }, 'backup-record', 'a record that vouches for an earlier SHA256SUMS');
+  await bRefused({ kind: 'export', folder: bdir('b-old', exp({ taken_at: '2026-12-24T08:00:00Z' })) }, 'backup-date', 'an export older than the limit');
+  await bRefused({ kind: 'export', folder: bdir('b-future', exp({ taken_at: '2026-12-27T08:00:00Z' })) }, 'backup-date', 'a date in the future');
+  const fh = bdir('b-home', full('home')), fc = bdir('b-c01', full('c01'));
+  assert.deepEqual(checkBackup(loaded11({ kind: 'full', folders: { home: fh, c01: fc } }), { now: now11 }).map(l => l.split(':')[0]), ['demo', 'home', 'c01']);
+  await bRefused({ kind: 'full', folders: { home: fh, c01: fh } }, 'backup-shared', 'one folder for two centres');
+  await bRefused({ kind: 'full', folders: { home: fh, c01: bdir('b-c01-other', full('home')) } }, 'backup-record', 'the folder of another centre');
+  await bRefused({ kind: 'full', folders: { home: fh, c01: bdir('b-c01-ref', full('c01', { supabase_ref: 'local:x' })) } }, 'backup-record', 'the folder of another project');
+  await bRefused({ kind: 'full', folders: { home: fh, c01: bdir('b-c01-norestore', full('c01', { restore_proved: null })) } }, 'backup-restore', 'a dump whose restore was not proved');
+  await bRefused({ kind: 'full', folders: { home: fh, c01: bdir('b-c01-early', full('c01', { restore_proved: { at: '2026-12-26T07:00:00Z', how: 'before the dump' } })) } }, 'backup-restore', 'a restore proof older than the dump');
+  await bRefused({ kind: 'full', folders: { home: fh, c01: bdir('b-c01-old', full('c01', { taken_at: '2026-12-20T08:00:00Z', restore_proved: { at: '2026-12-20T09:00:00Z', how: 'old proof' } })) } }, 'backup-date', 'a dump older than the limit');
+  assert.match(checkBackup({ ...loaded11({ kind: 'full', folders: { c01: fc } }), upgraded: ['home'] }, { now: now11 })[1], /home: upgraded earlier; nothing is written to it/);
+  assert.ok(firstStatementIsReadOnly('-- a pre-check\n\nset transaction read only;\nselect 1;'));
+  assert.ok(!firstStatementIsReadOnly('select 1;\nset transaction read only;'), 'read-only on a later line is refused');
+  assert.ok(!firstStatementIsReadOnly('/* x */ set transaction read only;\nselect 1;'), 'a block comment before it is refused');
+  assert.ok(!firstStatementIsReadOnly('set transaction read only; delete from t;'), 'a second statement on the same line is refused');
+  console.log('PASS T11 backups: each folder\'s signed-off record names its centre and project (or the clean build), its date within the limit, a restore proved after it; one folder for two centres, a stale or missing record refused; the pre-check\'s first statement is read-only');
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

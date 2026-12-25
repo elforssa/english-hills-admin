@@ -35,7 +35,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { basename, delimiter, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertLocalStack, readStackConfig, resetLocalDatabase } from './lib/local-stack.mjs';
 
@@ -52,9 +52,19 @@ const START = process.env.CENTRES_TEST_START_STACKS || '';
 const started = [];
 let stackBase = null;
 function stopStarted() {
-  for (const dir of started.splice(0)) spawnSync('supabase', ['stop', '--no-backup', '--workdir', dir], { cwd: dir, stdio: 'ignore', env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' } });
+  if (!started.length) return;
+  const ids3 = started.map(dir => basename(dir));
+  for (const dir of started.splice(0)) {
+    const r = spawnSync('supabase', ['stop', '--no-backup', '--workdir', dir], { cwd: dir, stdio: 'ignore', env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' } });
+    console.log(`stack ${basename(dir)}: supabase stop --no-backup ${r.status === 0 ? 'done' : `FAILED (${r.status})`}`);
+  }
   if (stackBase) rmSync(stackBase, { recursive: true, force: true });
   stackBase = null;
+  // Nothing of the three stacks is left: no container, no volume.
+  const names = args => String(spawnSync('docker', args, { encoding: 'utf8' }).stdout || '').split('\n').filter(Boolean);
+  const left = [...names(['ps', '-a', '--format', '{{.Names}}']), ...names(['volume', 'ls', '--format', '{{.Name}}'])].filter(n => ids3.some(id => n.endsWith(`_${id}`)));
+  if (left.length) { console.error(`FAIL the started stacks left ${left.length} container(s) or volume(s): ${left.join(', ')}`); process.exitCode = 1; }
+  else console.log(`stacks ${ids3.join(', ')} removed: no container or volume of theirs is left`);
 }
 let roots;
 if (START) {
@@ -134,6 +144,7 @@ cpSync(join(REPO, 'scripts/centres'), join(MINI, 'scripts/centres'), { recursive
 mkdirSync(join(MINI, 'scripts/lib'), { recursive: true });
 cpSync(join(REPO, 'scripts/lib/local-stack.mjs'), join(MINI, 'scripts/lib/local-stack.mjs'));
 mkdirSync(join(MINI, 'supabase/migrations'), { recursive: true });
+cpSync(join(REPO, 'supabase/functions/sendReceiptEmail'), join(MINI, 'supabase/functions/sendReceiptEmail'), { recursive: true });
 for (const f of readdirSync(join(REPO, 'supabase/migrations')).filter(f => f.endsWith('.sql'))) cpSync(join(REPO, 'supabase/migrations', f), join(MINI, 'supabase/migrations', f));
 const RELEASE = `${NEXT}_centres_update_probe`;
 const MNEXT = join(MINI, 'supabase/migrations', `${RELEASE}.sql`);
@@ -216,7 +227,55 @@ try {
   assert.match(S.digestDifferences(dA2, dC).join(), /^digest functions differs from the clean build: \d+ vs \d+; 1 added \([^)]*centres_hand_made[^)]*\)?\), 0 removed/, 'the difference names the object');
   psql(A, 'drop function public.centres_hand_made();');
   assert.deepEqual(S.digestDifferences(S.readDigests(db(A)), dC), [], 'dropped again, equal again');
-  pass(`L1 nine digests equal on two stacks at ${CEIL} (functions ${dC.functions.count}/${dC.functions.md5.slice(0, 8)}…), a hand-made function differs in one digest`);
+  // Review round 1 (B1): one attribute that changes behaviour, changed inside a rolled-back transaction,
+  // gives another MD5 in the digest that covers it, and in no other.
+  const inTx = (change, { path = '' } = {}) => {
+    const out = psql(A, `begin;\n${path}${change}\n${S.digestSelects()}\nrollback;\n`);
+    return Object.fromEntries(out.split('\n').filter(l => l.startsWith('{"digest"')).map(l => JSON.parse(l)).map(d => [d.digest, d]));
+  };
+  const changed = (a, b) => ST.DIGEST_NAMES.filter(n => a[n].md5 !== b[n].md5);
+  const pick = sql => { const v = psql(A, sql); assert.ok(v, `a fixture object for: ${sql}`); return v; };
+  const policyOn = pick("select format('%I on %I.%I', polname, n.nspname, c.relname) from pg_policy p join pg_class c on c.oid = p.polrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and p.polcmd in ('r', '*') and p.polqual is not null order by 1 limit 1");
+  const triggerOn = pick("select format('%I.%I disable trigger %I', n.nspname, c.relname, t.tgname) from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and not t.tgisinternal and t.tgenabled = 'O' order by 1 limit 1");
+  const defaultOn = pick("select format('%I.%I alter column %I drop default', n.nspname, c.relname, a.attname) from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum join pg_class c on c.oid = d.adrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and a.attidentity = '' and a.attgenerated = '' order by 1 limit 1");
+  const base = inTx('');
+  assert.deepEqual(changed(base, dC), [], 'the in-transaction form equals the files');
+  const cases = [
+    ['a view option (security_invoker off)', 'alter view public.charge_balances set (security_invoker = false);', ['relations']],
+    ['a policy expression', `alter policy ${policyOn} using (current_user = 'centres_neg');`, ['policies']],
+    ["a trigger's enabled state", `alter table ${triggerOn};`, ['triggers']],
+    ['a column default', `alter table ${defaultOn};`, ['columns']],
+    ['a sequence parameter', 'alter sequence public.receipt_number_seq increment by 7;', ['relations']],
+  ];
+  for (const [what, sql, expect] of cases) assert.deepEqual(changed(inTx(sql), base), expect, `${what} changes the ${expect.join(', ')} digest only`);
+  // Attributes of objects made in the transaction: the same object twice, one attribute apart.
+  const pairs = [
+    ['an argument default', 'create function public.centres_neg(a int default 1) returns int language sql as $f$ select a $f$;', 'create function public.centres_neg(a int default 2) returns int language sql as $f$ select a $f$;', ['functions']],
+    ['parallel safety', 'create function public.centres_neg() returns int language sql parallel unsafe as $f$ select 1 $f$;', 'create function public.centres_neg() returns int language sql parallel safe as $f$ select 1 $f$;', ['functions']],
+    ['an SQL-standard body', 'create function public.centres_neg() returns int language sql begin atomic select 1; end;', 'create function public.centres_neg() returns int language sql begin atomic select 2; end;', ['functions']],
+    ['an enum label', "create type public.centres_neg as enum ('a', 'b');", "create type public.centres_neg as enum ('a', 'c');", ['schemas']],
+    ['a rule', 'create rule centres_neg as on insert to public.app_config do instead nothing;', 'create rule centres_neg as on update to public.app_config do instead nothing;', ['triggers']],
+  ];
+  for (const [what, a, b, expect] of pairs) {
+    const da = inTx(a), dbb = inTx(b);
+    assert.equal(da[expect[0]].count, dbb[expect[0]].count, `${what}: the same object`);
+    assert.deepEqual(changed(da, dbb), expect, `${what} changes the ${expect.join(', ')} digest only`);
+  }
+  // The session's search path does not change any digest: the file form (its own « set local ») and the
+  // wrapper's embedded form (digestSelects) both run under the digest path; without it, a digest differs.
+  const other = 'set local search_path = public, extensions, centre_security;\n';
+  assert.deepEqual(changed(inTx('', { path: other }), base), [], 'the embedded form under another session path');
+  const fileForm = psql(A, `begin;\n${other}${ST.DIGEST_NAMES.map(n => readFileSync(S.DIGEST_FILES[n], 'utf8')).join('\n')}\nrollback;\n`);
+  const fileDigests = Object.fromEntries(fileForm.split('\n').filter(l => l.startsWith('{"digest"')).map(l => JSON.parse(l)).map(d => [d.digest, d]));
+  assert.deepEqual(changed(fileDigests, base), [], 'the files under another session path');
+  assert.ok(Object.values(fileDigests).every(d => d.path === S.DIGEST_PATH), 'each file reports the digest path');
+  const rawForm = psql(A, `begin;\n${other}${ST.DIGEST_NAMES.map(n => `select (${S.digestQuery(n)})::text;`).join('\n')}\nrollback;\n`);
+  const rawDigests = Object.fromEntries(rawForm.split('\n').filter(l => l.startsWith('{"digest"')).map(l => JSON.parse(l)).map(d => [d.digest, d]));
+  assert.ok(changed(rawDigests, base).length > 0, 'the queries alone, under another path, would differ (the fixed path is what makes them equal)');
+  assert.ok(Object.values(rawDigests).every(d => d.path !== S.DIGEST_PATH), 'and they say so in their path field');
+  await refused(async () => S.readDigests({ read: sql => psql(A, `begin;\n${sql.replace(/^set local search_path = [^;]+;$/m, '')}\nrollback;\n`).split('\n').at(-1) }), 'digest-path', 'a digest read under another search path');
+  where(A, { ceiling: CEIL, digests: dC }, 'every rolled-back change left nothing');
+  pass(`L1 nine digests equal on two stacks at ${CEIL} (functions ${dC.functions.count}/${dC.functions.md5.slice(0, 8)}…), a hand-made function differs in one digest; one MD5 changes for a view option, a policy, a trigger's enabled state, a column default, a sequence parameter, an argument default, parallel safety, an SQL body, an enum label, a rule; the same MD5s under another search path`);
 
   // ── L2 clean builds, wrapper pair, rehearsal ────────────────────────────────
   const PRE = join(PRIVATE, 'pre.json');
@@ -227,7 +286,7 @@ try {
   await refused(() => status(['digests', '--target', 'qqqqqqqqqqqqqqqqqqqq', '--out', PRE]), 'reference-not-local', 'a reference that is a hosted project');
   // The post-image: the next migration applied inside a transaction on a clean stack, read, rolled back.
   const body = W.migrationBody(FILE_NEXT);
-  const out = psql(C, `begin;\n${body}\n${ST.DIGEST_NAMES.map(n => `select (${S.digestQuery(n)})::text;`).join('\n')}\nrollback;\n`);
+  const out = psql(C, `begin;\n${body}\n${S.digestSelects()}\nrollback;\n`);
   const postDigests = Object.fromEntries(out.split('\n').filter(l => l.startsWith('{"digest"')).map(l => JSON.parse(l)).map(d => [d.digest, { count: d.count, md5: d.md5, keys: d.keys }]));
   assert.deepEqual(Object.keys(postDigests), ST.DIGEST_NAMES);
   const POST = priv('post.json', { version: 1, source: 'in-transaction apply on a clean stack', ceiling: NEXT, digests: postDigests });
@@ -253,13 +312,15 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   mkdirSync(EXPORT, { mode: 0o700 });
   writeFileSync(join(EXPORT, 'objects.sql'), '-- synthetic export of the objects the release replaces (none)\n', { mode: 0o600 });
   writeFileSync(join(EXPORT, 'SHA256SUMS'), `${sha256(readFileSync(join(EXPORT, 'objects.sql')))}  objects.sql\n`, { mode: 0o600 });
+  // The operator's signed-off record beside SHA256SUMS (review round 1, I4).
+  writeFileSync(join(EXPORT, U.BACKUP_RECORD), JSON.stringify({ version: 1, kind: 'export', centre: null, supabase_ref: null, ceiling: CEIL, taken_at: new Date(Date.now() - 60000).toISOString(), restore_proved: null, sums_sha256: sha256(readFileSync(join(EXPORT, 'SHA256SUMS'))), signed_off_by: 'synthetic operator' }), { mode: 0o600 });
   const hour = 3600 * 1000;
   let n = 0;
   const approval = (over = {}) => priv(`approval-${++n}.json`, {
     version: 1, release: RELEASE, migration_md5: md5(FILE_NEXT), wrapper: { dir: WRAP, sha256: w.sha256 }, reference: { pre: PRE, post: POST },
     precheck: { file: PRECHECK, sha256: sha256(readFileSync(PRECHECK, 'utf8')) },
     window: { from: new Date(Date.now() - hour).toISOString(), to: new Date(Date.now() + 3 * hour).toISOString() },
-    centres: ['demo', 'home', 'c01'], backup: { kind: 'export', folder: EXPORT }, function: null, ...over,
+    centres: ['demo', 'home', 'c01'], backup: { kind: 'export', folder: EXPORT, max_age_hours: 24 }, function: null, ...over,
   });
 
   // U3: the rehearsal runs on a private stack that is not a centre (register 0 has demo and home; C is the rehearsal stack).
@@ -319,12 +380,16 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   await refused(() => update(['function', '--approval', ap]), 'approval-function', 'U9 without a function in the approval');
   await refused(() => update(['after-merge', '--approval', ap]), 'usage', 'after-merge without a commit');
   await refused(() => update(['apply', '--approval', ap, '--skip-dry-run', 'yes']), 'usage', 'an option that would skip a guard does not exist');
-  await refused(() => update(['apply', '--approval', approval({ backup: { kind: 'full', folders: { home: EXPORT } } })]), 'backup-missing', 'a client without its backup');
+  await refused(() => update(['apply', '--approval', approval({ backup: { kind: 'full', folders: {}, max_age_hours: 24 } })]), 'backup-missing', 'a centre with data without its backup');
+  await refused(() => update(['apply', '--approval', approval({ backup: { kind: 'full', folders: { home: EXPORT }, max_age_hours: 24 } })]), 'backup-record', 'the export given as the home centre\'s full backup');
+  await refused(() => update(['check', '--approval', approval({ backup: { kind: 'export', folder: EXPORT, max_age_hours: 0 } })]), 'approval-form', 'a backup age limit of zero');
+  const PRECHECK2 = priv('precheck-late.sql', `select 1;\nset transaction read only;\n${readFileSync(PRECHECK, 'utf8')}`);
+  await refused(() => update(['check', '--approval', approval({ precheck: { file: PRECHECK2, sha256: sha256(readFileSync(PRECHECK2, 'utf8')) } })]), 'approval-precheck', 'a pre-check whose read-only statement is not the first');
   const BADSUMS = join(PRIVATE, 'export-bad');
   mkdirSync(BADSUMS, { mode: 0o700 });
   writeFileSync(join(BADSUMS, 'objects.sql'), 'changed\n', { mode: 0o600 });
   writeFileSync(join(BADSUMS, 'SHA256SUMS'), `${'0'.repeat(64)}  objects.sql\n`, { mode: 0o600 });
-  await refused(() => update(['apply', '--approval', approval({ backup: { kind: 'export', folder: BADSUMS } })]), 'backup-sums', 'a backup that differs from its sums');
+  await refused(() => update(['apply', '--approval', approval({ backup: { kind: 'export', folder: BADSUMS, max_age_hours: 24 } })]), 'backup-sums', 'a backup that differs from its sums');
   await refused(() => update(['apply', '--approval', approval({ wrapper: { dir: WRAP_NEW, sha256: wNew.sha256 } })]), 'rehearsal-missing', 'a wrapper pair never rehearsed');
   // Private folder rules: a register or an approval inside a git checkout, or readable by others.
   writeFileSync(join(MINI, 'register.json'), readFileSync(REG1), { mode: 0o600 });
@@ -339,7 +404,7 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   await refused(() => status(['--reference-file', PRE], REGX), 'target-local-not-named', 'a local stack the session did not name');
   await refused(() => S.main(['--reference-file', PRE], { env: { ...envWith(REG1), HILLS_LOCAL_STACK: ids[A] }, io: recIo() }), 'target-local-not-named', 'a stack left out of HILLS_LOCAL_STACK');
   allAt(pre, 'after every refusal');
-  pass('L3 without state records: drift, said plainly, update refused; baselines; refused before any change: centre not named, window, wrapper, migration, pre-check, references, unknown centre, no function, no commit, unknown option, backup missing, backup sums, not rehearsed, register/approval in git, open file mode, stack not named');
+  pass('L3 without state records: drift, said plainly, update refused; baselines; refused before any change: centre not named, window, wrapper, migration, pre-check (another, or read-only not first), references, unknown centre, no function, no commit, unknown option, backup missing, backup of another kind, backup age limit, backup sums, not rehearsed, register/approval in git, open file mode, stack not named');
 
   // ── L4 a centre changed by hand ─────────────────────────────────────────────
   psql(B, 'create function public.centres_hand_made() returns int language sql as $f$ select 1 $f$;');
@@ -399,26 +464,53 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   assert.equal(readFileSync(join(STATE, 'home.state.json'), 'utf8'), statesBefore.home, 'the second centre\'s record is unchanged');
   assert.equal(readFileSync(join(STATE, 'c01.state.json'), 'utf8'), statesBefore.c01, 'the third centre\'s record is unchanged');
   pass('L6 the second centre fails at the apply: demo stays upgraded, home unchanged at the previous ceiling, c01 untouched; the script says so (exit 5) and stops');
-  // Back to the starting point: demo rebuilt at the ceiling, the row removed, demo's record taken again.
-  psql(B, "delete from public.app_config where key = 'centres-probe-marker';");
-  await freshStacks([A], { [A]: 'demo' });
-  rmSync(join(STATE, 'demo.state.json'));
-  assert.equal((await status(['baseline', '--centre', 'demo', '--reference-file', PRE])).code, 0);
 
-  // ── L7 a clean run, verify, a second apply ──────────────────────────────────
-  const ok = await update(['apply', '--approval', ap]);
-  assert.equal(ok.code, 0, ok.io.text());
-  assert.match(ok.io.text(), /U2 one export from the clean build serves every centre: 1 file\(s\) verified/);
-  assert.match(ok.io.text(), /U4–U6 done on 3 centre\(s\): demo, home, c01/);
-  assert.equal((ok.io.text().match(/^Type the centre key to confirm the apply/gm) || []).length, 3, 'one typed key per centre');
+  // ── L6b correct and continue (review round 1, I3) ───────────────────────────
+  // The cause is corrected (the row removed); a new approval names demo as upgraded. demo is proved, read
+  // only, to hold this release and is skipped; home and c01 are applied. Nothing is rebuilt.
+  psql(B, "delete from public.app_config where key = 'centres-probe-marker';");
+  const old = await update(['check', '--approval', ap]);
+  assert.equal(old.code, 4, 'the first approval no longer fits: demo is ahead');
+  assert.ok(old.io.text().includes(`DRIFT demo: ahead: ledger at ${NEXT}, the fleet's ceiling is ${CEIL}`));
+  const wrongUp = await update(['check', '--approval', approval({ upgraded: ['demo', 'home'] })]);
+  assert.equal(wrongUp.code, 4, wrongUp.io.text());
+  assert.ok(wrongUp.io.text().includes(`DRIFT home: named as upgraded, but its ledger is at ${CEIL}, not ${NEXT}`));
+  const demoState = readFileSync(join(STATE, 'demo.state.json'), 'utf8');
+  writeFileSync(join(STATE, 'demo.state.json'), demoState.replace(`"step": "update:${RELEASE}"`, '"step": "baseline"'), { mode: 0o600 });
+  const otherStep = await update(['check', '--approval', approval({ upgraded: ['demo'] })]);
+  assert.equal(otherStep.code, 4, otherStep.io.text());
+  assert.match(otherStep.io.text(), /DRIFT demo: named as upgraded, but its state record was not written by this release \(baseline\)/);
+  writeFileSync(join(STATE, 'demo.state.json'), demoState, { mode: 0o600 });
+  psql(A, `update supabase_migrations.schema_migrations set statements = array[$centres_fixture$${FILE_NEXT}-- another text\n$centres_fixture$] where version = '${NEXT}';`);
+  assert.match(await refused(() => update(['check', '--approval', approval({ upgraded: ['demo'] })]), 'continue-text-differs', 'an upgraded centre that received another text'), /the release's restore, or a new migration/);
+  psql(A, `update supabase_migrations.schema_migrations set statements = array[$centres_fixture$${FILE_NEXT}$centres_fixture$] where version = '${NEXT}';`);
+  await refused(() => update(['check', '--approval', approval({ upgraded: ['c02'] })]), 'approval-upgraded', 'an upgraded centre not among the centres');
+  const apC = approval({ upgraded: ['demo'] });
+  const chkC = await update(['check', '--approval', apC]);
+  assert.equal(chkC.code, 0, chkC.io.text());
+  assert.ok(chkC.io.text().includes(`OK    demo: upgraded earlier: at ${NEXT} with the approved text`));
+  assert.match(chkC.io.text(), /SKIP  demo: upgraded earlier; the pre-check is for centres still at/);
+  const demoBefore = observe(A);
+  const okC = await update(['apply', '--approval', apC]);
+  assert.equal(okC.code, 0, okC.io.text());
+  assert.match(okC.io.text(), /SKIP  demo: upgraded earlier \(proved at U0\); nothing is sent to it/);
+  assert.match(okC.io.text(), /U4–U6 done on 3 centre\(s\): demo, home, c01 \(demo upgraded earlier, not written to\)/);
+  assert.equal((okC.io.text().match(/^Type the centre key to confirm the apply/gm) || []).length, 2, 'one typed key per centre written to');
+  assert.ok(!okC.io.text().includes('DRY   demo'), 'no dry run on the upgraded centre');
+  assert.deepEqual(observe(A), demoBefore, 'the upgraded centre was not written to');
+  assert.equal(readFileSync(join(STATE, 'demo.state.json'), 'utf8'), demoState, 'nor its state record');
+  pass('L6b correct and continue: a new approval names demo as upgraded; refused if it names a centre still at the previous ceiling, if the upgraded centre\'s state record is not this release\'s, or if it received another text; demo proved read-only and skipped, home and c01 applied');
+
+  // ── L7 every centre upgraded, verify, a second apply ────────────────────────
   for (const i of [A, B, C]) {
-    const o = where(i, post, 'after the clean run');
+    const o = where(i, post, 'after the continuation');
     const row = o.ledger.at(-1);
     assert.deepEqual([row.version, row.name, row.parts, row.md5], [NEXT, 'centres_update_probe', 1, md5(FILE_NEXT)], 'the ledger row holds the reviewed file');
     assert.equal(TG.parseMark(db(i).read(TG.MARK_SQL)).centre_key, KEYS[i], 'the mark is unchanged');
     assert.equal(JSON.parse(readFileSync(join(STATE, `${KEYS[i]}.state.json`), 'utf8')).step, `update:${RELEASE}`);
   }
-  const ver = await update(['verify', '--approval', ap]);
+  assert.match(okC.io.text(), /U2 one export from the clean build at \d+ serves every centre: 1 file\(s\) verified, taken .*, signed off/);
+  const ver = await update(['verify', '--approval', apC]);
   assert.equal(ver.code, 0, ver.io.text());
   assert.ok(ver.io.text().includes(`U7: every centre at ${NEXT}, no difference`));
   const st1 = await status(['--reference-file', POST]);
@@ -426,14 +518,17 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   const again = await update(['apply', '--approval', ap]);
   assert.equal(again.code, 4, 'a second apply is refused');
   assert.ok(again.io.text().includes(`DRIFT demo: ahead: ledger at ${NEXT}, the fleet's ceiling is ${CEIL}`));
+  await refused(() => update(['apply', '--approval', approval({ upgraded: ['demo', 'home', 'c01'] })]), 'approval-upgraded', 'every centre named as upgraded: nothing to apply');
   const raw = db(A).run(W.renderWrapper(W.loadWrapper(WRAP).apply, 'demo'));
   assert.notEqual(raw.status, 0);
   assert.match(raw.stderr, /R2_PRE_LEDGER/, 'the wrapper itself refuses a second apply (ledger guard)');
   allAt(post, 'after the refused second apply');
-  pass(`L7 clean run on demo → home → c01 (ledger row ${NEXT} = file ${md5(FILE_NEXT).slice(0, 8)}…), verify, status; a second apply refused by U0 and by the wrapper's ledger guard`);
+  pass(`L7 every centre at ${NEXT} (ledger row = file ${md5(FILE_NEXT).slice(0, 8)}…), verify, status; a second apply refused by U0 and by the wrapper's ledger guard; an approval naming every centre as upgraded refused`);
 
   // ── L8 platform-target-u9 ───────────────────────────────────────────────────
-  const apF = approval({ function: { slug: 'sendReceiptEmail' } });
+  const miniHead = git(['rev-parse', 'HEAD']).toString().trim();
+  const fnSource = U.functionSource('sendReceiptEmail');
+  const apF = approval({ function: { slug: 'sendReceiptEmail', commit: miniHead, source_sha256: fnSource.sha256 } });
   const allowed = KEYS.map((_, i) => ref(i));
   function recorder({ extra = [] } = {}) {
     const calls = [];
@@ -490,8 +585,31 @@ from public.app_config where key = 'centres-probe-marker';\n`);
     assert.match(r.io.text(), /FAIL  home: REFUSED mark-key: .*nothing was sent to it\. Upgraded: demo; not touched: c01/);
     assert.deepEqual(rec.calls, ['demo:list', 'demo:version', 'demo:DEPLOY', 'demo:version'], 'the second centre received no request');
   }
+  {
+    // The mark changes between U9's two reads (after the version read, before the typed key).
+    const rec = recorder();
+    let reads = 0;
+    const flipDb = { read: sql => (sql === TG.MARK_SQL && ++reads === 2 ? 'home|live' : db(A).read(sql)), run: () => assert.fail('nothing runs') };
+    await refused(() => update(['function', '--approval', apF], REG1, recIo(), { makeTransports: u9(rec, c => (c.key === 'demo' ? flipDb : db(KEYS.indexOf(c.key)))) }), 'mark-key', 'the mark changed between the two reads');
+    assert.deepEqual(rec.calls, ['demo:list', 'demo:version'], 'no deployment after the second read');
+  }
+  {
+    // The reviewed source of the function (I2): a changed byte, an extra file, the wrong commit — no platform request.
+    const rec = recorder();
+    const fnFile = join(MINI, 'supabase/functions/sendReceiptEmail/index.ts');
+    const fnText = readFileSync(fnFile, 'utf8');
+    writeFileSync(fnFile, `${fnText} `);
+    await refused(() => update(['function', '--approval', apF], REG1, recIo(), { makeTransports: u9(rec) }), 'function-source-dirty', 'one changed byte in the function');
+    writeFileSync(fnFile, fnText);
+    writeFileSync(join(MINI, 'supabase/functions/sendReceiptEmail/extra.ts'), 'export {};\n');
+    await refused(() => update(['function', '--approval', apF], REG1, recIo(), { makeTransports: u9(rec) }), 'function-source-dirty', 'an extra file in the function folder');
+    rmSync(join(MINI, 'supabase/functions/sendReceiptEmail/extra.ts'));
+    await refused(() => update(['function', '--approval', approval({ function: { slug: 'sendReceiptEmail', commit: miniHead, source_sha256: 'f'.repeat(64) } })], REG1, recIo(), { makeTransports: u9(rec) }), 'function-source', 'another fingerprint');
+    await refused(() => update(['function', '--approval', approval({ function: { slug: 'sendReceiptEmail', commit: 'e'.repeat(40), source_sha256: fnSource.sha256 } })], REG1, recIo(), { makeTransports: u9(rec) }), 'function-commit', 'a commit not in the repository');
+    assert.deepEqual(rec.calls, [], 'no platform request when the source is not the approved one');
+  }
   await refused(() => update(['function', '--approval', apF]), 'platform-local', 'a local stack has no platform');
-  pass('L8 platform-target-u9: no platform request when the mark (other key, set-up), the register line or the token\'s reach does not match; no deployment without the typed key; a failure at the second centre is reported; local stacks have no platform');
+  pass('L8 platform-target-u9: no platform request when the mark (other key, set-up), the register line or the token\'s reach does not match; no deployment without the typed key; a failure at the second centre is reported; the mark changing between the two reads stops it; the source must be the approved commit and fingerprint (changed byte, extra file, other fingerprint, unknown commit refused before any request); local stacks have no platform');
 
   // ── L9 status with recorded hosting and web answers ─────────────────────────
   const methods = [];

@@ -27,7 +27,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CENTRE_KEY, CentresRefusal, refuse } from './lib/register.mjs';
 import { DIGEST_NAMES } from './lib/state.mjs';
-import { digestQuery, MIGRATIONS_DIR, repoMigrations } from './status.mjs';
+import { DIGEST_PATH, digestQuery, MIGRATIONS_DIR, repoMigrations } from './status.mjs';
 
 export const PLACEHOLDER = '{{CENTRE_KEY}}';
 const lit = s => `'${String(s).replace(/'/g, "''")}'`;
@@ -62,11 +62,16 @@ function loadDigests(file, label) {
   return d;
 }
 
+// The nine digests under the digest search path, the transaction's own path put back afterwards (the
+// migration body and the probes run under the path they would have run under without the wrapper).
 function digestChecks(digests, code, indent = '  ') {
-  return DIGEST_NAMES.map(name => `${indent}select (${digestQuery(name)})::jsonb into v_digest;
+  return `${indent}v_path := current_setting('search_path');
+${indent}perform set_config('search_path', ${lit(DIGEST_PATH)}, true);
+` + DIGEST_NAMES.map(name => `${indent}select (${digestQuery(name)})::jsonb into v_digest;
 ${indent}if v_digest->>'md5' <> ${lit(digests[name].md5)} or (v_digest->>'count')::bigint <> ${digests[name].count} then
 ${indent}  raise exception '${code}: digest ${name} is not the expected one (% / %)', v_digest->>'md5', v_digest->>'count' using errcode = 'P0001';
-${indent}end if;`).join('\n');
+${indent}end if;`).join('\n') + `
+${indent}perform set_config('search_path', v_path, true);`;
 }
 
 // New objects (in the post-image, not in the pre-image) that must be absent before the apply.
@@ -127,7 +132,7 @@ begin
 end $centres_handshake$;
 -- §3 preconditions
 do $centres_pre$
-declare v_digest jsonb;
+declare v_digest jsonb; v_path text;
 begin
   -- ledger count and maximum version
   if (select count(*) from supabase_migrations.schema_migrations) <> ${before.length}
@@ -164,7 +169,7 @@ begin
 end $centres_ledger$;
 -- §6 postconditions
 do $centres_post$
-declare v_digest jsonb; v_same boolean;
+declare v_digest jsonb; v_same boolean; v_path text;
 begin
   if (select count(*) from supabase_migrations.schema_migrations) <> ${before.length + 1} then
     raise exception 'R2_POST_LEDGER: the ledger does not hold one more row' using errcode = 'P0001';

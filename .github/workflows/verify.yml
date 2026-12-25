@@ -695,7 +695,7 @@ jobs:
         run: node scripts/test-receipt-idempotency-local.mjs
       # NCS-r3 PR 2: its own three database-only stacks (own project ids, ports 253xx-255xx), started and
       # removed by the test; the shared stack is not touched.
-      - name: Centre release tools on three database-only stacks — digests, rehearsal, drift, pre-check failure, apply failure at the second centre, clean run, second apply refused, platform-target-u9 (NCS-r3 PR 2)
+      - name: Centre release tools on three database-only stacks — digests and their negative cases, rehearsal, drift, pre-check failure, apply failure at the second centre, correct and continue, second apply refused, platform-target-u9 (NCS-r3 PR 2)
         if: matrix.shard == 'sql-and-concurrency'
         env:
           CENTRES_TEST_START_STACKS: ncsci

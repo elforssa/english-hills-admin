@@ -42,13 +42,21 @@ const DIGEST_DIR = join(CENTRES_DIR, 'digests');
 export const DIGEST_FILES = Object.freeze(Object.fromEntries(readdirSync(DIGEST_DIR).filter(f => /^\d\d_[a-z_]+\.sql$/.test(f)).sort()
   .map(f => [f.replace(/^\d\d_/, '').replace(/\.sql$/, ''), join(DIGEST_DIR, f)])));
 if (JSON.stringify(Object.keys(DIGEST_FILES)) !== JSON.stringify(DIGEST_NAMES)) throw new Error('scripts/centres/digests must hold exactly the nine digest files');
-// The query of one digest without its comments, its read-only line and its closing semicolon: the form
-// the release wrapper embeds.
+// The search path every digest runs under (the files set it for their transaction; the wrapper sets it
+// around the embedded queries), so that the names the catalogue functions print never depend on the session.
+export const DIGEST_PATH = 'pg_catalog, pg_temp';
+const DIGEST_OPENING = [/^set transaction read only;$/i, new RegExp(`^set local search_path = ${DIGEST_PATH};$`, 'i')];
+// The query of one digest without its comments, its two opening statements and its closing semicolon:
+// the form the release wrapper embeds.
 export function digestQuery(name) {
-  const text = readFileSync(DIGEST_FILES[name], 'utf8').split('\n')
-    .filter(line => !/^\s*--/.test(line) && !/^\s*set transaction read only;\s*$/i.test(line)).join('\n').trim();
-  return text.replace(/;\s*$/, '');
+  const code = readFileSync(DIGEST_FILES[name], 'utf8').split('\n').filter(line => !/^\s*--/.test(line));
+  const [first, second, ...rest] = code;
+  if (!DIGEST_OPENING[0].test(first?.trim() ?? '') || !DIGEST_OPENING[1].test(second?.trim() ?? '')) throw new Error(`digest ${name}: the first statement is « set transaction read only; », the second fixes the search path`);
+  return rest.join('\n').trim().replace(/;\s*$/, '');
 }
+// The nine digests as selects inside an open transaction (a rolled-back test, the post-image of a
+// migration): the path is set for the transaction first, as in the files.
+export const digestSelects = () => `select set_config('search_path', '${DIGEST_PATH}', true);\n${DIGEST_NAMES.map(n => `select (${digestQuery(n)})::text;`).join('\n')}`;
 
 export const LEDGER_SQL = `set transaction read only;
 select coalesce(json_agg(json_build_object('version', version, 'name', name, 'md5', md5(array_to_string(statements, '')),
@@ -62,6 +70,7 @@ export function readDigests(db) {
   for (const name of DIGEST_NAMES) {
     const d = JSON.parse(db.read(readFileSync(DIGEST_FILES[name], 'utf8')));
     if (d.digest !== name) refuse('digest-form', `digest ${name} answered as ${d.digest}`);
+    if (d.path !== DIGEST_PATH) refuse('digest-path', `digest ${name} ran under the search path « ${d.path} », not « ${DIGEST_PATH} »`);
     out[name] = { count: d.count, md5: d.md5, keys: d.keys };
   }
   return out;
@@ -223,6 +232,19 @@ export function stateRecordFrom(centre, observed, step, commit = gitHead()) {
   };
 }
 
+// What each command requires and reads for a hosted centre (review note 3; review round 1, I1). The
+// guide's table « Credentials, per command » is checked against this list by test-centres-tools. Every
+// command but `rehearse` builds the centre's transports with defaultTransports, which refuses without the
+// hosting token (`token-missing`); `function` builds them and sends no hosting request.
+export const COMMAND_CREDENTIALS = Object.freeze({
+  status: { supabase: 'required and read', hosting: 'required and read' },
+  check: { supabase: 'required and read', hosting: 'required and read' },
+  apply: { supabase: 'required and read', hosting: 'required and read' },
+  verify: { supabase: 'required and read', hosting: 'required and read' },
+  'after-merge': { supabase: 'required and read', hosting: 'required and read' },
+  function: { supabase: 'required and read', hosting: 'required, not read' },
+  rehearse: { supabase: 'none', hosting: 'none' },
+});
 // The transports of one centre. A local stack has no platform, hosting or web part.
 export function defaultTransports(centre, { env = process.env } = {}) {
   const target = parseTarget(centre.supabase_ref);

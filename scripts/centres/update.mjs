@@ -11,6 +11,7 @@
 //   node scripts/centres/update.mjs verify      --approval <file>                 U7, changes nothing
 //   node scripts/centres/update.mjs after-merge --approval <file> --commit <sha>  U8, reads only
 //   node scripts/centres/update.mjs function    --approval <file>                 U9, platform writes
+//   node scripts/centres/update.mjs source      --slug <function>                 the function's source, for the approval
 //
 // Environment: as status.mjs (CENTRES_REGISTER, CENTRES_STATE_DIR, HILLS_LOCAL_STACK, CENTRES_LOCAL_ROOTS,
 // SUPABASE_ACCESS_TOKEN limited to the projects of the centres named in the approval,
@@ -18,13 +19,14 @@
 // handshake, a dry run, the target check of a platform write or the typed confirmation.
 // Exit 0: done. 3: refused before any change. 4: drift. 5: a centre failed; the report says which centres
 // are upgraded, which failed (and how it stands) and which were not touched.
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, posix, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { loadWrapper, renderWrapper } from './make-wrapper.mjs';
-import { assertPrivatePath, centreByKey, CentresRefusal, loadRegister, refuse, updateOrder, validateSchema } from './lib/register.mjs';
+import { assertPrivatePath, centreByKey, CentresRefusal, loadRegister, refuse, REPO_ROOT, updateOrder, validateSchema } from './lib/register.mjs';
 import { readRehearsal, readState, stateDir, writeRehearsal, writeState } from './lib/state.mjs';
 import { assertMark, assertRegisterState, assertTokenReach, confirmKey, MARK_SQL, parseMark, parseTarget } from './lib/target.mjs';
 import { databaseTransport, gitHead } from './lib/transport.mjs';
@@ -44,15 +46,26 @@ export const APPROVAL_SCHEMA = {
     precheck: { type: ['object', 'null'], additionalProperties: false, required: ['file', 'sha256'], properties: { file: { type: 'string' }, sha256: { type: 'string', pattern: SHA } } },
     window: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } },
     centres: { type: 'array', minItems: 1, items: { type: 'string', pattern: KEY } },
+    // « Correct and continue » after a failure at U4–U6 (review round 1, I3): the centres already upgraded.
+    upgraded: { type: 'array', items: { type: 'string', pattern: KEY } },
     backup: {
-      type: 'object', additionalProperties: false, required: ['kind'],
-      properties: { kind: { enum: ['export', 'full'] }, folder: { type: 'string' }, folders: { type: 'object' } },
+      type: 'object', additionalProperties: false, required: ['kind', 'max_age_hours'],
+      properties: { kind: { enum: ['export', 'full'] }, folder: { type: 'string' }, folders: { type: 'object' }, max_age_hours: { type: 'integer' } },
     },
-    function: { type: ['object', 'null'], additionalProperties: false, required: ['slug'], properties: { slug: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' } } },
+    function: {
+      type: ['object', 'null'], additionalProperties: false, required: ['slug', 'commit', 'source_sha256'],
+      properties: { slug: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }, commit: { type: 'string', pattern: '^[0-9a-f]{40}$' }, source_sha256: { type: 'string', pattern: SHA } },
+    },
   },
 };
 
 // ── The approval ──────────────────────────────────────────────────────────────
+// The first statement of a SQL text, line comments and blank lines aside, is exactly « set transaction
+// read only; » (review round 1: not merely a line somewhere in the file). A block comment before it is refused.
+export function firstStatementIsReadOnly(sql) {
+  const code = String(sql).split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('--'));
+  return /^set transaction read only;$/i.test(code[0] || '');
+}
 export function loadApproval(path, { register, now = new Date(), needWindow = false }) {
   const full = assertPrivatePath(path, 'the approval');
   let approval;
@@ -75,7 +88,7 @@ export function loadApproval(path, { register, now = new Date(), needWindow = fa
   if (approval.precheck) {
     precheck = readFileSync(at(approval.precheck.file), 'utf8');
     if (sha256(precheck) !== approval.precheck.sha256) refuse('approval-precheck', 'the pre-check file is not the approved one (SHA-256)');
-    if (!/^\s*set transaction read only;/m.test(precheck)) refuse('approval-precheck', 'the pre-check file is read-only (it starts with set transaction read only)');
+    if (!firstStatementIsReadOnly(precheck)) refuse('approval-precheck', 'the pre-check\'s first statement is « set transaction read only; » (comments aside)');
   }
   const from = new Date(approval.window.from), to = new Date(approval.window.to);
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) refuse('approval-form', 'the window is two times, the first before the second');
@@ -86,7 +99,11 @@ export function loadApproval(path, { register, now = new Date(), needWindow = fa
   const order = updateOrder(register);
   const missing = order.filter(c => !approval.centres.includes(c.key));
   if (missing.length) refuse('approval-centres', `every live centre must be named in the approval (${missing.map(c => c.key).join(', ')} is not)`);
-  return { approval, wrapper, pre, post, precheck, order, at, setupAside: register.centres.filter(c => c.state === 'setup').map(c => c.key) };
+  const upgraded = approval.upgraded || [];
+  if (new Set(upgraded).size !== upgraded.length) refuse('approval-form', 'a centre is named twice among the upgraded');
+  for (const key of upgraded) if (!approval.centres.includes(key)) refuse('approval-upgraded', `${key} is named as upgraded but not among the centres of the approval`);
+  if (!Number.isInteger(approval.backup.max_age_hours) || approval.backup.max_age_hours < 1 || approval.backup.max_age_hours > 720) refuse('approval-form', 'backup.max_age_hours is a whole number of hours from 1 to 720');
+  return { approval, wrapper, pre, post, precheck, order, at, upgraded, setupAside: register.centres.filter(c => c.state === 'setup').map(c => c.key) };
 }
 
 // ── U2: backups as the rule says ──────────────────────────────────────────────
@@ -105,22 +122,152 @@ function verifySums(folder, what) {
   }
   return lines.length;
 }
-export function checkBackup(loaded) {
-  const { approval, order, at } = loaded;
+// Each backup folder carries a record beside its SHA256SUMS, written and signed off by the operator
+// (review round 1, I4; the release kit's own files are not changed): which centre (or, for an export, which
+// clean build) it belongs to, when it was taken, that its restore was proved, and the SHA-256 of the
+// SHA256SUMS it vouches for, so that the record cannot be moved to another folder or survive a change of it.
+export const BACKUP_RECORD = 'BACKUP.json';
+export const BACKUP_RECORD_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['version', 'kind', 'centre', 'supabase_ref', 'ceiling', 'taken_at', 'restore_proved', 'sums_sha256', 'signed_off_by'],
+  properties: {
+    version: { const: 1 },
+    kind: { enum: ['export', 'full'] },
+    centre: { type: ['string', 'null'], pattern: KEY },
+    supabase_ref: { type: ['string', 'null'] },
+    ceiling: { type: 'string', pattern: '^[0-9]{3,14}$' },
+    taken_at: { type: 'string' },
+    restore_proved: {
+      type: ['object', 'null'], additionalProperties: false, required: ['at', 'how'],
+      properties: { at: { type: 'string' }, how: { type: 'string', pattern: '^.{4,200}$' } },
+    },
+    sums_sha256: { type: 'string', pattern: SHA },
+    signed_off_by: { type: 'string', pattern: '^.{2,80}$' },
+  },
+};
+function readBackupRecord(dir, what) {
+  let record;
+  try { record = JSON.parse(readFileSync(join(dir, BACKUP_RECORD), 'utf8')); } catch { refuse('backup-record', `${what} holds no readable ${BACKUP_RECORD} (the operator's signed-off record beside SHA256SUMS)`); }
+  const errors = validateSchema(BACKUP_RECORD_SCHEMA, record);
+  if (errors.length) refuse('backup-record', `${what}: ${BACKUP_RECORD} does not have the expected form: ${errors.slice(0, 3).join('; ')}`);
+  if (record.sums_sha256 !== sha256(readFileSync(join(dir, 'SHA256SUMS')))) refuse('backup-record', `${what}: ${BACKUP_RECORD} vouches for another SHA256SUMS`);
+  return record;
+}
+function assertBackupDate(record, { now, maxAgeHours, what }) {
+  const taken = new Date(record.taken_at);
+  if (Number.isNaN(taken.getTime()) || taken > now) refuse('backup-date', `${what}: the date it was taken is not a past time`);
+  if (now - taken > maxAgeHours * 3600 * 1000) refuse('backup-date', `${what} is older than the ${maxAgeHours} hour(s) the approval allows`);
+}
+export function checkBackup(loaded, { now = new Date() } = {}) {
+  const { approval, order, at, pre } = loaded;
+  const upgraded = new Set(loaded.upgraded || []);
+  const maxAgeHours = approval.backup.max_age_hours;
   if (approval.backup.kind === 'export') {
     if (!approval.backup.folder) refuse('backup-missing', 'the export of the objects the release replaces is named by its folder');
-    return [`one export from the clean build serves every centre: ${verifySums(at(approval.backup.folder), 'the export folder')} file(s) verified`];
+    const dir = assertPrivatePath(at(approval.backup.folder), 'the export folder', { directory: true });
+    const files = verifySums(dir, 'the export folder');
+    const record = readBackupRecord(dir, 'the export folder');
+    if (record.kind !== 'export' || record.centre !== null || record.supabase_ref !== null) refuse('backup-record', 'the export folder\'s record is not that of an export from the clean build');
+    if (record.ceiling !== pre.ceiling) refuse('backup-record', `the export was taken from a clean build at ${record.ceiling}, not at ${pre.ceiling}`);
+    assertBackupDate(record, { now, maxAgeHours, what: 'the export' });
+    return [`one export from the clean build at ${record.ceiling} serves every centre: ${files} file(s) verified, taken ${record.taken_at}, signed off`];
   }
   const folders = approval.backup.folders || {};
   const out = [];
+  const seen = new Map();
   for (const centre of order) {
+    if (upgraded.has(centre.key)) { out.push(`${centre.key}: upgraded earlier; nothing is written to it, no backup needed`); continue; }
     if (!folders[centre.key]) {
       if (centre.kind === 'demo') { out.push(`${centre.key}: invented data, no dump`); continue; }
       refuse('backup-missing', `the full backup of ${centre.key} is not named`);
     }
-    out.push(`${centre.key}: ${verifySums(at(folders[centre.key]), `the backup folder of ${centre.key}`)} file(s) verified`);
+    const what = `the backup folder of ${centre.key}`;
+    const dir = assertPrivatePath(at(folders[centre.key]), what, { directory: true });
+    const real = realpathSync(dir);
+    if (seen.has(real)) refuse('backup-shared', `one folder is named for ${seen.get(real)} and ${centre.key}`);
+    seen.set(real, centre.key);
+    const files = verifySums(dir, what);
+    const record = readBackupRecord(dir, what);
+    if (record.kind !== 'full' || record.centre !== centre.key || record.supabase_ref !== centre.supabase_ref) refuse('backup-record', `${what} is recorded as belonging to another centre or project`);
+    if (record.ceiling !== pre.ceiling) refuse('backup-record', `${what} was taken at ${record.ceiling}, not at ${pre.ceiling}`);
+    assertBackupDate(record, { now, maxAgeHours, what });
+    const proved = record.restore_proved && new Date(record.restore_proved.at);
+    if (!proved || Number.isNaN(proved.getTime()) || proved < new Date(record.taken_at) || proved > now) refuse('backup-restore', `${what}: its restore is not recorded as proved after it was taken`);
+    out.push(`${centre.key}: ${files} file(s) verified, taken ${record.taken_at}, restore proved ${record.restore_proved.at}, signed off`);
   }
   return out;
+}
+
+// ── U9: the reviewed source of the function (review round 1, I2) ─────────────
+// Everything the deployment takes in: the function's folder (every file on disk, whatever git ignores), the
+// files of supabase/functions it imports by a relative path (followed through), the import map or Deno
+// file of supabase/functions if there is one, and the function's section of supabase/config.toml. The
+// fingerprint is the SHA-256 of the sorted « path NUL sha256(content) » lines; it is computed from the
+// working tree and from the approved commit, and both must equal the approval.
+const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
+const CODE_RE = /\.(m?[jt]sx?|json)$/;
+function treeReader(root) {
+  return {
+    exists: path => existsSync(join(root, path)),
+    list: dir => {
+      const out = [];
+      const walk = d => { for (const e of readdirSync(join(root, d), { withFileTypes: true })) (e.isDirectory() ? walk(posix.join(d, e.name)) : out.push(posix.join(d, e.name))); };
+      walk(dir);
+      return out;
+    },
+    read: path => readFileSync(join(root, path)),
+  };
+}
+function commitReader(root, commit) {
+  const git = (args, opts = {}) => spawnSync('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024, ...opts });
+  return {
+    exists: path => git(['cat-file', '-e', `${commit}:${path}`]).status === 0,
+    list: dir => String(git(['ls-tree', '-r', '--name-only', commit, '--', `${dir}/`], { encoding: 'utf8' }).stdout).split('\n').filter(Boolean),
+    read: path => { const r = git(['show', `${commit}:${path}`]); if (r.status !== 0) refuse('function-source', `${path} is not in commit ${commit.slice(0, 12)}`); return r.stdout; },
+  };
+}
+function sourceFiles(slug, reader) {
+  const folder = `supabase/functions/${slug}`;
+  if (!reader.exists(folder)) refuse('function-source', `the function folder ${folder} does not exist`);
+  const files = new Map();
+  const queue = reader.list(folder);
+  while (queue.length) {
+    const path = queue.shift();
+    if (files.has(path)) continue;
+    files.set(path, reader.read(path));
+    if (!CODE_RE.test(path)) continue;
+    for (const m of String(files.get(path)).matchAll(IMPORT_RE)) {
+      const target = posix.normalize(posix.join(posix.dirname(path), m[1]));
+      if (!target.startsWith('supabase/functions/')) refuse('function-source', `${path} imports ${m[1]}, outside supabase/functions: the deployment's input is not known`);
+      if (!reader.exists(target)) refuse('function-source', `${path} imports ${m[1]}, which does not exist`);
+      if (!files.has(target)) queue.push(target);
+    }
+  }
+  for (const shared of ['supabase/functions/import_map.json', 'supabase/functions/deno.json', 'supabase/functions/deno.jsonc']) if (reader.exists(shared)) files.set(shared, reader.read(shared));
+  if (reader.exists('supabase/config.toml')) {
+    const section = new RegExp(`^\\[functions\\.${slug}\\][\\s\\S]*?(?=^\\[|(?![\\s\\S]))`, 'm').exec(String(reader.read('supabase/config.toml')))?.[0];
+    if (section) files.set(`supabase/config.toml#functions.${slug}`, Buffer.from(section.trim()));
+  }
+  return files;
+}
+export function sourceFingerprint(files) {
+  return sha256([...files.entries()].map(([p, b]) => `${p}\0${createHash('sha256').update(b).digest('hex')}\n`).sort().join(''));
+}
+export function functionSource(slug, { root = REPO_ROOT, commit = null } = {}) {
+  const files = sourceFiles(slug, commit ? commitReader(root, commit) : treeReader(root));
+  return { files: [...files.keys()].sort(), sha256: sourceFingerprint(files) };
+}
+// Refuses before any platform call unless the checkout holds exactly the approved source, nothing
+// changed, added or ignored in it, and the approved commit holds that same source.
+export function assertFunctionSource(fn, { root = REPO_ROOT } = {}) {
+  if (spawnSync('git', ['cat-file', '-e', `${fn.commit}^{commit}`], { cwd: root }).status !== 0) refuse('function-commit', `the approved commit ${fn.commit.slice(0, 12)} is not in this repository`);
+  const work = functionSource(fn.slug, { root });
+  const paths = [...new Set([`supabase/functions/${fn.slug}`, ...work.files.map(f => f.replace(/#.*$/, ''))])];
+  const dirty = execFileSync('git', ['status', '--porcelain', '--untracked-files=all', '--ignored', '--', ...paths], { cwd: root, encoding: 'utf8' }).trim();
+  if (dirty) refuse('function-source-dirty', `the checkout differs from its commit in the function's source (${dirty.split('\n').length} path(s) changed, untracked or ignored)`);
+  if (work.sha256 !== fn.source_sha256) refuse('function-source', 'the function\'s source in this checkout is not the approved one (fingerprint)');
+  if (functionSource(fn.slug, { root, commit: fn.commit }).sha256 !== fn.source_sha256) refuse('function-commit', 'the approved commit does not hold the approved source of the function');
+  return work;
 }
 
 // ── Pieces shared by the commands ─────────────────────────────────────────────
@@ -133,9 +280,37 @@ function sameAs(observed, ceiling, digests) {
   return observed.ceiling === ceiling && digestDifferences(observed.digests, digests).length === 0;
 }
 
+// « Correct and continue » (review round 1, I3): a centre the approval names as upgraded is proved, read
+// only, to hold this release exactly: at the new ceiling, its last ledger row the approved migration's
+// text, the nine digests of the clean build after, the mark unchanged, and a state record written by this
+// release that agrees with all of it. It is then skipped and never written to. If it received another text
+// of the migration, the case is the restore or a new migration, never a continuation.
+async function proveUpgraded(centre, loaded, { dir, makeTransports }) {
+  const t = makeTransports(centre);
+  const observed = observeDatabase(t.db);
+  const row = observed.ledger.find(r => r.version === loaded.wrapper.version);
+  if (row && (row.parts !== 1 || row.md5 !== loaded.approval.migration_md5)) {
+    refuse('continue-text-differs', `${centre.key} received another text of ${loaded.approval.release} than the approved one: continuing is refused (that case is the release's restore, or a new migration)`);
+  }
+  const state = readState(dir, centre.key);
+  const r = await checkCentre(centre, { ...t, reference: loaded.post, expectedCeiling: loaded.post.ceiling, state });
+  const drift = [...r.drift];
+  if (!row || observed.ceiling !== loaded.post.ceiling) drift.push(`named as upgraded, but its ledger is at ${observed.ceiling}, not ${loaded.post.ceiling}`);
+  if (state && state.step !== `update:${loaded.approval.release}`) drift.push(`named as upgraded, but its state record was not written by this release (${state.step})`);
+  return drift;
+}
+
 async function fleetCheck(loaded, { dir, makeTransports, io, reference, expectedCeiling, label }) {
   let drifted = 0;
+  const upgraded = new Set(reference === loaded.pre ? loaded.upgraded : []);
   for (const centre of loaded.order) {
+    if (upgraded.has(centre.key)) {
+      const drift = await proveUpgraded(centre, loaded, { dir, makeTransports });
+      for (const line of drift) io.log(`DRIFT ${centre.key}: ${line}`);
+      if (drift.length) drifted++;
+      else io.log(`OK    ${centre.key}: upgraded earlier: at ${loaded.post.ceiling} with the approved text, equal to the clean build after and to its state record; it is skipped`);
+      continue;
+    }
     const r = await checkCentre(centre, { ...makeTransports(centre), reference, expectedCeiling, state: readState(dir, centre.key) });
     for (const line of r.drift) io.log(`DRIFT ${centre.key}: ${line}`);
     if (r.drift.length) drifted++;
@@ -149,6 +324,7 @@ function runPrechecks(loaded, { makeTransports, io }) {
   if (!loaded.precheck) { io.log('U1: the release has no data pre-check'); return true; }
   let ok = true;
   for (const centre of loaded.order) {
+    if (loaded.upgraded.includes(centre.key)) { io.log(`SKIP  ${centre.key}: upgraded earlier; the pre-check is for centres still at ${loaded.pre.ceiling}`); continue; }
     const raw = makeTransports(centre).db.read(loaded.precheck);
     let result;
     try { result = JSON.parse(raw); } catch { refuse('precheck-form', `the pre-check on ${centre.key} did not print one JSON line`); }
@@ -193,22 +369,27 @@ async function cmdRehearse(loaded, { args, register, dir, env, io, inspect }) {
   return 0;
 }
 
+// The projects the Supabase token must reach, exactly: the centres named in the approval that have a
+// platform (hosted projects). The same list for every command, U9 included (review round 1).
+const approvalRefs = (loaded, makeTransports) => loaded.order.filter(c => makeTransports(c).platform).map(c => c.supabase_ref);
 async function assertApprovalReach(loaded, { makeTransports }) {
-  const remote = loaded.order.filter(c => parseTarget(c.supabase_ref).kind === 'remote');
-  if (!remote.length) return;
-  const { platform } = makeTransports(remote[0]);
-  assertTokenReach(await platform.listProjects(), remote.map(c => c.supabase_ref), 'approval');
+  const refs = approvalRefs(loaded, makeTransports);
+  if (!refs.length) return;
+  const first = loaded.order.find(c => c.supabase_ref === refs[0]);
+  assertTokenReach(await makeTransports(first).platform.listProjects(), refs, 'approval');
 }
 
 async function cmdApply(loaded, ctx) {
   const { dir, io, makeTransports } = ctx;
   const code = await cmdCheck(loaded, ctx);
   if (code) return code;
-  for (const line of checkBackup(loaded)) io.log(`U2 ${line}`);
+  for (const line of checkBackup(loaded, { now: ctx.now })) io.log(`U2 ${line}`);
   if (!readRehearsal(dir, loaded.wrapper.sha256)) refuse('rehearsal-missing', 'U3: this wrapper pair has not been rehearsed on a private local stack');
+  if (loaded.order.every(c => loaded.upgraded.includes(c.key))) refuse('approval-upgraded', 'every centre is named as upgraded: nothing to apply (run verify)');
   const { version } = loaded.wrapper;
   const done = [];
   for (const [i, centre] of loaded.order.entries()) {
+    if (loaded.upgraded.includes(centre.key)) { done.push(centre.key); io.log(`SKIP  ${centre.key}: upgraded earlier (proved at U0); nothing is sent to it`); continue; }
     const { db } = makeTransports(centre);
     const untouched = loaded.order.slice(i + 1).map(c => c.key);
     const stop = (what, standing) => {
@@ -244,7 +425,8 @@ async function cmdApply(loaded, ctx) {
     done.push(centre.key);
     io.log(`APPLY ${centre.key}: at ${version}, nine digests equal the clean build; state record written`);
   }
-  io.log(`U4–U6 done on ${done.length} centre(s): ${done.join(', ')}. Next: verify (U7), then the merge as the approval says.`);
+  const skipped = done.filter(k => loaded.upgraded.includes(k));
+  io.log(`U4–U6 done on ${done.length} centre(s): ${done.join(', ')}${skipped.length ? ` (${skipped.join(', ')} upgraded earlier, not written to)` : ''}. Next: verify (U7), then the merge as the approval says.`);
   return 0;
 }
 
@@ -282,7 +464,10 @@ async function cmdFunction(loaded, ctx) {
   const { io, makeTransports, dir } = ctx;
   if (!loaded.approval.function) refuse('approval-function', 'the approval does not name a function to deploy');
   const { slug } = loaded.approval.function;
-  const allowed = loaded.order.map(c => c.supabase_ref);
+  // Before any platform call: the checkout holds exactly the reviewed source (I2).
+  const source = assertFunctionSource(loaded.approval.function);
+  io.log(`U9 source of ${slug}: ${source.files.length} file(s), fingerprint ${source.sha256.slice(0, 12)}… = the approval, held by commit ${loaded.approval.function.commit.slice(0, 12)}`);
+  const allowed = approvalRefs(loaded, makeTransports);
   const done = [];
   for (const [i, centre] of loaded.order.entries()) {
     const t = makeTransports(centre);
@@ -325,12 +510,16 @@ async function cmdFunction(loaded, ctx) {
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
   const args = { command };
-  const names = { '--approval': 'approval', '--stack': 'stack', '--commit': 'commit' };
+  const names = { '--approval': 'approval', '--stack': 'stack', '--commit': 'commit', '--slug': 'slug' };
   for (let i = 0; i < rest.length; i += 2) {
     if (!names[rest[i]] || rest[i + 1] === undefined) refuse('usage', `unknown or incomplete option ${rest[i]}`);
     args[names[rest[i]]] = rest[i + 1];
   }
-  if (!['check', 'rehearse', 'apply', 'verify', 'after-merge', 'function'].includes(command)) refuse('usage', 'update.mjs check|rehearse|apply|verify|after-merge|function --approval <file>');
+  if (command === 'source') {
+    if (!args.slug || args.approval) refuse('usage', 'update.mjs source --slug <function>');
+    return args;
+  }
+  if (!['check', 'rehearse', 'apply', 'verify', 'after-merge', 'function'].includes(command)) refuse('usage', 'update.mjs check|rehearse|apply|verify|after-merge|function --approval <file>, or source --slug <function>');
   if (!args.approval) refuse('usage', '--approval <file> is required');
   return args;
 }
@@ -350,10 +539,18 @@ export function stdinIo() {
 
 export async function main(argv, { env = process.env, io, makeTransports, now = new Date(), inspect } = {}) {
   const args = parseArgs(argv);
+  if (args.command === 'source') {
+    // For the approval: the commit and the fingerprint of the function's source as this checkout holds it.
+    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+    const source = assertFunctionSource({ slug: args.slug, commit: head, source_sha256: functionSource(args.slug).sha256 });
+    for (const f of source.files) io.log(`  ${f}`);
+    io.log(JSON.stringify({ slug: args.slug, commit: head, source_sha256: source.sha256 }));
+    return 0;
+  }
   const register = loadRegister(env.CENTRES_REGISTER);
   const dir = stateDir(env.CENTRES_STATE_DIR);
   const loaded = loadApproval(args.approval, { register, now, needWindow: ['apply', 'function'].includes(args.command) });
-  const ctx = { args, register, dir, env, io, inspect, makeTransports: makeTransports || (c => defaultTransports(c, { env })) };
+  const ctx = { args, register, dir, env, io, inspect, now, makeTransports: makeTransports || (c => defaultTransports(c, { env })) };
   io.log(`release ${loaded.approval.release}: ${loaded.order.map(c => c.key).join(' → ')}`);
   switch (args.command) {
     case 'check': return cmdCheck(loaded, ctx);
