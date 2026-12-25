@@ -50,6 +50,8 @@ Review note 3 of the plan. Each token is created for the run, given an expiry an
 | `centres update after-merge` | `SUPABASE_ACCESS_TOKEN`, required and read: as `verify` | `CENTRES_HOSTING_TOKEN_<KEY>`, required and read: the production deployment of the merged commit, and the checks of `status` | — |
 | `centres update function` | `SUPABASE_ACCESS_TOKEN`, required and read: as `check`; the deployment itself goes through the pinned CLI with the same token | `CENTRES_HOSTING_TOKEN_<KEY>`, required, not read: each centre's transports are built with it (`token-missing` without it), and U9 sends no hosting request | — |
 | `centres update rehearse` | None: a private local stack only | None | — |
+| `centres new` | `SUPABASE_ACCESS_TOKEN`, required and read: one token limited to **the new centre's project only**; every platform write checks first that it reaches no other project (`token-reach`) | `CENTRES_HOSTING_TOKEN_<KEY>`, required and read: limited to the new centre's hosting project; N8 checks its settings, N10 and N11 read its technical and own addresses, the seal records its setting names; without it the steps stop (`token-missing`) | After N7 the owner enters the function's e-mail key and sending address; the scripts never see them |
+| `centres repair` | `SUPABASE_ACCESS_TOKEN`, required and read: limited to the repaired centre's project only, checked before the Auth and API settings, the function and its secret (`token-reach`) | `CENTRES_HOSTING_TOKEN_<KEY>`, required, not read: the centre's transports are built with it (`token-missing` without it), and the repair sends no hosting request | — |
 
 A centre on a local stack needs no token at all. The list above is also in the code
 (`COMMAND_CREDENTIALS` in `status.mjs`), and `test-centres-tools` fails if this table and that list differ.
@@ -159,6 +161,29 @@ merge waits. The owner chooses:
 - **Restore.** If the migration itself must change, or a centre received another text, the upgraded
   centres are put back with the release's prepared restore script (a database write like the apply:
   handshake, dry run, then real), and the corrected release is a new migration with its own approval.
+
+### An apply stopped between its commit and its state record
+
+If `apply` stops after a centre's apply has committed but before the line « state record written » (a
+lost connection, the terminal closed, the machine stopped), that centre holds the release while its state
+record is still the one before. A first run then reports it as drift (`ahead`), and nothing must be done to
+the centre by hand: **do not** run the wrapper again, edit or delete its state record, or take a new baseline.
+
+1. Run `status` (read-only) and note which centres are at the new ceiling.
+2. Ask the owner for a « correct and continue » approval that names, in `upgraded`, every centre at the new
+   ceiling, the stopped one included, with the same migration (same MD5).
+3. `check` proves the stopped centre read-only: its ledger row holds the approved text in one part, its
+   nine digests equal the clean build after, its mark is unchanged and every other check of the centre
+   passes; and its state record is **exactly** the one before this release (the previous ceiling, the
+   digests of the clean build before, every other field equal to what is read now). It reports « its apply
+   stopped before the state record » and writes nothing.
+4. `apply` repeats that proof, skips the centre (nothing is sent to it), writes the state record the
+   stopped apply would have written (keeping the function, Auth and hosting fields) and goes on with the
+   centres still at the previous ceiling. `verify` (U7) then passes.
+
+Any other case stays refused at U0: no state record, a record of another release or ceiling, a record that
+differs in any field, a digest that differs from the clean build after, a mark that changed, or another text
+of the migration (`continue-text-differs`, the restore route). Tested in L10 of `test-centres-update-local`.
 
 ### Backup records
 

@@ -1050,6 +1050,13 @@ await test('check-hosting-pure: the passing case lists the four checks', async (
   assert.equal(lines.length, 4);
 });
 
+await test('credentials-new-and-repair: a hosted centre\'s transports need both tokens (review note 3; the guide\'s table)', async () => {
+  const hosted = { key: 'c08', kind: 'client', state: 'setup', supabase_ref: 'exampleclientcaaaaaa', hosting_project: 'example-c08', url: 'https://c08.example.invalid' };
+  await refusedBy(() => defaultNewTransports(hosted, { env: { SUPABASE_ACCESS_TOKEN: 'synthetic' } }), 'token-missing');
+  await refusedBy(() => defaultNewTransports(hosted, { env: { CENTRES_HOSTING_TOKEN_C08: 'synthetic' } }), 'token-missing');
+  const t = defaultNewTransports(hosted, { env: { SUPABASE_ACCESS_TOKEN: 'synthetic', CENTRES_HOSTING_TOKEN_C08: 'synthetic' } });
+  assert.ok(t.platform && t.hosting, 'with both, the platform and hosting transports are built (centres repair uses the same transports)');
+});
 await test('hosting-expectations-parity: reference-settings.json and status.mjs (pull request 2) expect the same hosting', async () => {
   // status.mjs keeps its own lists (not edited here); this test fails as soon as the two differ.
   const text = readFileSync(new URL('./centres/status.mjs', import.meta.url), 'utf8');

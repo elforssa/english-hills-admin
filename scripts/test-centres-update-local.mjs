@@ -659,6 +659,84 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   assert.ok(!JSON.stringify([good, bad]).includes(SECRET), 'no setting value is kept');
   pass('L9 status with recorded hosting and web answers: client rules, anonymous checks, hosting token reach; GET only; no value kept');
 
+  // ── L10 the apply stopped between its commit and its state record ────────────
+  // Owner, 2026-12-25: « Add the fix ». Three fresh centres at the previous ceiling with baselines; the run
+  // is stopped right after home's apply has committed, before its state record is written.
+  await freshStacks([A, B, C], { [A]: 'demo', [B]: 'home', [C]: 'c01' });
+  for (const k of KEYS) rmSync(join(STATE, `${k}.state.json`), { force: true });
+  for (const k of KEYS) assert.equal((await status(['baseline', '--centre', k, '--reference-file', PRE])).code, 0, `baseline ${k}`);
+  const homeApply = W.renderWrapper(W.loadWrapper(WRAP).apply, 'home');
+  const killing = c => {
+    const real = db(KEYS.indexOf(c.key));
+    return { db: { ...real, run: text => { const r = real.run(text); if (text === homeApply) throw new Error('KILLED after the commit'); return r; } }, platform: null, hosting: null, web: null };
+  };
+  const HOME_STATE = join(STATE, 'home.state.json');
+  const homeOld = readFileSync(HOME_STATE, 'utf8');
+  await assert.rejects(update(['apply', '--approval', ap], REG1, recIo(), { makeTransports: killing }), /KILLED after the commit/);
+  where(A, post, 'demo applied with its record');
+  const homeAt = where(B, post, 'home committed');
+  where(C, pre, 'c01 untouched');
+  assert.equal(JSON.parse(readFileSync(join(STATE, 'demo.state.json'), 'utf8')).step, `update:${RELEASE}`);
+  assert.equal(readFileSync(HOME_STATE, 'utf8'), homeOld, 'home\'s record is still the one before the release');
+  // Every later call goes through a spy: nothing may be run on home (reads only).
+  const homeRuns = [];
+  let homeMark = null; // a mark read as another one (the trigger of 150 refuses changing a live keyed mark)
+  const spy = c => {
+    const real = db(KEYS.indexOf(c.key));
+    return { db: { ...real, read: sql => (c.key === 'home' && homeMark && sql === TG.MARK_SQL ? homeMark : real.read(sql)), run: text => { if (c.key === 'home') homeRuns.push(text.slice(0, 40)); return real.run(text); } }, platform: null, hosting: null, web: null };
+  };
+  const apK = approval({ upgraded: ['demo', 'home'] });
+  const checkK = () => update(['check', '--approval', apK], REG1, recIo(), { makeTransports: spy });
+  // check reports it and writes nothing.
+  const ck = await checkK();
+  assert.equal(ck.code, 0, ck.io.text());
+  assert.match(ck.io.text(), /OK    home: upgraded earlier, its apply stopped before the state record: at \d+ with the approved text, equal to the clean build after; its record is exactly the one before this release\. check writes nothing; apply writes the record of this release; nothing is sent to it/);
+  assert.equal(readFileSync(HOME_STATE, 'utf8'), homeOld, 'check writes no record');
+  // A refusal for each missing proof; the record and the centre stay as they were.
+  const refusedK = async (what, pattern) => {
+    const r = await checkK();
+    assert.equal(r.code, 4, `${what}: ${r.io.text()}`);
+    assert.match(r.io.text(), pattern, what);
+    assert.doesNotMatch(r.io.text(), /OK    home: upgraded earlier/, what);
+  };
+  rmSync(HOME_STATE);
+  await refusedK('no record', /DRIFT home: no state record for this centre/);
+  writeFileSync(HOME_STATE, homeOld, { mode: 0o600 });
+  const oldRec = JSON.parse(homeOld);
+  writeFileSync(HOME_STATE, JSON.stringify({ ...oldRec, jobs: [...oldRec.jobs, { name: 'centres-synthetic-job', active: true }] }), { mode: 0o600 });
+  await refusedK('an altered old record', /DRIFT home: named as upgraded after a stopped apply, but its state record is not exactly the one before this release: scheduled jobs differ/);
+  writeFileSync(HOME_STATE, JSON.stringify({ ...oldRec, digests: { ...oldRec.digests, functions: { ...oldRec.digests.functions, md5: '0'.repeat(32) } } }), { mode: 0o600 });
+  await refusedK('an old record whose digests are not the clean build before', /DRIFT home: named as upgraded after a stopped apply, but its state record is not exactly the one before this release: digest functions differs from the state record/);
+  writeFileSync(HOME_STATE, JSON.stringify({ ...oldRec, ceiling: oldRec.ledger.at(-2).version, ledger: oldRec.ledger.slice(0, -1) }), { mode: 0o600 });
+  await refusedK('a record of another release (an older ceiling)', /DRIFT home: named as upgraded, but its state record was not written by this release/);
+  writeFileSync(HOME_STATE, homeOld, { mode: 0o600 });
+  psql(B, 'create function public.centres_hand_made() returns int language sql as $f$ select 1 $f$;');
+  await refusedK('a digest that differs from the clean build after', /DRIFT home: digest functions differs from the clean build/);
+  psql(B, 'drop function public.centres_hand_made();');
+  homeMark = 'c01|live';
+  await refusedK('a changed mark (another key)', /DRIFT home: the mark names another centre/);
+  homeMark = 'home|setup';
+  await refusedK('a changed mark (another state)', /DRIFT home: the mark is setup, expected live/);
+  homeMark = null;
+  psql(B, `update supabase_migrations.schema_migrations set statements = array[$centres_fixture$${FILE_NEXT}-- another text\n$centres_fixture$] where version = '${NEXT}';`);
+  await refused(() => checkK(), 'continue-text-differs', 'a stopped apply whose row holds another text');
+  psql(B, `update supabase_migrations.schema_migrations set statements = array[$centres_fixture$${FILE_NEXT}$centres_fixture$] where version = '${NEXT}';`);
+  assert.equal(readFileSync(HOME_STATE, 'utf8'), homeOld, 'the record is back to the one before');
+  assert.deepEqual(observe(B), homeAt, 'home is as the stopped apply left it');
+  // Continue to a normal end: apply writes home's record, applies c01; verify passes.
+  const contK = await update(['apply', '--approval', apK], REG1, recIo(), { makeTransports: spy });
+  assert.equal(contK.code, 0, contK.io.text());
+  assert.match(contK.io.text(), /SKIP  home: upgraded earlier \(proved at U0\); nothing is sent to it\nRECORD home: its earlier apply stopped before the state record; the record of \S+ is written now \(local file only\)/);
+  assert.ok(contK.io.text().includes(`APPLY c01: at ${NEXT}, nine digests equal the clean build; state record written`));
+  assert.deepEqual(homeRuns, [], 'nothing was run on home after the stop');
+  assert.deepEqual(observe(B), homeAt, 'home was not written to');
+  const homeNew = JSON.parse(readFileSync(HOME_STATE, 'utf8'));
+  assert.deepEqual([homeNew.step, homeNew.ceiling, homeNew.function, homeNew.auth_templates_sha256, homeNew.hosting_env], [`update:${RELEASE}`, NEXT, oldRec.function, oldRec.auth_templates_sha256, oldRec.hosting_env]);
+  const verK = await update(['verify', '--approval', apK]);
+  assert.equal(verK.code, 0, verK.io.text());
+  assert.ok(verK.io.text().includes(`U7: every centre at ${NEXT}, no difference`));
+  pass('L10 an apply stopped between its commit and its state record: check reports it and writes nothing; refused with no record, an altered old record, old digests not the clean build before, a record of another release, a digest that differs, a changed mark, another text; apply writes the record (nothing run on the centre) and continues to c01; verify passes');
+
   // ── Nothing secret anywhere ─────────────────────────────────────────────────
   const files = readdirSync(STATE, { recursive: true }).map(f => join(STATE, f)).filter(f => f.endsWith('.json'));
   for (const f of files) {

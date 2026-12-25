@@ -27,7 +27,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { loadWrapper, renderWrapper } from './make-wrapper.mjs';
 import { assertPrivatePath, centreByKey, CentresRefusal, loadRegister, refuse, REPO_ROOT, updateOrder, validateSchema } from './lib/register.mjs';
-import { readRehearsal, readState, stateDir, writeRehearsal, writeState } from './lib/state.mjs';
+import { readRehearsal, readState, stateDifferences, stateDir, writeRehearsal, writeState } from './lib/state.mjs';
 import { assertMark, assertRegisterState, assertTokenReach, confirmKey, MARK_SQL, parseMark, parseTarget } from './lib/target.mjs';
 import { databaseTransport, gitHead } from './lib/transport.mjs';
 import { checkCentre, defaultTransports, digestDifferences, loadReference, observeDatabase, repoMigrations, stateRecordFrom } from './status.mjs';
@@ -285,6 +285,14 @@ function sameAs(observed, ceiling, digests) {
 // text, the nine digests of the clean build after, the mark unchanged, and a state record written by this
 // release that agrees with all of it. It is then skipped and never written to. If it received another text
 // of the migration, the case is the restore or a new migration, never a continuation.
+//
+// An apply stopped between its commit and its state record (owner, 2026-12-25: « Add the fix »): the
+// centre holds the release, its record is still the one before. It is accepted only when the database
+// proves the release (the approved text in one part, the nine digests of the clean build after, the mark
+// unchanged, every other check of the centre) AND the record is exactly the old clean-build record (the
+// previous ceiling, the digests of the clean build before, every other field equal to what is read now).
+// Nothing is written to the centre; `apply` writes the local record it would have written, `check` only
+// reports it. A missing record, or a record of another release or ceiling, stays refused.
 async function proveUpgraded(centre, loaded, { dir, makeTransports }) {
   const t = makeTransports(centre);
   const observed = observeDatabase(t.db);
@@ -293,22 +301,33 @@ async function proveUpgraded(centre, loaded, { dir, makeTransports }) {
     refuse('continue-text-differs', `${centre.key} received another text of ${loaded.approval.release} than the approved one: continuing is refused (that case is the release's restore, or a new migration)`);
   }
   const state = readState(dir, centre.key);
+  const step = `update:${loaded.approval.release}`;
+  if (state && state.step !== step && row && state.ceiling === loaded.pre.ceiling) {
+    const r = await checkCentre(centre, { ...t, reference: loaded.post, expectedCeiling: loaded.post.ceiling, state: undefined });
+    const before = { ...r.observed, ceiling: loaded.pre.ceiling, ledger: r.observed.ledger.filter(l => l.version !== loaded.wrapper.version), digests: loaded.pre.digests };
+    const drift = [...r.drift, ...stateDifferences(state, before).map(d => `named as upgraded after a stopped apply, but its state record is not exactly the one before this release: ${d}`)];
+    if (drift.length) return { drift };
+    return { drift, complete: { ...stateRecordFrom(centre, r.observed, step), function: state.function ?? null, auth_templates_sha256: state.auth_templates_sha256 ?? null, hosting_env: state.hosting_env ?? null } };
+  }
   const r = await checkCentre(centre, { ...t, reference: loaded.post, expectedCeiling: loaded.post.ceiling, state });
   const drift = [...r.drift];
   if (!row || observed.ceiling !== loaded.post.ceiling) drift.push(`named as upgraded, but its ledger is at ${observed.ceiling}, not ${loaded.post.ceiling}`);
-  if (state && state.step !== `update:${loaded.approval.release}`) drift.push(`named as upgraded, but its state record was not written by this release (${state.step})`);
-  return drift;
+  if (state && state.step !== step) drift.push(`named as upgraded, but its state record was not written by this release (${state.step})`);
+  return { drift };
 }
 
-async function fleetCheck(loaded, { dir, makeTransports, io, reference, expectedCeiling, label }) {
+async function fleetCheck(loaded, { dir, makeTransports, io, reference, expectedCeiling, label, completions = null }) {
   let drifted = 0;
   const upgraded = new Set(reference === loaded.pre ? loaded.upgraded : []);
   for (const centre of loaded.order) {
     if (upgraded.has(centre.key)) {
-      const drift = await proveUpgraded(centre, loaded, { dir, makeTransports });
+      const { drift, complete } = await proveUpgraded(centre, loaded, { dir, makeTransports });
       for (const line of drift) io.log(`DRIFT ${centre.key}: ${line}`);
       if (drift.length) drifted++;
-      else io.log(`OK    ${centre.key}: upgraded earlier: at ${loaded.post.ceiling} with the approved text, equal to the clean build after and to its state record; it is skipped`);
+      else if (complete) {
+        if (completions) completions.set(centre.key, complete);
+        io.log(`OK    ${centre.key}: upgraded earlier, its apply stopped before the state record: at ${loaded.post.ceiling} with the approved text, equal to the clean build after; its record is exactly the one before this release. ${completions ? 'apply writes the record of this release' : 'check writes nothing; apply writes the record of this release'}; nothing is sent to it`);
+      } else io.log(`OK    ${centre.key}: upgraded earlier: at ${loaded.post.ceiling} with the approved text, equal to the clean build after and to its state record; it is skipped`);
       continue;
     }
     const r = await checkCentre(centre, { ...makeTransports(centre), reference, expectedCeiling, state: readState(dir, centre.key) });
@@ -338,6 +357,7 @@ function runPrechecks(loaded, { makeTransports, io }) {
 
 // ── Commands ──────────────────────────────────────────────────────────────────
 async function cmdCheck(loaded, ctx) {
+  // ctx.completions (apply only): the records of centres whose earlier apply stopped before its record.
   await assertApprovalReach(loaded, ctx);
   const drifted = await fleetCheck(loaded, { ...ctx, reference: loaded.pre, expectedCeiling: loaded.pre.ceiling, label: `at ${loaded.pre.ceiling}, equal to the clean build and to its state record` });
   if (drifted) { ctx.io.log(`STOP U0: drift on ${drifted} centre(s); nothing was changed`); return 4; }
@@ -381,7 +401,8 @@ async function assertApprovalReach(loaded, { makeTransports }) {
 
 async function cmdApply(loaded, ctx) {
   const { dir, io, makeTransports } = ctx;
-  const code = await cmdCheck(loaded, ctx);
+  const completions = new Map();
+  const code = await cmdCheck(loaded, { ...ctx, completions });
   if (code) return code;
   for (const line of checkBackup(loaded, { now: ctx.now })) io.log(`U2 ${line}`);
   if (!readRehearsal(dir, loaded.wrapper.sha256)) refuse('rehearsal-missing', 'U3: this wrapper pair has not been rehearsed on a private local stack');
@@ -389,7 +410,15 @@ async function cmdApply(loaded, ctx) {
   const { version } = loaded.wrapper;
   const done = [];
   for (const [i, centre] of loaded.order.entries()) {
-    if (loaded.upgraded.includes(centre.key)) { done.push(centre.key); io.log(`SKIP  ${centre.key}: upgraded earlier (proved at U0); nothing is sent to it`); continue; }
+    if (loaded.upgraded.includes(centre.key)) {
+      done.push(centre.key);
+      io.log(`SKIP  ${centre.key}: upgraded earlier (proved at U0); nothing is sent to it`);
+      if (completions.has(centre.key)) {
+        writeState(dir, completions.get(centre.key));
+        io.log(`RECORD ${centre.key}: its earlier apply stopped before the state record; the record of ${loaded.approval.release} is written now (local file only)`);
+      }
+      continue;
+    }
     const { db } = makeTransports(centre);
     const untouched = loaded.order.slice(i + 1).map(c => c.key);
     const stop = (what, standing) => {

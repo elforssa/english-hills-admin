@@ -244,6 +244,10 @@ export const COMMAND_CREDENTIALS = Object.freeze({
   'after-merge': { supabase: 'required and read', hosting: 'required and read' },
   function: { supabase: 'required and read', hosting: 'required, not read' },
   rehearse: { supabase: 'none', hosting: 'none' },
+  // NCS-r3 pull request 3 (review note 3): `centres new` reads the hosting at N8, N10, N11 and the seal;
+  // `centres repair` builds the same transports (refused without the hosting token) and sends no hosting request.
+  new: { supabase: 'required and read', hosting: 'required and read' },
+  repair: { supabase: 'required and read', hosting: 'required, not read' },
 });
 // The transports of one centre. A local stack has no platform, hosting or web part.
 export function defaultTransports(centre, { env = process.env } = {}) {
