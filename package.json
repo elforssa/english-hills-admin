@@ -14,6 +14,7 @@
     "test:crm-intake-admin-browser": "node scripts/test-crm-intake-admin-browser.mjs",
     "test:crm-reconciliation-repair-local": "node scripts/test-crm-meta-reconciliation-repair-local.mjs",
     "test:conflicts-local": "node scripts/test-conflicts-without-retry-upgrade.mjs && node scripts/test-no-retry-conflicts-local.mjs",
+    "test:centre-mark-upgrade-local": "node scripts/test-centre-mark-150-upgrade.mjs",
     "test:crm-lifecycle": "node scripts/test-crm-phase10.mjs && node scripts/test-crm-batch2.mjs && node scripts/test-crm-r4-advisory.mjs",
     "test:crm-lifecycle-browser": "node scripts/test-crm-batch2-browser.mjs",
     "test:crm-insights": "node scripts/test-crm-phase11.mjs && node scripts/test-crm-insights-scheduler.mjs",

@@ -242,11 +242,16 @@ create role {outsider_role} login noinherit password {quote(outsider_password)};
 grant service_role, authenticated to {outsider_role};""")
     roles_created = True
     for _ in range(2):
+        # Since migration 150 the rule « every receipt has a number » refuses an unnumbered receipt even
+        # with the numbering trigger off: it is put back NOT VALID around each insert (still refusing new
+        # unnumbered rows) and validated again once the bare receipts are removed, in the clean-up below.
         bare_receipts.append(value("""begin;
+alter table public.receipts drop constraint receipts_number_required;
 alter table public.receipts disable trigger set_receipt_number_t;
 insert into public.receipts(nom_prenom,date,montant_total,montant_paye,mode_paiement,email_delivery_status)
 values('Batch E historical synthetic','2026-09-10',50,50,'Espèces','unknown') returning id;
 alter table public.receipts enable trigger set_receipt_number_t;
+alter table public.receipts add constraint receipts_number_required check (receipt_number is not null) not valid;
 commit;""").splitlines()[0])
     target = bare_receipts[0]
     numbering = f"begin;set local english_hills.historical_receipt_numbering='on';update public.receipts set receipt_number='EH-HIST-2026-0999' where id={quote(target)};rollback;"
@@ -294,6 +299,7 @@ alter table public.crm_followup_policies enable trigger crm_policy_immutable;
 delete from public.financial_events where actor_id={quote(actor)};
 delete from public.financial_requests where actor_id={quote(actor)};
 delete from public.receipts where student_id in({student_list}) or id in({bare_list});
+alter table public.receipts validate constraint receipts_number_required;
 delete from public.charges where student_id in({student_list});
 set local eh.enrollment_command = on;
 delete from public.enrollments where student_id in({student_list});

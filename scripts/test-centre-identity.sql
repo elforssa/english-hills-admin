@@ -51,7 +51,10 @@ select pg_temp.ok(has_function_privilege(r, f, 'EXECUTE') = (r = 'authenticated'
     'public.clear_centre_logo(timestamptz)']) f, unnest(array['anon', 'authenticated', 'service_role']) r;
 select pg_temp.ok(not has_function_privilege(r, p.oid, 'EXECUTE'), p.oid::regprocedure || ' for ' || r)
   from pg_proc p, unnest(array['anon', 'authenticated', 'service_role']) r where p.pronamespace = 'centre_security'::regnamespace;
-select pg_temp.ok((select count(*) from pg_proc where pronamespace = 'centre_security'::regnamespace) = 11, 'eleven centre_security functions');
+-- 147 adds eleven functions to centre_security; 150 adds guard_deployment() and step_ok(jsonb) (the centre mark).
+select pg_temp.ok((select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'centre_security'::regnamespace)
+  = array['domain_ok', 'email_ok', 'guard_deployment', 'link_ok', 'logo_has_alpha', 'logo_signature_ok', 'name_ok', 'phone_ok',
+    'png_dimension', 'short_name', 'staff_email_domain', 'step_ok', 'text_ok'], 'thirteen centre_security functions: the eleven of 147 and the two of 150');
 select pg_temp.ok(bool_and(p.prosecdef and p.proconfig @> array['search_path=pg_catalog, pg_temp']), 'the five functions: definer, fixed search_path')
   from pg_proc p where p.oid in ('public.get_centre_identity()'::regprocedure, 'public.get_centre_logo()'::regprocedure,
     'public.set_centre_identity(jsonb,timestamptz)'::regprocedure, 'public.set_centre_logo(bytea,text,integer,integer,timestamptz)'::regprocedure,

@@ -159,4 +159,28 @@ select pg_temp.denied($q$select 1 from public.terms limit 1$q$,'permission denie
 reset role;
 \echo PASS editable lists (149): anon executes nothing of 149 and holds no privilege on levels, age_bands and terms
 
+-- ===== G. The mark (150): no API role holds anything on centre_security.deployment or its two functions.
+do $$
+declare bad text;
+begin
+ select string_agg(r||' '||o,', ') into bad from unnest(array['public','anon','authenticated','service_role']) r,
+  lateral (values
+   ('schema', has_schema_privilege(r,'centre_security','usage')),
+   ('table', has_table_privilege(r,'centre_security.deployment','select, insert, update, delete, truncate, references, trigger, maintain')),
+   ('column', has_any_column_privilege(r,'centre_security.deployment','select, insert, update, references')),
+   ('guard', has_function_privilege(r,'centre_security.guard_deployment()','execute')),
+   ('step_ok', has_function_privilege(r,'centre_security.step_ok(jsonb)','execute'))) v(o, granted)
+ where granted;
+ perform pg_temp.ok(bad is null,'150 privilege for an API role or PUBLIC: '||coalesce(bad,''));
+end $$;
+set local role anon;
+select set_config('request.jwt.claims','{"role":"anon"}',true);
+select pg_temp.denied($q$select 1 from centre_security.deployment limit 1$q$,'permission denied for schema centre_security');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims','{"role":"authenticated"}',true);
+select pg_temp.denied($q$select 1 from centre_security.deployment limit 1$q$,'permission denied for schema centre_security');
+reset role;
+\echo PASS the mark (150): no privilege for anon, authenticated, service_role or PUBLIC on the table, its columns, its functions or the schema
+
 rollback;

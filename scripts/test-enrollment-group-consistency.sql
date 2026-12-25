@@ -188,8 +188,9 @@ select pg_temp.stops($s$
     insert into public.enrollments(student_id, status, session_type, school_year) values (pg_temp.id(911), 'Submitted', 'Mise à niveau', '2026/2027');
     insert into public.charges(id, student_id, session_type, service_description, gross_amount, legacy) values
       (pg_temp.id(929), pg_temp.id(911), 'Legacy', 'Reçu historique 0003', 800, true);
-    insert into public.receipts(student_id, charge_id, date, nom_prenom, montant_total, montant_paye, mode_paiement, session_type, legacy, actor_id)
-      values (pg_temp.id(911), pg_temp.id(929), current_date - 3, 'Cleanup MAN with a pre-enrollment', 800, 400, 'Espèces', 'Legacy', true, pg_temp.id(2));
+    -- A number of a series of its own: since migration 150 every receipt has a number.
+    insert into public.receipts(student_id, charge_id, receipt_number, date, nom_prenom, montant_total, montant_paye, mode_paiement, session_type, legacy, actor_id)
+      values (pg_temp.id(911), pg_temp.id(929), 'EGC-TEST-HIST-0001', current_date - 3, 'Cleanup MAN with a pre-enrollment', 800, 400, 'Espèces', 'Legacy', true, pg_temp.id(2));
     set local session_replication_role = origin;$s$,
   $s$select academic_security.egc_cleanup_c5(2, '2026/2027', current_date - 30)$s$, 'C5: .*live Mise à niveau');
 -- Each stage refuses a count other than the approved one, and changes nothing.

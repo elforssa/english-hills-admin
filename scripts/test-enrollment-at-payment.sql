@@ -456,6 +456,7 @@ insert into public.enrollments(id, student_id, status, session_type, school_year
   (pg_temp.id(684), pg_temp.id(674), 'Validated', 'Yearly', '2026/2027', 'Child 2', pg_temp.id(500), now()),
   (pg_temp.id(685), pg_temp.id(675), 'Confirmed', 'Mise à niveau', '2026/2027', 'A1', null, now());
 -- Historical payments, written as a pre-057 import would have left them (owner session, triggers off).
+-- Their receipts carry numbers of a series of their own: since migration 150 every receipt has a number.
 set local session_replication_role = replica;
 insert into public.charges(id, student_id, session_type, school_year, level, gross_amount, discount_amount, legacy, service_description, created_by) values
   (pg_temp.id(690), pg_temp.id(671), 'Yearly', null, 'Child 2', 3000, 0, false, 'EAP undated', pg_temp.id(1)),
@@ -464,13 +465,13 @@ insert into public.charges(id, student_id, session_type, school_year, level, gro
   (pg_temp.id(693), pg_temp.id(674), 'Adults', null, 'B1', 3000, 0, false, 'EAP undated other', pg_temp.id(1)),
   (pg_temp.id(694), pg_temp.id(675), 'Mise à niveau', null, 'A1', 1000, 0, true, 'EAP legacy balance', null),
   (pg_temp.id(689), pg_temp.id(676), 'Yearly', null, 'Child 2', 3000, 0, false, 'EAP undated L2', pg_temp.id(1));
-insert into public.receipts(id, student_id, charge_id, date, nom_prenom, montant_total, montant_paye, mode_paiement, session_type) values
-  (pg_temp.id(695), pg_temp.id(671), pg_temp.id(690), '2026-07-01', 'EAP T C1 shape', 3000, 500, 'Espèces', 'Yearly'),
-  (pg_temp.id(696), pg_temp.id(672), pg_temp.id(691), '2027-08-31', 'EAP T C5 shape', 1000, 500, 'Espèces', 'Mise à niveau'),
-  (pg_temp.id(697), pg_temp.id(673), pg_temp.id(692), '2026-05-31', 'EAP T C1 outside window', 3000, 500, 'Espèces', 'Yearly'),
-  (pg_temp.id(698), pg_temp.id(674), pg_temp.id(693), '2026-07-01', 'EAP T C1 other programme', 3000, 500, 'Espèces', 'Adults'),
-  (pg_temp.id(699), pg_temp.id(675), pg_temp.id(694), '2027-09-01', 'EAP T C5 outside window', 1000, 500, 'Espèces', 'Mise à niveau'),
-  (pg_temp.id(688), pg_temp.id(676), pg_temp.id(689), '2026-07-01', 'EAP T L2 shape', 3000, 500, 'Espèces', 'Yearly');
+insert into public.receipts(id, student_id, charge_id, receipt_number, date, nom_prenom, montant_total, montant_paye, mode_paiement, session_type) values
+  (pg_temp.id(695), pg_temp.id(671), pg_temp.id(690), 'EAP-TEST-HIST-0001', '2026-07-01', 'EAP T C1 shape', 3000, 500, 'Espèces', 'Yearly'),
+  (pg_temp.id(696), pg_temp.id(672), pg_temp.id(691), 'EAP-TEST-HIST-0002', '2027-08-31', 'EAP T C5 shape', 1000, 500, 'Espèces', 'Mise à niveau'),
+  (pg_temp.id(697), pg_temp.id(673), pg_temp.id(692), 'EAP-TEST-HIST-0003', '2026-05-31', 'EAP T C1 outside window', 3000, 500, 'Espèces', 'Yearly'),
+  (pg_temp.id(698), pg_temp.id(674), pg_temp.id(693), 'EAP-TEST-HIST-0004', '2026-07-01', 'EAP T C1 other programme', 3000, 500, 'Espèces', 'Adults'),
+  (pg_temp.id(699), pg_temp.id(675), pg_temp.id(694), 'EAP-TEST-HIST-0005', '2027-09-01', 'EAP T C5 outside window', 1000, 500, 'Espèces', 'Mise à niveau'),
+  (pg_temp.id(688), pg_temp.id(676), pg_temp.id(689), 'EAP-TEST-HIST-0006', '2026-07-01', 'EAP T L2 shape', 3000, 500, 'Espèces', 'Yearly');
 set local session_replication_role = origin;
 select pg_temp.act(1);
 select pg_temp.put('queue', public.get_finance_review_queue(null));
