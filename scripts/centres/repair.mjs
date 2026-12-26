@@ -14,7 +14,10 @@
 //      address and the new token), one transaction that starts with the handshake (the key and live),
 //      dry first, then real. It touches no table of the application;
 //   3. the readiness proof's platform part, and the state record's function version and templates.
-// The approval is the command's own: a private file naming the centre by key with the state live.
+// The approval is the command's own: a private file naming the centre by key with the state live, and the
+// function's reviewed source (deviation 13, stricter than the plan's text: as U9's approval, deviation 18 of
+// pull request 2): its slug, the commit and the fingerprint `update.mjs source --slug <function>` prints.
+// Before any platform request the checkout must hold exactly that source (assertFunctionSource).
 // Credentials: a Supabase token limited to the one project, and the centre's hosting token (review note 3).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -29,16 +32,20 @@ import { observeDatabase } from './status.mjs';
 import { readMark, readLedgerRows } from './steps/database.mjs';
 import { localFunctionUrl, newCallToken, platformTargetCheck, writePlatformSettings } from './steps/platform.mjs';
 import { loadReference } from './steps/sheet.mjs';
-import { vaultFile } from './steps/sql.mjs';
-import { stdinIo } from './update.mjs';
+import { dryOk, vaultFile } from './steps/sql.mjs';
+import { assertFunctionSource, stdinIo } from './update.mjs';
 
 export const REPAIR_APPROVAL_SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['version', 'kind', 'centre', 'reason'],
+  type: 'object', additionalProperties: false, required: ['version', 'kind', 'centre', 'reason', 'function'],
   properties: {
     version: { const: 1 },
     kind: { const: 'repair' },
     centre: { type: 'object', additionalProperties: false, required: ['key', 'state'], properties: { key: { type: 'string', pattern: '^[a-z][a-z0-9]{1,15}$' }, state: { const: 'live' } } },
     reason: { type: 'string', minLength: 3, maxLength: 200 },
+    function: {
+      type: 'object', additionalProperties: false, required: ['slug', 'commit', 'source_sha256'],
+      properties: { slug: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }, commit: { type: 'string', pattern: '^[0-9a-f]{40}$' }, source_sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } },
+    },
   },
 };
 export function loadRepairApproval(path, key) {
@@ -74,12 +81,19 @@ export async function main(argv, opts = {}) {
   const dir = stateDir(env.CENTRES_STATE_DIR);
   const centre = centreByKey(register, args.centre);
   if (parseTarget(centre.supabase_ref).kind !== 'local') assertPinnedCli(opts.cli ? { run: opts.cli } : undefined);
-  loadRepairApproval(args.approval, centre.key);
+  const approval = loadRepairApproval(args.approval, centre.key);
   assertRegisterState(centre, 'live');
   const ceiling = fleetCeiling(register, dir, opts);
   const reference = opts.reference || loadReference();
   const commit = opts.commit || gitHead();
+  if (approval.function.slug !== reference.function.slug) refuse('approval-function', `the approval names the function ${approval.function.slug}, the repair deploys ${reference.function.slug}`);
   const t = (opts.makeTransports || (c => defaultNewTransports(c, { env, inspect: opts.inspect })))(centre);
+  // Before any platform request (deviation 13): the checkout holds exactly the approved source of the
+  // function, nothing changed, added or ignored in it, and the approved commit holds that same source.
+  if (t.platform) {
+    const source = assertFunctionSource(approval.function, opts.functionRoot ? { root: opts.functionRoot } : undefined);
+    io.log(`REPAIR source of ${approval.function.slug}: ${source.files.length} file(s), fingerprint ${source.sha256.slice(0, 12)}… = the approval, held by commit ${approval.function.commit.slice(0, 12)}`);
+  }
   // The database's own check before anything is sent: the mark live with this key, at the ceiling.
   assertMark(readMark(t.db), { key: centre.key, state: 'live' });
   const max = readLedgerRows(t.db).at(-1)?.split(':')[0] ?? null;
@@ -113,7 +127,7 @@ export async function main(argv, opts = {}) {
   // The one write in the database: the two vault entries, under the live handshake, dry then real.
   const make = dry => vaultFile({ key: centre.key, state: 'live', ceiling, dry, url, token, reference });
   const dry = await t.secretSql(make(true));
-  if (dry.stop !== 'DRYRUN_OK') refuse('dry-run', `the vault write's dry run did not pass (${dry.stop}); nothing was written in the database`);
+  if (!dryOk(dry.sentinel ?? '', 'REPAIR_VAULT', centre.key)) refuse('dry-run', `the vault write's dry run did not pass (${dry.stop}); nothing was written in the database`);
   io.log(`DRY   ${centre.key}: the vault write: DRYRUN_OK`);
   await confirmKey(io, centre.key, 'the vault write of the repair');
   const real = await t.secretSql(make(false));

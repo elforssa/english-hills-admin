@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { refuse } from '../lib/register.mjs';
-import { parseTarget, resolveLocal } from '../lib/target.mjs';
+import { confirmKey, parseTarget, resolveLocal } from '../lib/target.mjs';
 import { PLATFORM_API } from '../lib/transport.mjs';
 import { migrationBody } from '../make-wrapper.mjs';
 import { digestDifferences, readDigests, repoMigrations } from '../status.mjs';
@@ -52,13 +52,16 @@ export const markVersion = files => {
 // local stack, in the body of one HTTPS request to the platform's query interface (the interface
 // `supabase db query --linked` uses) for a hosted project. Only the name of the check that stopped it
 // is returned, never the text.
+// The dry run's sentinel alone, « DRYRUN_OK <label>; centre=<key> » (fixed text: never a value of the file,
+// which holds a secret), so that the caller matches the label and the key as dryOk does (review note 2).
+export const sentinelOf = out => /DRYRUN_OK [A-Z0-9_ ]{1,40}; centre=[a-z][a-z0-9]{1,15}(?![a-z0-9])/.exec(String(out))?.[0] ?? null;
 export async function runSecretSql(ref, sql, { env = process.env, inspect, fetchImpl = globalThis.fetch } = {}) {
   const target = parseTarget(ref);
   if (target.kind === 'local') {
     const stack = resolveLocal(target, { env, inspect });
     const r = spawnSync('psql', ['-X', '-qAt', '-h', '127.0.0.1', '-p', stack.dbPort, '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'],
       { input: sql, encoding: 'utf8', env: { ...env, PGPASSWORD: 'postgres', PGOPTIONS: '' }, maxBuffer: 16 * 1024 * 1024, timeout: 300000 });
-    return { status: r.status, stop: r.status === 0 ? null : stopName(`${r.stdout}\n${r.stderr}`) };
+    return { status: r.status, stop: r.status === 0 ? null : stopName(`${r.stdout}\n${r.stderr}`), sentinel: sentinelOf(`${r.stdout}\n${r.stderr}`) };
   }
   if (!env.SUPABASE_ACCESS_TOKEN) refuse('token-missing', 'SUPABASE_ACCESS_TOKEN is not set for the hosted project');
   let res;
@@ -69,7 +72,7 @@ export async function runSecretSql(ref, sql, { env = process.env, inspect, fetch
     });
   } catch { refuse('platform-unreachable', 'the platform could not be reached'); }
   const text = await res.text().catch(() => '');
-  return { status: res.ok ? 0 : 1, stop: res.ok ? null : stopName(text) };
+  return { status: res.ok ? 0 : 1, stop: res.ok ? null : stopName(text), sentinel: sentinelOf(text) };
 }
 
 // ── N2: the build ─────────────────────────────────────────────────────────────
@@ -87,7 +90,7 @@ export function referenceDigests(refName, version, { env = process.env, inspect,
   return readDigests(db);
 }
 
-export async function build({ db, files, io, referenceAt, ceiling }) {
+export async function build({ db, files, io, referenceAt, ceiling, key }) {
   const mv = markVersion(files);
   const upTo = files.filter(f => Number(f.version) <= Number(ceiling));
   if (!upTo.length || upTo.at(-1).version !== ceiling) refuse('ceiling', `the repository holds no migration ${ceiling}`);
@@ -100,6 +103,10 @@ export async function build({ db, files, io, referenceAt, ceiling }) {
     if (dd.length) refuse('blank-resume-digests', `the database stopped at ${upTo[k - 1].version} differs from a clean build stopped there: ${dd[0]}`);
     io.log(`N2 resumes after ${upTo[k - 1].version}: the ledger is an exact beginning and the nine digests equal a clean build stopped there`);
   }
+  // Rule 5 of « How a script chooses and checks its target »: the operator types the centre's key, once per
+  // run, after every blank and resumption check and before the first file is sent. Nothing left to apply,
+  // nothing is written: no question.
+  if (k < upTo.length) await confirmKey(io, key, `the build (N2): ${upTo.length - k} migration(s), ${upTo[k].version} to ${ceiling}`);
   let applied = 0;
   for (let i = k; i < upTo.length; i++) {
     const f = upTo[i];

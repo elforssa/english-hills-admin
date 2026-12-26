@@ -127,7 +127,7 @@ const sub = databaseTransport(SUB, { env });
 const root = resolveLocal(parseTarget(SUB), { env }).root;
 resetLocalDatabase(['--no-seed'], { root, stdio: 'pipe', env: { ...env, HILLS_LOCAL_STACK: SUBJECT, HILLS_LOCAL_STACK_VERIFIED: '', SUPABASE_TELEMETRY_DISABLED: '1' } });
 const FILES = chain();
-await build({ db: sub, files: FILES, io: { log: (...a) => seen.push(a.join(' ')) }, referenceAt: v => referenceDigests(REF, v, { env, databaseTransport }), ceiling: FILES.at(-1).version });
+await build({ db: sub, key: 'c03', files: FILES, io: { log: (...a) => seen.push(a.join(' ')), ask: async q => { seen.push(q); return 'c03'; } }, referenceAt: v => referenceDigests(REF, v, { env, databaseTransport }), ceiling: FILES.at(-1).version });
 
 async function step(command) {
   const io = { log: (...a) => seen.push(a.join(' ')), ask: async q => { seen.push(q); return 'c03'; } };

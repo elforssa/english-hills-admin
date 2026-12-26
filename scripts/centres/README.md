@@ -214,6 +214,13 @@ the checkout is clean there. The fingerprint covers everything the deployment ta
 `supabase/config.toml`. `function` refuses before any platform request if a file there is changed,
 untracked or ignored, if the fingerprint differs, or if the approved commit does not hold that source.
 
+`centres repair` redeploys the same function, so its approval names it the same way (deviation 13 of pull
+request 3): the operator runs the command above on the reviewed commit and copies the printed `slug`,
+`commit` and `source_sha256` into the repair approval's `function`, next to `centre` (the key, `live`) and
+`reason`. For a hosted centre the repair checks the checkout against those approved values before any
+platform request, with the same refusals; an approval without them is refused (`approval-form`). A local
+stack has no function to deploy: its repair writes the two vault entries only.
+
 ## The wrapper generator
 
 ```bash

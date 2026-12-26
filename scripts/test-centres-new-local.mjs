@@ -30,8 +30,9 @@ import { resolveLocal, parseTarget } from './centres/lib/target.mjs';
 import { authTemplatesSha256, databaseTransport, gitHead } from './centres/lib/transport.mjs';
 import { makeWrapper } from './centres/make-wrapper.mjs';
 import { main as newMain, defaultNewTransports, fleetCeiling, LOCAL_STEPS, newCentre } from './centres/new.mjs';
-import { runCancelled, factsSql } from './centres/proof.mjs';
+import { BUSINESS_TABLES, NOT_BUSINESS_TABLES, runCancelled, factsSql } from './centres/proof.mjs';
 import { main as repairMain } from './centres/repair.mjs';
+import { functionSource } from './centres/update.mjs';
 import { digestSelects, MIGRATIONS_DIR, observeDatabase, referenceFromStack, stateRecordFrom } from './centres/status.mjs';
 import { build, chain, readMark, referenceDigests, runSecretSql, stepNames } from './centres/steps/database.mjs';
 import { checkHosting, technicalAddress } from './centres/steps/hosting.mjs';
@@ -141,7 +142,10 @@ const refused = (r, code) => { assert.equal(r.refusal, code, `expected refusal $
 const refusedBy = async (fn, code) => { await assert.rejects(async () => fn(), e => { assert.ok(e instanceof CentresRefusal, `not a refusal: ${e.message}`); assert.equal(e.code, code, e.message); return true; }); };
 const ok = r => { assert.equal(r.refusal, null, `refused ${r.refusal}: ${r.message}`); assert.equal(r.code, 0, r.logs.join(' / ')); };
 const sheetArg = (f = SHEET) => ['--sheet', f];
-const approval = (key = 'c03') => writePrivate(join(PRIV, `repair-${key}.json`), { version: 1, kind: 'repair', centre: { key, state: 'live' }, reason: 'test of the repair' });
+// The repair's approval names the function's reviewed source (deviation 13): by default this checkout's commit
+// and the fingerprint it holds, as `update.mjs source --slug` prints them.
+const FN = { slug: reference.function.slug, commit: COMMIT, source_sha256: functionSource(reference.function.slug, { commit: COMMIT }).sha256 };
+const approval = (key = 'c03', fn = FN, name = `repair-${key}.json`) => writePrivate(join(PRIV, name), { version: 1, kind: 'repair', centre: { key, state: 'live' }, reason: 'test of the repair', ...(fn ? { function: fn } : {}) });
 const markSteps = () => stepNames(readMark(sub));
 const markOf = () => readMark(sub);
 
@@ -154,7 +158,9 @@ function blank() {
 const FILES = chain();
 const CEILING = FILES.at(-1).version;
 const refAt = v => referenceDigests(REF, v, { env, databaseTransport });
-async function built() { blank(); await build({ db: sub, files: FILES, io: { log() {} }, referenceAt: refAt, ceiling: CEILING }); }
+// The build asks for the centre's key once per run (rule 5); a direct call answers it.
+const QUIET = { key: 'c03', io: { log() {}, ask: async () => 'c03' } };
+async function built() { blank(); await build({ db: sub, files: FILES, ...QUIET, referenceAt: refAt, ceiling: CEILING }); }
 const owner = sql => { const r = sub.run(`begin;\n${sql}\ncommit;\n`); assert.equal(r.status, 0, r.stderr); };
 const synthetic = local => [local, `${SUBJECT}.invalid`].join(String.fromCharCode(64));
 const addAccount = local => owner(`insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -323,6 +329,13 @@ await test('refuse-cli-version: a CLI other than the pinned one is refused', asy
   refused(await run(['check'], { key: 'c08', opts: { cli: () => '2.116.0' } }), 'cli-version');
   refused(await run(['--approval', approval('c08')], { key: 'c08', main: repairMain, opts: { cli: () => '2.116.0' } }), 'cli-version');
 });
+await test('refuse-typed-key-build: a wrong key on a first build applies nothing (rule 5), the ledger absent', async () => {
+  const r = await run(['build', '--reference', REF], { answer: 'c09' });
+  refused(r, 'confirmation');
+  assert.equal(r.prompts.length, 1, 'asked once, after the blank checks');
+  assert.match(r.prompts[0], new RegExp(`the build \\(N2\\): ${FILES.length} migration\\(s\\), ${FILES[0].version} to ${CEILING} on c03`));
+  assert.equal(sub.read("set transaction read only;\nselect to_regclass('supabase_migrations.schema_migrations') is null;"), 't', 'no file was sent');
+});
 await test('build-equivalence: built file by file, the ledger equals the repository and the nine digests a CLI build', async () => {
   const r = await run(['build', '--reference', REF]);
   ok(r);
@@ -335,6 +348,7 @@ await test('blank-second-run: a build run again on a finished stack applies noth
   const r = await run(['build', '--reference', REF]);
   ok(r);
   assert.match(r.logs.join('\n'), /0 migration\(s\) applied/);
+  assert.equal(r.prompts.length, 0, 'nothing left to apply: no typed key asked');
 });
 await test('catch-up-not-open: refused on a built stack whose mark is the starting mark (and so is every later step)', async () => {
   setFleet(NEXT);
@@ -452,6 +466,19 @@ await test('N4 operator: switches, staff domain, counter 0, intake job, online p
   assert.deepEqual(markSteps(), ['N3', 'N4']);
 });
 
+await test('refuse-supabase-reach-every-step: each writing step of a hosted centre checks the token\'s reach in its own run, first', async () => {
+  const before = snapshot();
+  for (const cmd of ['build', 'open', 'operator', 'platform', 'email', 'function', 'hosting', 'account', 'handover', 'address', 'proof', 'seal', 'catch-up']) {
+    const p = fakePlatform({ reach: [SUB, 'exampleotheraaaaaaaa'] });
+    const r = await run([cmd, ...sheetArg(), ...(cmd === 'build' ? ['--reference', REF] : cmd === 'catch-up' ? ['--approval', catchUpApproval()] : [])], { t: { ...T, platform: p } });
+    refused(r, 'token-reach');
+    assert.deepEqual(p.writes, [], `${cmd}: no platform write`);
+    assert.deepEqual(p.reads, ['listProjects'], `${cmd}: the reach is the first request`);
+    assert.equal(r.prompts.length, 0, `${cmd}: no typed key asked`);
+  }
+  assert.deepEqual(snapshot(), before, 'nothing written in the database');
+  assert.deepEqual(markSteps(), ['N3', 'N4']);
+});
 for (const [step, cmd] of [['n5', 'platform'], ['n7', 'function']]) {
   await test(`platform-target-${step}: no platform write is recorded when the mark, the register line or the reach does not match`, async () => {
     // the mark with another key
@@ -538,6 +565,19 @@ await test('refuse-platform-readback-n7: JWT check on, a missing secret or a for
   }
   assert.deepEqual(markSteps(), ['N3', 'N4', 'N5', 'N6']);
   assert.deepEqual(snapshot(), vaultBefore, 'nothing written in the database');
+});
+await test('refuse-vault-sentinel-n7: the vault write\'s dry run passes only with its own label and this key', async () => {
+  const before = snapshot();
+  for (const sentinel of ['DRYRUN_OK N7; centre=c09', 'DRYRUN_OK REPAIR_VAULT; centre=c03', 'DRYRUN_OK N7; centre=c031', null]) {
+    const sent = [];
+    const secretSql = async sql => { sent.push(/DRYRUN_OK/.test(sql) ? 'dry' : 'real'); return { status: 3, stop: 'DRYRUN_OK', sentinel }; };
+    const r = await run(['function', ...sheetArg()], { t: { ...T, platform: fakePlatform(), secretSql } });
+    refused(r, 'dry-run');
+    assert.deepEqual(sent, ['dry'], `${sentinel}: the real form is never sent`);
+    assert.ok(!r.message.includes('centre=c'), 'the refusal names the stop, never the output');
+  }
+  assert.deepEqual(snapshot(), before);
+  assert.deepEqual(markSteps(), ['N3', 'N4', 'N5', 'N6']);
 });
 await test('interrupt-n7-after-platform: killed between the platform writes and the vault, a re-run ends the same', async () => {
   let n = 0;
@@ -751,6 +791,63 @@ await test('platform-target-repair: no platform write is recorded when the mark,
   refused(await run(['--approval', approval()], { main: repairMain, answer: 'c09', t: { ...T, platform: p } }), 'confirmation');
   assert.deepEqual(p.writes, []);
 });
+await test('refuse-function-source-repair: the repair deploys only the approved source; each refusal records no platform request (deviation 13)', async () => {
+  setRegister([line({ state: 'live' })]);
+  // A synthetic repository holding a copy of the function (git objects of its own; the checkout is never changed).
+  const mini = join(PRIV, 'fn-repo'); mkdirSync(join(mini, 'supabase'), { recursive: true, mode: 0o700 });
+  cpSync(new URL('../supabase/functions', import.meta.url).pathname, join(mini, 'supabase/functions'), { recursive: true });
+  copyFileSync(new URL('../supabase/config.toml', import.meta.url).pathname, join(mini, 'supabase/config.toml'));
+  const mgit = (...a) => execFileSync('git', ['-c', 'user.name=synthetic', '-c', 'user.email=synthetic@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: mini, encoding: 'utf8' }).trim();
+  mgit('init', '-q'); mgit('add', '-A'); mgit('commit', '-q', '-m', 'synthetic: the function (test only)');
+  const slug = reference.function.slug;
+  const miniFn = { slug, commit: mgit('rev-parse', 'HEAD'), source_sha256: functionSource(slug, { root: mini }).sha256 };
+  const repair = async (approvalFile, { root, answer } = {}) => {
+    const p = fakePlatform();
+    const r = await run(['--approval', approvalFile], { main: repairMain, t: { ...T, platform: p }, opts: root ? { functionRoot: root } : {}, ...(answer ? { answer } : {}) });
+    return { r, p };
+  };
+  const none = (p, what) => assert.deepEqual([p.writes, p.reads], [[], []], `${what}: no platform request`);
+  // The approved source passes the check (the run then stops at the typed key, before any write).
+  let { r, p } = await repair(approval('c03', miniFn, 'repair-mini.json'), { root: mini, answer: 'c09' });
+  refused(r, 'confirmation');
+  assert.ok(r.logs.some(l => l.startsWith(`REPAIR source of ${slug}:`)), 'the source line is logged');
+  assert.deepEqual(p.writes, []);
+  // A changed file of the function.
+  const file = join(mini, 'supabase/functions', slug, 'index.ts');
+  const text = readFileSync(file, 'utf8');
+  writeFileSync(file, `${text}\n// synthetic change\n`);
+  ({ r, p } = await repair(approval('c03', miniFn, 'repair-mini.json'), { root: mini }));
+  refused(r, 'function-source-dirty'); none(p, 'a changed file');
+  writeFileSync(file, text);
+  // An untracked file in the function's folder.
+  writeFileSync(join(mini, 'supabase/functions', slug, 'extra.ts'), 'export {};\n');
+  ({ r, p } = await repair(approval('c03', miniFn, 'repair-mini.json'), { root: mini }));
+  refused(r, 'function-source-dirty'); none(p, 'an untracked file');
+  rmSync(join(mini, 'supabase/functions', slug, 'extra.ts'));
+  // Another fingerprint, an unknown commit, another function, an approval without the fields (this checkout).
+  ({ r, p } = await repair(approval('c03', { ...FN, source_sha256: FN.source_sha256.replace(/^./, c => (c === '0' ? '1' : '0')) }, 'repair-other-fp.json')));
+  refused(r, 'function-source'); none(p, 'another fingerprint');
+  ({ r, p } = await repair(approval('c03', { ...FN, commit: 'e'.repeat(40) }, 'repair-unknown-commit.json')));
+  refused(r, 'function-commit'); none(p, 'an unknown commit');
+  ({ r, p } = await repair(approval('c03', { ...FN, slug: 'otherFunction' }, 'repair-other-slug.json')));
+  refused(r, 'approval-function'); none(p, 'another function');
+  for (const [name, fn] of [['no-function', null], ['no-commit', { slug, source_sha256: FN.source_sha256 }], ['no-fingerprint', { slug, commit: COMMIT }]]) {
+    ({ r, p } = await repair(approval('c03', fn, `repair-${name}.json`)));
+    refused(r, 'approval-form'); none(p, `an approval without ${name.slice(3)}`);
+  }
+});
+await test('refuse-vault-sentinel-repair: the repair\'s vault dry run passes only with its own label and this key', async () => {
+  const before = snapshot();
+  for (const sentinel of ['DRYRUN_OK REPAIR_VAULT; centre=c09', 'DRYRUN_OK N7; centre=c03', null]) {
+    const sent = [];
+    const secretSql = async sql => { sent.push(/DRYRUN_OK/.test(sql) ? 'dry' : 'real'); return { status: 3, stop: 'DRYRUN_OK', sentinel }; };
+    const r = await run(['--approval', approval()], { main: repairMain, t: { secretSql } });
+    refused(r, 'dry-run');
+    assert.deepEqual(sent, ['dry'], `${sentinel}: the real form is never sent`);
+    assert.equal(r.prompts.length, 0, 'no typed key asked');
+  }
+  assert.deepEqual(snapshot(), before);
+});
 await test('repair-platform: the settings again, the function, a new token; read back', async () => {
   const p = fakePlatform();
   ok(await run(['--approval', approval()], { main: repairMain, t: { ...T, platform: p } }));
@@ -779,10 +876,21 @@ phase.lines = [line()];
 // ═════════════════════════════════════════════════════════════════════════════
 setRegister([line()]);
 blank();
+await test('refuse-typed-key-build-resume: a wrong key on a resumed build applies nothing, the ledger unchanged', async () => {
+  let n = 0;
+  const killer = { ...sub, read: sub.read, run(text) { if (++n > 60) throw new Error('KILLED'); return sub.run(text); } };
+  await assert.rejects(build({ db: killer, files: FILES, ...QUIET, referenceAt: refAt, ceiling: CEILING }), /KILLED/);
+  const r = await run(['build', '--reference', REF], { answer: 'c09' });
+  refused(r, 'confirmation');
+  assert.match(r.logs.join('\n'), new RegExp(`resumes after ${FILES[59].version}`), 'asked after the resumption checks');
+  assert.match(r.prompts[0], new RegExp(`${FILES.length - 60} migration\\(s\\), ${FILES[60].version} to ${CEILING}`));
+  assert.equal(observeDatabase(sub).ledger.length, 60, 'the ledger unchanged');
+  blank();
+});
 await test('blank-killed: a build killed between two files resumes after the digests of a clean build stopped there', async () => {
   let n = 0;
   const killer = { ...sub, read: sub.read, run(text) { if (++n > 60) throw new Error('KILLED'); return sub.run(text); } };
-  await assert.rejects(build({ db: killer, files: FILES, io: { log() {} }, referenceAt: refAt, ceiling: CEILING }), /KILLED/);
+  await assert.rejects(build({ db: killer, files: FILES, ...QUIET, referenceAt: refAt, ceiling: CEILING }), /KILLED/);
   assert.equal(observeDatabase(sub).ledger.length, 60);
   const r = await run(['build', '--reference', REF]);
   ok(r);
@@ -874,30 +982,30 @@ blank();
 {
   let n = 0;
   const killer = { ...sub, read: sub.read, run(text) { if (++n > 5) throw new Error('KILLED'); return sub.run(text); } };
-  await assert.rejects(build({ db: killer, files: FILES, io: { log() {} }, referenceAt: refAt, ceiling: CEILING }), /KILLED/);
+  await assert.rejects(build({ db: killer, files: FILES, ...QUIET, referenceAt: refAt, ceiling: CEILING }), /KILLED/);
 }
 await test('blank-resume-digests: a stopped build whose digests differ from a clean build stopped there is not resumed', async () => {
-  await refusedBy(() => build({ db: sub, files: FILES, io: { log() {} }, referenceAt: () => CEILING_DIGESTS, ceiling: CEILING }), 'blank-resume-digests');
+  await refusedBy(() => build({ db: sub, files: FILES, ...QUIET, referenceAt: () => CEILING_DIGESTS, ceiling: CEILING }), 'blank-resume-digests');
   assert.equal(observeDatabase(sub).ledger.length, 5, 'nothing applied');
 });
 await test('build-file: a migration that does not apply stops the build; its file leaves no ledger row', async () => {
   blank();
   const files = FILES.map((f, i) => (i === 5 ? { ...f, text: `${f.text}\nselect 1 / 0;\n` } : f));
-  await refusedBy(() => build({ db: sub, files, io: { log() {} }, referenceAt: () => CEILING_DIGESTS, ceiling: CEILING }), 'build-file');
+  await refusedBy(() => build({ db: sub, files, ...QUIET, referenceAt: () => CEILING_DIGESTS, ceiling: CEILING }), 'build-file');
   assert.equal(observeDatabase(sub).ledger.length, 5);
 });
 await test('build-ledger: a ledger that does not equal the repository after the build is refused', async () => {
   blank();
   const last = FILES.at(-1);
   const files = [...FILES.slice(0, -1), { ...last, row: last.row.replace(/[0-9a-f]{32}$/, '0'.repeat(32)) }];
-  await refusedBy(() => build({ db: sub, files, io: { log() {} }, referenceAt: () => CEILING_DIGESTS, ceiling: CEILING }), 'build-ledger');
+  await refusedBy(() => build({ db: sub, files, ...QUIET, referenceAt: () => CEILING_DIGESTS, ceiling: CEILING }), 'build-ledger');
 });
 await test('build-digests: digests that differ from the clean build at the ceiling are refused (stop condition 2)', async () => {
-  await refusedBy(() => build({ db: sub, files: FILES, io: { log() {} }, referenceAt: () => altered(CEILING_DIGESTS), ceiling: CEILING }), 'build-digests');
+  await refusedBy(() => build({ db: sub, files: FILES, ...QUIET, referenceAt: () => altered(CEILING_DIGESTS), ceiling: CEILING }), 'build-digests');
 });
 await test('build-ceiling: a ceiling the repository does not hold, and a chain without the mark\'s migration, are refused', async () => {
-  await refusedBy(() => build({ db: sub, files: FILES, io: { log() {} }, referenceAt: refAt, ceiling: '999999' }), 'ceiling');
-  await refusedBy(() => build({ db: sub, files: FILES.filter(f => f.name !== 'centre_deployment_mark'), io: { log() {} }, referenceAt: refAt, ceiling: CEILING }), 'mark-migration-missing');
+  await refusedBy(() => build({ db: sub, files: FILES, ...QUIET, referenceAt: refAt, ceiling: '999999' }), 'ceiling');
+  await refusedBy(() => build({ db: sub, files: FILES.filter(f => f.name !== 'centre_deployment_mark'), ...QUIET, referenceAt: refAt, ceiling: CEILING }), 'mark-migration-missing');
 });
 ok(await run(['open', ...sheetArg()]));
 ok(await run(['operator', ...sheetArg()]));
@@ -1056,6 +1164,18 @@ await test('credentials-new-and-repair: a hosted centre\'s transports need both 
   await refusedBy(() => defaultNewTransports(hosted, { env: { CENTRES_HOSTING_TOKEN_C08: 'synthetic' } }), 'token-missing');
   const t = defaultNewTransports(hosted, { env: { SUPABASE_ACCESS_TOKEN: 'synthetic', CENTRES_HOSTING_TOKEN_C08: 'synthetic' } });
   assert.ok(t.platform && t.hosting, 'with both, the platform and hosting transports are built (centres repair uses the same transports)');
+});
+await test('business-tables-complete: every public table of the clean build is a business table or a commented exception, never both (review note 3)', async () => {
+  refAt(CEILING); // the clean build at the ceiling (a resumption test may have left it earlier)
+  const tables = refDb.read(`set transaction read only;
+select string_agg(c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relispartition;`).split(',');
+  const business = new Set(BUSINESS_TABLES), other = new Set(Object.keys(NOT_BUSINESS_TABLES));
+  assert.deepEqual(tables.filter(t => !business.has(t) && !other.has(t)), [], 'a table in neither list');
+  assert.deepEqual([...business].filter(t => other.has(t)), [], 'a table in both lists');
+  assert.deepEqual([...business, ...other].filter(t => !tables.includes(t)), [], 'a listed table that does not exist');
+  assert.equal(business.size, BUSINESS_TABLES.length, 'no table twice');
+  for (const [t, why] of Object.entries(NOT_BUSINESS_TABLES)) assert.ok(why.length > 5, `${t}: the exception says why`);
 });
 await test('hosting-expectations-parity: reference-settings.json and status.mjs (pull request 2) expect the same hosting', async () => {
   // status.mjs keeps its own lists (not edited here); this test fails as soon as the two differ.

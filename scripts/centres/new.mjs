@@ -128,7 +128,8 @@ async function dryThenReal({ db, io, key, label, make, what, secret = null }) {
     return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
   };
   const dry = await run(make(true));
-  const passed = secret ? dry.stop === 'DRYRUN_OK' : dryOk(dry.out, label, key);
+  // The vault file's output is never shown or matched whole (it holds a secret): only its sentinel.
+  const passed = secret ? dryOk(dry.sentinel ?? '', label, key) : dryOk(dry.out, label, key);
   if (!passed) refuse('dry-run', `${what}: the dry run did not pass (${secret ? dry.stop : stopName(dry.out)}); nothing was written`);
   io.log(`DRY   ${key}: ${what}: DRYRUN_OK`);
   await confirmKey(io, key, what);
@@ -185,7 +186,9 @@ async function context(args, opts) {
   return { args, env, io, register, dir, ceiling, reference, commit, now, opts };
 }
 
-// The Supabase token reaches the one new project and no other (security point 4, review note 3).
+// The Supabase token reaches the one new project and no other (security point 4, review note 3). Every
+// command that writes, in the database or on the platform, checks it in its own run, first (review note 1
+// of #274's review); a local stack has no platform and no token.
 async function supabaseReach(centre, t) {
   if (!t.platform) return;
   assertTokenReach(await t.platform.listProjects(), [centre.supabase_ref], 'the centre named');
@@ -240,7 +243,7 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
     if (ctx.args.reference === centre.supabase_ref || ctx.register.centres.some(c => c.supabase_ref === ctx.args.reference)) refuse('reference-is-centre', 'the clean build is a private stack that is no centre of the register');
     const files = chain(ctx.opts.migrationsDir || MIGRATIONS_DIR);
     const refDb = ctx.opts.referenceDb || (version => referenceDigests(ctx.args.reference, version, { env: ctx.env, inspect: ctx.opts.inspect, databaseTransport }));
-    await build({ db: t.db, files, io: ctx.io, referenceAt: refDb, ceiling: ctx.ceiling });
+    await build({ db: t.db, files, io: ctx.io, referenceAt: refDb, ceiling: ctx.ceiling, key: centre.key });
     return 0;
   },
 
@@ -272,6 +275,7 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
 
   async platform(ctx, centre, t) {
     newCentre(ctx.register, centre.key);
+    await supabaseReach(centre, t);
     if (!t.platform) refuse('platform-local', `${centre.key}: a local stack has no platform; step N5 does not exist for it`);
     const s = setupState(ctx, centre, t, 'N5');
     if (!requireReady(s, 'N5')) { ctx.io.log(`N5 ${centre.key}: already recorded`); return 0; }
@@ -284,10 +288,10 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
 
   async email(ctx, centre, t) {
     newCentre(ctx.register, centre.key);
+    await supabaseReach(centre, t);
     if (!t.platform) refuse('platform-local', `${centre.key}: a local stack has no platform; step N6 does not exist for it`);
     const s = setupState(ctx, centre, t, 'N6');
     if (!requireReady(s, 'N6')) { ctx.io.log(`N6 ${centre.key}: already recorded`); return 0; }
-    await supabaseReach(centre, t);
     const a = await t.platform.authSettings(N6_FIELDS);
     if (!a.smtp_host || !a.smtp_admin_email) refuse('n6-smtp', 'no custom e-mail server is set in the Auth settings yet (N6 is the owner\'s)');
     if (a.rate_limit_email_sent !== ctx.reference.auth.rate_limit_email_sent) refuse('n6-limit', `the hourly e-mail limit is ${a.rate_limit_email_sent}, the reference is ${ctx.reference.auth.rate_limit_email_sent}`);
@@ -297,6 +301,14 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
 
   async function(ctx, centre, t) {
     newCentre(ctx.register, centre.key);
+    // Before any platform request, as pull request 2's `function` command: the checkout holds exactly the
+    // function's source at the commit this run records, nothing changed, added or ignored in it.
+    if (t.platform) {
+      const slug = ctx.reference.function.slug;
+      const source = assertFunctionSource({ slug, commit: ctx.commit, source_sha256: functionSource(slug, { commit: ctx.commit }).sha256 });
+      ctx.io.log(`N7 source of ${slug}: ${source.files.length} file(s), fingerprint ${source.sha256.slice(0, 12)}… = commit ${ctx.commit.slice(0, 12)}`);
+    }
+    await supabaseReach(centre, t);
     const s = setupState(ctx, centre, t, 'N7');
     if (!requireReady(s, 'N7')) { ctx.io.log(`N7 ${centre.key}: already recorded`); return 0; }
     assertCeiling(ctx, t.db);
@@ -304,14 +316,12 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
     let url;
     if (t.platform) {
       const slug = ctx.reference.function.slug;
-      // Before any platform call, as pull request 2's `function` command: the checkout holds exactly the
-      // function's source at the commit this run records, nothing changed, added or ignored in it.
-      const source = assertFunctionSource({ slug, commit: ctx.commit, source_sha256: functionSource(slug, { commit: ctx.commit }).sha256 });
-      ctx.io.log(`N7 source of ${slug}: ${source.files.length} file(s), fingerprint ${source.sha256.slice(0, 12)}… = commit ${ctx.commit.slice(0, 12)}`);
       await platformTargetCheck({ centre, state: 'setup', db: t.db, platform: t.platform, allowed: [centre.supabase_ref], io: ctx.io, what: `the deployment of ${slug} and its call token (N7)` });
       await t.platform.deployFunction(slug);
       const fn = await t.platform.functionVersion(slug);
       if (fn.verify_jwt !== ctx.reference.function.verify_jwt) refuse('platform-readback', 'the function was deployed with the JWT check on');
+      // The mark again immediately before the next platform write (as centres repair does).
+      assertMark(readMark(t.db), { key: centre.key, state: 'setup' });
       await t.platform.setSecrets([[ctx.reference.function.secret_names[0], token]]);
       const names = await t.platform.secretNames();
       for (const n of ctx.reference.function.secret_names) if (!names.includes(n)) refuse('platform-readback', `the function secret ${n} is not there`);
@@ -331,6 +341,7 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
 
   async hosting(ctx, centre, t) {
     newCentre(ctx.register, centre.key);
+    await supabaseReach(centre, t);
     if (!t.hosting) refuse('hosting-local', `${centre.key}: a local stack has no hosting; step N8 does not exist for it`);
     const s = setupState(ctx, centre, t, 'N8');
     if (!requireReady(s, 'N8')) { ctx.io.log(`N8 ${centre.key}: already recorded`); return 0; }
@@ -341,6 +352,7 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
 
   async account(ctx, centre, t) {
     newCentre(ctx.register, centre.key);
+    await supabaseReach(centre, t);
     const s = setupState(ctx, centre, t, 'N9');
     if (!requireReady(s, 'N9')) { ctx.io.log(`N9 ${centre.key}: already recorded`); return 0; }
     const counts = t.db.read(`set transaction read only;
@@ -352,6 +364,7 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
 
   async handover(ctx, centre, t) {
     newCentre(ctx.register, centre.key);
+    await supabaseReach(centre, t);
     const s = setupState(ctx, centre, t, 'N10');
     if (requireReady(s, 'N10')) {
       assertCeiling(ctx, t.db);
@@ -377,6 +390,7 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
 
   async address(ctx, centre, t) {
     newCentre(ctx.register, centre.key);
+    await supabaseReach(centre, t);
     if (!t.web) refuse('hosting-local', `${centre.key}: a local stack has no address; step N11 does not exist for it`);
     const s = setupState(ctx, centre, t, 'N11');
     if (!requireReady(s, 'N11')) { ctx.io.log(`N11 ${centre.key}: already recorded`); return 0; }
@@ -388,6 +402,7 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
 
   async proof(ctx, centre, t) {
     newCentre(ctx.register, centre.key);
+    await supabaseReach(centre, t);
     const s = setupState(ctx, centre, t, 'N12');
     if (!requireReady(s, 'N12')) { ctx.io.log(`N12 ${centre.key}: already recorded`); return 0; }
     assertCeiling(ctx, t.db);
@@ -400,6 +415,7 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
 
   async seal(ctx, centre, t) {
     const line = centreByKey(ctx.register, centre.key);
+    await supabaseReach(centre, t);
     const mark = readMark(t.db);
     // Restart after an interruption between the database's seal and the register's line.
     if (mark?.centre_key === centre.key && mark.state === 'live' && stepNames(mark).at(-1) === 'N13' && line.state === 'setup') {
@@ -471,6 +487,7 @@ const base = (ctx, centre, s) => ({ key: centre.key, sheetSha256: s.loaded.sha25
 
 async function simpleStep(ctx, centre, t, step, make) {
   newCentre(ctx.register, centre.key);
+  await supabaseReach(centre, t);
   const s = setupState(ctx, centre, t, step);
   if (!requireReady(s, step)) { ctx.io.log(`${step} ${centre.key}: already recorded`); return 0; }
   assertCeiling(ctx, t.db);

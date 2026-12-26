@@ -60,7 +60,7 @@ const root = resolveLocal(parseTarget(SUB), { env }).root;
 assert.equal(readdirSync(join(root, 'supabase', 'migrations')).length, 0, 'the stack\'s migrations folder must be empty');
 resetLocalDatabase(['--no-seed'], { root, stdio: 'pipe', env: { ...env, HILLS_LOCAL_STACK: STACK, HILLS_LOCAL_STACK_VERIFIED: '', SUPABASE_TELEMETRY_DISABLED: '1' } });
 const FILES = chain();
-await build({ db, files: FILES, io: { log: l => console.log(l) }, referenceAt: v => referenceDigests(REF, v, { env, databaseTransport }), ceiling: FILES.at(-1).version });
+await build({ db, key: 'c03', files: FILES, io: { log: l => console.log(l), ask: async () => 'c03' }, referenceAt: v => referenceDigests(REF, v, { env, databaseTransport }), ceiling: FILES.at(-1).version });
 const io = { log: (...a) => console.log(...a), ask: async () => 'c03' };
 const step = async command => assert.equal(await newMain([command, 'c03', '--sheet', join(SHEETDIR, 'sheet.json'), '--reference', REF], { env, io, commit: COMMIT }), 0, command);
 for (const command of ['open', 'operator', 'function']) await step(command);

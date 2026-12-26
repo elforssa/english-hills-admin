@@ -18,11 +18,50 @@ import { authSettingsBody } from './steps/platform.mjs';
 import { homeSeed } from './steps/sheet.mjs';
 import { dryOk, lit, proofTransaction, stopName } from './steps/sql.mjs';
 
-// The tables whose rows are the centre's business (zero before the handover).
-export const BUSINESS_TABLES = Object.freeze(['students', 'groups', 'enrollments', 'charges', 'receipts', 'placement_tests', 'attendance',
-  'assessments', 'certificates', 'portfolios', 'messages', 'announcements', 'crm_leads', 'crm_contacts', 'crm_activities', 'crm_tasks',
-  'crm_submissions', 'financial_events', 'financial_requests', 'teachers', 'family_links', 'authorized_adults', 'dismissal_logs',
-  'online_courses', 'online_lessons', 'student_merge_journal']);
+// Every table of the public schema is in exactly one of the two lists below (review note 3 of #274's
+// review): the test `business-tables-complete` reads the schema at the ceiling and fails for a table in
+// neither, in both, or listed but absent, so a new table cannot be missed silently.
+//
+// The tables whose rows are the centre's business: zero rows before the handover.
+export const BUSINESS_TABLES = Object.freeze([
+  // people, groups and teaching
+  'students', 'groups', 'enrollments', 'teachers', 'family_links', 'authorized_adults', 'dismissal_logs', 'attendance',
+  'assessments', 'certificates', 'portfolios', 'placement_tests', 'person_match_decisions', 'student_merge_journal', 'pending_roles',
+  // money
+  'charges', 'receipts', 'financial_events', 'financial_requests', 'report_exclusions',
+  // messages
+  'messages', 'announcements', 'notifications',
+  // files
+  'storage_assets', 'storage_asset_bindings',
+  // online classes
+  'online_courses', 'online_lessons', 'online_lesson_patterns', 'online_lesson_guests', 'online_attendance', 'online_consents',
+  'online_join_events', 'online_join_tokens', 'online_session_events', 'online_webhook_refusals',
+  // CRM
+  'crm_leads', 'crm_contacts', 'crm_activities', 'crm_tasks', 'crm_submissions', 'crm_submission_attribution', 'crm_revenue_entries',
+  'crm_charge_reservations', 'crm_data_step_journal', 'crm_external_deliveries', 'crm_external_delivery_attempts',
+  'crm_form_mappings', 'crm_ingestion_jobs', 'crm_integration_connections', 'crm_meta_daily_insights', 'crm_meta_objects',
+  'crm_meta_reconciliation_state', 'crm_meta_sync_runs',
+  'crm_lifecycle_activation_epochs', 'crm_lifecycle_eligibility_checks', 'crm_lifecycle_eligibility_evidence', 'crm_lifecycle_eligibility_policies',
+  'crm_lifecycle_identity_links', 'crm_lifecycle_pending_intents', 'crm_lifecycle_producer_boundaries', 'crm_lifecycle_producer_ownership',
+  'crm_lifecycle_retry_audit', 'crm_lifecycle_sharing_stop_audit', 'crm_lifecycle_sharing_stops', 'crm_lifecycle_stop_carries',
+  'crm_lifecycle_stop_exclusions', 'crm_lifecycle_stop_handoffs',
+]);
+// The explicit exceptions, each with its reason: rows that a centre ready for handover has by design.
+export const NOT_BUSINESS_TABLES = Object.freeze({
+  // Settings and lists: seeded by the migrations, or written by N4 and N10 from the sheet (R1–R16 check them).
+  acquisition_sources: 'a list (R9–R11)', age_bands: 'a list (R9–R11)', app_config: 'settings (R13)', center_modules: 'the switches (R1)',
+  centre_identity: 'the identity (R4)', centre_logo: 'the logo (R4)', charge_discount_reasons: 'a list (R9–R11)', crm_close_reasons: 'a list (R9–R11)',
+  crm_followup_policies: 'the follow-up rule, written at N10 (R14)', levels: 'the levels (R9–R11)', programme_levels: 'the levels of each programme (R9–R11)',
+  programme_prices: 'a price list, no row seeded (R9–R11)', programmes: 'the programmes (R9–R11)', receipt_number_counters: 'the counter at 0 (R15)',
+  receipt_settings: 'the receipt settings (R7)', terms: 'the terms (R9–R11)',
+  // System rows of the CRM lifecycle, one each, seeded by the migrations.
+  crm_lifecycle_provider_contracts: 'a system row seeded by the migrations', crm_lifecycle_scheduler_health: 'a system row seeded by the migrations',
+  // Accounts and their journal: checked by their own lines (one account, one director profile; N10's entries).
+  profiles: 'the one director profile (accounts line)', activity_log: 'N10\'s entries in the director\'s name (R4 read back)',
+  crm_command_requests: 'the journal of the commands N10 runs in the director\'s name (one row per command, immutable)',
+  // Technical counters of the request limits: no business content.
+  rate_limits: 'a technical counter', anon_rate_limits: 'a technical counter',
+});
 
 // One read of everything the database part compares (no secret leaves the database: the vault address
 // is compared inside the query, never returned).
@@ -46,7 +85,7 @@ select json_build_object(
   'app_config', (select coalesce(json_agg(key order by key), '[]'::json) from public.app_config),
   'accounts', (select count(*) from auth.users),
   'profiles', (select json_build_object('all', count(*), 'director', count(*) filter (where role = 'director')) from public.profiles),
-  'business', json_build_object(${BUSINESS_TABLES.map(t => `${lit(t)}, (select count(*) from public.${t})`).join(', ')}),
+  'business', (select json_object_agg(t, n) from (values ${BUSINESS_TABLES.map(t => `(${lit(t)}, (select count(*) from public.${t}))`).join(', ')}) b(t, n)),
   'vault', json_build_object(
     'url_own', (select position(${lit(vaultNeedle)} in decrypted_secret) > 0 from vault.decrypted_secrets where name = ${lit(v.url_name)}),
     'token_form', (select decrypted_secret ~ '^[0-9a-f]{64}$' from vault.decrypted_secrets where name = ${lit(v.token_name)}),
