@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "centre_key": "c03",
+  "identity": {
+    "name": "Centre Exemple de Langues",
+    "short_name": "Centre Exemple",
+    "tagline": "Un centre inventé pour les essais",
+    "email": "contact\u0040centre-exemple.example",
+    "phone1": "",
+    "phone2": "",
+    "whatsapp": "",
+    "address": "1, rue de l'Essai",
+    "city": "Ville Exemple",
+    "hours_text": "Lun–Sam : 9h – 18h",
+    "website": "",
+    "facebook": "",
+    "instagram": ""
+  },
+  "staff_email_domain": "centre-exemple.example",
+  "logo": {
+    "file": "logo.jpg",
+    "mime": "image/jpeg",
+    "sha256": "3362c49686f89b783f252ba90d25880bfd27ec78736edb5555b88fc7ee6a8398"
+  },
+  "receipt": {
+    "number_prefix": "CX",
+    "header_line1": "Centre de langues",
+    "header_line2": "Ville Exemple"
+  },
+  "programmes": [
+    { "label": "Club Enfants", "audience": "enfants", "dates_required": false, "individual": false, "crm_selectable": true, "enrollable": true, "levels": ["Étoile 1", "Étoile 2"] },
+    { "label": "Intensif", "audience": "adultes", "dates_required": true, "individual": false, "crm_selectable": true, "enrollable": true, "levels": ["Palier 1", "Palier 2"] },
+    { "label": "Coaching", "audience": "tous", "dates_required": true, "individual": true, "crm_selectable": true, "enrollable": true, "levels": ["Sur mesure"] }
+  ],
+  "default_programme": "Club Enfants",
+  "age_bands": [
+    { "label": "Petits (4-10)", "min_age": 4, "max_age": 10, "is_child": true },
+    { "label": "Grands (11-99)", "min_age": 11, "max_age": 99, "is_child": false }
+  ],
+  "terms": ["Trimestre 1", "Trimestre 2"],
+  "current_term": "Trimestre 1",
+  "opening_hours": {
+    "1": [["09:00", "12:00"], ["14:00", "18:00"]],
+    "2": [["09:00", "18:00"]],
+    "3": [["09:00", "18:00"]],
+    "4": [["09:00", "18:00"]],
+    "5": [["09:00", "18:00"]],
+    "6": [["09:00", "13:00"]],
+    "7": []
+  },
+  "modules": ["teacher_portal", "family_portal", "messages", "assessments", "certificates"],
+  "online": false
+}

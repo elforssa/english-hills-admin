@@ -297,6 +297,14 @@ jobs:
           node scripts/lib/local-stack.mjs db-reset --no-seed
           npm run test:crm-intake-admin-local
           node scripts/lib/local-stack.mjs db-reset --no-seed
+      # NCS-r3 PR 3: its own two database-only stacks (own project ids, ports 256xx-257xx), started and removed
+      # by the test; the shared stack is not touched. The browser walk-through stays local (implementation record).
+      - name: Centres new on two database-only stacks — blank build, every step and refusal, the readiness proof, interruption, catch-up, repair, the second-centre checks, no secret in any output (NCS-r3 PR 3)
+        if: matrix.shard == 'upgrades-from-097-to-105'
+        env:
+          CENTRES_TEST_START_STACKS: ncsnew
+          HILLS_LOCAL_STACK: ncsnews,ncsnewr
+        run: node scripts/test-centres-new-local.mjs
 
       # Shard upgrades-from-106-to-111.
       - name: Opportunities stateful 106 upgrade and bounded read acceptance
