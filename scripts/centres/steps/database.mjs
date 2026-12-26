@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { refuse } from '../lib/register.mjs';
 import { confirmKey, parseTarget, resolveLocal } from '../lib/target.mjs';
-import { answerProblem, databaseMessage, PLATFORM_API } from '../lib/transport.mjs';
+import { databaseMessage, PLATFORM_API, writeProblem } from '../lib/transport.mjs';
 import { migrationBody } from '../make-wrapper.mjs';
 import { digestDifferences, readDigests, repoMigrations } from '../status.mjs';
 import { resetLocalDatabase } from '../../lib/local-stack.mjs';
@@ -71,11 +71,14 @@ export async function runSecretSql(ref, sql, { env = process.env, inspect, fetch
       body: JSON.stringify({ query: sql }),
     });
   } catch { refuse('platform-unreachable', 'the platform could not be reached, or its answer was lost: the outcome is unknown; read the state before anything else, the file is never sent again'); }
-  const text = await res.text().catch(() => '');
-  // A database error gives the check's name (stopName); any other refusal gives its cause (key refused,
-  // permission missing, not found, rate or server error), never the answer's body.
-  const stop = res.ok ? null : databaseMessage(text) !== null ? stopName(text) : answerProblem({ status: res.status, text });
-  return { status: res.ok ? 0 : 1, stop, sentinel: sentinelOf(text) };
+  let text;
+  try { text = await res.text(); } catch { text = null; }
+  // Success only on 201 with a list of rows (writeProblem). A database error gives the check's name
+  // (stopName); any other failure gives its cause (key refused, permission missing, not found, rate or
+  // server error, an unreadable or interrupted answer: the outcome unknown), never the answer's body.
+  const problem = writeProblem(text === null ? { failure: 'lost', status: res.status, detail: 'answer interrupted' } : { status: res.status, text });
+  const stop = problem === null ? null : text !== null && databaseMessage(text) !== null ? stopName(text) : problem;
+  return { status: problem === null ? 0 : 1, stop, sentinel: sentinelOf(text ?? '') };
 }
 
 // ── N2: the build ─────────────────────────────────────────────────────────────

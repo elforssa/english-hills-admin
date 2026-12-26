@@ -47,6 +47,15 @@ export function parseRemoteRows(stdout) {
   if (!rows) refuse('transport-output', 'the hosted query output holds no list of rows');
   return rows;
 }
+// The rows of an answer, or null when it holds no list of rows (never a refusal: a write's caller decides).
+export function rowsOf(text) {
+  try { const parsed = JSON.parse(String(text).trim()); return Array.isArray(parsed) ? parsed : null; } catch { return null; }
+}
+// A write succeeded only when the interface answered 201 with a list of rows. Any other status, a 201
+// holding an error or anything but rows, and a lost answer are failures: never taken for a success.
+export function writeProblem(answer) {
+  return answerProblem(answer) ?? (rowsOf(answer.text) === null ? 'the outcome is unknown: an unreadable answer (201, no list of rows)' : null);
+}
 const lastValue = rows => {
   const row = rows.at(-1);
   if (row === undefined) return '';
@@ -116,9 +125,9 @@ export function databaseError(text) {
 }
 // Why a request did not give a usable answer: never a body, never a token.
 export function answerProblem(answer) {
-  if (!answer || typeof answer !== 'object') return 'no answer came back (the outcome is unknown)';
+  if (!answer || typeof answer !== 'object') return 'the outcome is unknown: no answer came back';
   if (answer.failure === 'unreachable') return `the platform could not be reached (${answer.detail || 'nothing was sent'})`;
-  if (answer.failure) return `no complete answer came back (${answer.detail || 'connection lost'}); the outcome is unknown`;
+  if (answer.failure) return `the outcome is unknown: no complete answer came back (${answer.detail || 'connection lost'})`;
   const s = answer.status;
   if (s === 201) return null;
   if (s === 401) return 'the key was refused (401): the token is not accepted';
@@ -197,7 +206,7 @@ export function databaseTransport(ref, { env = process.env, inspect, post } = {}
     // error line) through stderr; a lost answer is reported as such and the caller never sends it again.
     run(text) {
       const answer = ask('write', text);
-      const problem = answerProblem(answer);
+      const problem = writeProblem(answer);
       if (!problem) return { status: 0, stdout: String(answer.text ?? ''), stderr: '' };
       const message = answer.failure ? null : databaseMessage(answer.text);
       return { status: 1, stdout: '', stderr: message === null ? `ERROR:  platform: ${problem}\n` : `platform: the database refused it (${answer.status})\n${message}\n` };

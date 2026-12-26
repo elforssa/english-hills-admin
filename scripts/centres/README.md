@@ -92,7 +92,9 @@ over HTTPS, one request per file, sent once by a child process (`lib/platform-re
   security, member of `pg_read_all_data`, starting read-only, the read in one read-only transaction. A
   read-all role without the bypass reads a centre without mark, account or job **and no error** (shown on a
   local stack), so any other answer stops the command (`read-role`).
-- An answer other than 201 with a list of rows, or an empty list, stops the read. A refusal names its cause:
+- An answer other than 201 with a list of rows, or an empty list, stops the read. A write succeeds only on
+  201 with a list of rows: any other status, a 201 holding an error or anything but rows, or a lost answer is
+  a failure, never a success. A refusal names its cause:
   key refused (401), permission missing (403), not found (404), rate limited (429), server error (5xx), a
   database error's SQLSTATE (with its first line only for classes whose messages hold names, never values),
   an unreadable answer, or no complete answer. It never quotes a token or an answer body.
@@ -333,8 +335,10 @@ Still not proven:
 - The general form with `read_only: true` (the proof's facts) and the general form for writes with a scoped
   token: never used with such a token. With a full-access token, the same request is the one every release
   since 117 sent through the CLI.
-- The size limit of one request: the largest migration (about 230 kB) and its wrapper were sent through the
-  CLI the same way; no limit is documented.
+- The limits of one request. Size: none documented; the largest request is the build file of migration 139
+  (about 476 kB of JSON). Time: each file sets its own statement timeout (wrapper 60 s, build file 300 s) and
+  the tools wait 600 s, but Supabase's timeouts page caps « Dashboard and Client queries » at 60 s; whether
+  that cap applies here is not documented. A cut answer is reported as « the outcome is unknown ».
 - The platform paths and answers (`/v1/projects/{ref}/functions/{slug}`, `/v1/projects/{ref}/config/auth`)
   and the hosting paths (`/v9/projects`, `/v10/projects/{name}/env`, `/v6/deployments`), taken from the
   suppliers' documentation.

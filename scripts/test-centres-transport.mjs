@@ -152,9 +152,9 @@ function recorded(answerFor) {
   await expect({ status: 201, text: '{"message":"x"}' }, 'transport-output', /no list of rows/, 'a JSON body without rows');
   await expect({ status: 201, text: '[]' }, 'read-empty', /returned no row/, 'an empty result');
   await expect({ failure: 'lost', status: 201, detail: 'answer interrupted' }, 'read-failed', /no complete answer came back \(answer interrupted\)/, 'an interrupted connection');
-  await expect({ failure: 'lost', detail: 'timeout' }, 'read-failed', /\(timeout\); the outcome is unknown/, 'a timeout');
+  await expect({ failure: 'lost', detail: 'timeout' }, 'read-failed', /the outcome is unknown: no complete answer came back \(timeout\)/, 'a timeout');
   await expect({ failure: 'unreachable', detail: 'the platform could not be reached; nothing was sent' }, 'read-failed', /could not be reached/, 'unreachable');
-  await expect(undefined, 'read-failed', /no answer came back/, 'no answer object');
+  await expect(undefined, 'read-failed', /the outcome is unknown: no answer came back/, 'no answer object');
   assert.deepEqual(databaseError(dbError(400, '42P01: relation "x" does not exist').text), { sqlstate: '42P01', line: 'relation "x" does not exist' });
   assert.equal(databaseError('<html>'), null);
   assert.equal(answerProblem({ status: 201, text: '[]' }), null);
@@ -170,6 +170,21 @@ function recorded(answerFor) {
   };
   const ok = runWith({ status: 201, text: '[]' });
   assert.deepEqual(ok, { r: { status: 0, stdout: '[]', stderr: '' }, sent: 1 });
+  // Never a success unless 201 with a list of rows: not another 2xx, not a 201 holding an error or
+  // anything but rows.
+  for (const [answer, why] of [
+    [{ status: 200, text: '[]' }, /unexpected success status \(200/],
+    [{ status: 204, text: '' }, /unexpected success status \(204/],
+    [{ status: 201, text: JSON.stringify({ message: 'Failed to run sql query: ERROR:  P0001: R2_POST_LEDGER: x' }) }, /R2_POST_LEDGER/],
+    [{ status: 201, text: 'COMMIT' }, /the outcome is unknown: an unreadable answer \(201, no list of rows\)/],
+    [{ status: 201, text: '{"rows":[]}' }, /unreadable answer/],
+    [{ status: 201, text: '' }, /unreadable answer/],
+  ]) {
+    const w = runWith(answer);
+    assert.equal(w.r.status, 1, `${JSON.stringify(answer)} is not a success`);
+    assert.match(w.r.stderr, why);
+    assert.equal(w.sent, 1);
+  }
   // The dry run's sentinel (raised as an error) reaches the matchers of update.mjs and new.mjs.
   const dry = runWith(dbError(400, 'P0001: DRYRUN_OK all 151 guards passed; centre=home'));
   assert.equal(dry.r.status, 1);
@@ -198,7 +213,7 @@ function recorded(answerFor) {
     const w = runWith(lost);
     assert.equal(w.sent, 1, 'sent once');
     assert.equal(w.r.status, 1, 'never taken for a success');
-    assert.match(guardName(w.r.stderr), /no complete answer came back.*the outcome is unknown/);
+    assert.match(guardName(w.r.stderr), /the outcome is unknown: no complete answer came back/);
     assert.ok(!/DRYRUN_OK/.test(w.r.stderr));
   }
   const body = runWith({ status: 401, text: JSON.stringify({ message: `bad ${TOKEN}` }) });
@@ -227,6 +242,16 @@ function recorded(answerFor) {
   await refused(() => runSecretSql(REF, sql, { env, fetchImpl: async () => { throw new Error(`reset ${TOKEN}`); } }), 'platform-unreachable', 'a lost connection');
   assert.equal(sentinelOf('{"message":"ERROR:  P0001: DRYRUN_OK N7; centre=c03\\nCONTEXT"}'), 'DRYRUN_OK N7; centre=c03', 'the JSON-escaped form too');
   assert.equal(sentinelOf('DRYRUN_OK N7; centre=c03x9y8z7w6v5u4t3s2'), null, 'a key longer than a centre key is no sentinel');
+  // The vault write's success: 201 with rows only; an interrupted or unreadable answer is unknown.
+  const secretWith = async (status, text) => runSecretSql(REF, sql, { env, fetchImpl: async () => ({ ok: status >= 200 && status < 300, status, text: typeof text === 'function' ? text : async () => text }) });
+  assert.deepEqual(await secretWith(201, '[]'), { status: 0, stop: null, sentinel: null });
+  for (const [status, text, why] of [[200, '[]', /unexpected success status \(200/], [201, 'ok', /unreadable answer/], [201, async () => { throw new Error('cut'); }, /the outcome is unknown: no complete answer came back \(answer interrupted\)/]]) {
+    const w = await secretWith(status, text);
+    assert.equal(w.status, 1);
+    assert.match(w.stop, why);
+  }
+  const committedButError = await secretWith(201, JSON.stringify({ message: 'Failed to run sql query: ERROR:  P0001: NEW_VAULT_SHAPE: x' }));
+  assert.deepEqual([committedButError.status, committedButError.stop], [1, 'NEW_VAULT_SHAPE'], 'a 201 holding an error is no success');
   console.log('PASS H5 runSecretSql and sentinelOf on a hosted-shaped error answer: the sentinel and the stop name only, never the secret');
 }
 
@@ -261,5 +286,21 @@ function recorded(answerFor) {
   assert.deepEqual(JSON.parse(child.stdout), { failure: 'unreachable', detail: 'not a query address of the platform; nothing was sent' });
   assert.ok(!child.stdout.includes(TOKEN) && !child.stderr.includes(TOKEN));
   console.log('PASS H6 the request process: sent once without redirect, failures classified (unreachable only when nothing left), nothing sent elsewhere');
+}
+// ── H7 the build through the hosted write path: a lost answer stops it, nothing is sent again ──
+{
+  const { build, chain } = await import('./centres/steps/database.mjs');
+  const files = chain('supabase/migrations');
+  const ceiling = files.at(-1).version;
+  for (const lost of [{ failure: 'lost', detail: 'timeout' }, { failure: 'lost', status: 201, detail: 'answer interrupted' }, { status: 201, text: 'COMMIT' }]) {
+    const writes = [];
+    const hostedDb = databaseTransport(REF, { env, post: (req, token) => { writes.push(req.path); return lost; } });
+    // Reads of a blank project (no account, no ledger); writes through the hosted transport.
+    const db = { read: q => (q.includes('to_regclass') ? 'f' : '0'), run: text => hostedDb.run(text) };
+    const message = await refused(() => build({ db, files, ceiling, key: 'c03', io: { log: () => {}, ask: async () => 'c03' }, referenceAt: () => assert.fail('never reached') }), 'build-file', `the build, ${JSON.stringify(lost)}`);
+    assert.match(message, /migration 001_\w+ did not apply \(.*the outcome is unknown: (no complete answer|an unreadable answer).*\); stop condition 1: report it/);
+    assert.deepEqual(writes, [`/v1/projects/${REF}/database/query`], 'one file sent once; the build stops, nothing is sent again');
+  }
+  console.log('PASS H7 the build through the hosted write path: a lost or unreadable answer stops it at the first file, sent once');
 }
 console.log('test-centres-transport: all passed');
