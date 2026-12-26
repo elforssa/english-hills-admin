@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { refuse } from '../lib/register.mjs';
 import { confirmKey, parseTarget, resolveLocal } from '../lib/target.mjs';
-import { PLATFORM_API } from '../lib/transport.mjs';
+import { answerProblem, databaseMessage, PLATFORM_API } from '../lib/transport.mjs';
 import { migrationBody } from '../make-wrapper.mjs';
 import { digestDifferences, readDigests, repoMigrations } from '../status.mjs';
 import { resetLocalDatabase } from '../../lib/local-stack.mjs';
@@ -70,9 +70,12 @@ export async function runSecretSql(ref, sql, { env = process.env, inspect, fetch
       method: 'POST', headers: { Authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ query: sql }),
     });
-  } catch { refuse('platform-unreachable', 'the platform could not be reached'); }
+  } catch { refuse('platform-unreachable', 'the platform could not be reached, or its answer was lost: the outcome is unknown; read the state before anything else, the file is never sent again'); }
   const text = await res.text().catch(() => '');
-  return { status: res.ok ? 0 : 1, stop: res.ok ? null : stopName(text), sentinel: sentinelOf(text) };
+  // A database error gives the check's name (stopName); any other refusal gives its cause (key refused,
+  // permission missing, not found, rate or server error), never the answer's body.
+  const stop = res.ok ? null : databaseMessage(text) !== null ? stopName(text) : answerProblem({ status: res.status, text });
+  return { status: res.ok ? 0 : 1, stop, sentinel: sentinelOf(text) };
 }
 
 // ── N2: the build ─────────────────────────────────────────────────────────────

@@ -1,22 +1,30 @@
 // Transports (plan NCS-r3, release tools; WORKFLOWS « Guarded release wrapper »; security points 4 and 6).
 //
 //  * Database. A local stack: psql on the stack's own [db] port, after the local stack guard. A hosted
-//    project: `supabase db query --linked --project-ref <ref> -f <file>`, the transport of every release
-//    since migration 117, run from an empty folder so that no linked state of a checkout is read, with
-//    the pinned CLI and the Supabase token from the environment (never on the command line). Reads run
-//    in a read-only transaction; a wrapper file holds its own transaction.
+//    project: Supabase's query interface, called directly over HTTPS with the Supabase token from the
+//    environment (never on a command line), one request per file, sent once (plan, « Implementation
+//    record — hosted database transport », 2026-12-26: the plan named `supabase db query --linked`, whose
+//    first hosted use stopped before any read). Reads go to the READ-ONLY form, which the platform runs as
+//    its read-only role; before the first read the transport proves that role (bypasses row security,
+//    reads every table, starts every transaction read-only), so that a read can never return less than the
+//    database holds without stopping. Each read file keeps its own `set transaction read only;`. A read
+//    that must decrypt the vault (the proof's facts) goes to the general form with `read_only: true`.
+//    Writes (a wrapper, a step file) go to the general form with exactly the body the pinned CLI sends
+//    (`{"query": …}`); a file holds its own transaction.
 //  * Platform (Supabase's interface): reads of the project list, the receipt function's version and the
 //    four Auth templates; one write, the function's deployment (U9), through the pinned CLI.
 //  * Hosting (Vercel): READS ONLY. The request function refuses any method but GET (security point 6:
 //    the hosting offers no read-only token, so the limit is the scripts' own).
 //  * Web: anonymous GETs of a centre's public address.
 // No transport prints, logs or returns a token or a secret value: responses are cut down to the fields
-// the scripts compare (names, versions, states, fingerprints) as soon as they arrive.
+// the scripts compare (names, versions, states, fingerprints) as soon as they arrive. A refusal names its
+// cause (the answer's status class, a database error's SQLSTATE) and never quotes a platform answer.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { refuse, REPO_ROOT } from './register.mjs';
 import { assertPinnedCli, parseTarget, resolveLocal } from './target.mjs';
 
@@ -29,8 +37,9 @@ function withPrivateFile(text, fn) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-// The rows a hosted `db query` prints. The shape is not proven on a hosted project yet (first use: gate
-// G2); anything but a list of rows is refused, so a change of shape stops instead of being misread.
+// The rows a hosted query returns: the documented answer is 201 with a JSON array of row objects (the
+// last statement's rows). Anything but a list of rows is refused, so a change of shape stops instead of
+// being misread.
 export function parseRemoteRows(stdout) {
   let parsed;
   try { parsed = JSON.parse(String(stdout).trim()); } catch { refuse('transport-output', 'the hosted query output is not JSON'); }
@@ -45,23 +54,115 @@ const lastValue = rows => {
   return value === null || value === undefined ? '' : String(value);
 };
 
+// ── Hosted database requests ──────────────────────────────────────────────────
+// The three forms, and nothing else (tested: a read can leave only through the read-only form).
+//   read   POST /v1/projects/{ref}/database/query/read-only  « Run a sql query as supabase_read_only_user »
+//   vault  POST /v1/projects/{ref}/database/query  {query, read_only: true}: the read of the proof's facts,
+//          which decrypts two vault entries (the read-only role may not decrypt: shown on a local stack)
+//   write  POST /v1/projects/{ref}/database/query  {query}: the request of the pinned CLI's `db query --linked`
+export const QUERY_FORMS = Object.freeze({
+  read: Object.freeze({ suffix: '/database/query/read-only', body: sql => ({ query: sql }) }),
+  vault: Object.freeze({ suffix: '/database/query', body: sql => ({ query: sql, read_only: true }) }),
+  write: Object.freeze({ suffix: '/database/query', body: sql => ({ query: sql }) }),
+});
+export function queryRequest(ref, form, sql) {
+  const f = QUERY_FORMS[form];
+  if (!f) refuse('transport-form', 'not a form of the query interface');
+  const target = parseTarget(ref);
+  if (target.kind !== 'remote') refuse('platform-local', `${target.label}: the query interface is for hosted projects only`);
+  if (form !== 'write' && !firstStatementReadOnly(sql)) refuse('transport-read-form', 'a read starts with « set transaction read only; »');
+  return { method: 'POST', path: `/v1/projects/${target.ref}${f.suffix}`, body: JSON.stringify(f.body(sql)) };
+}
+const firstStatementReadOnly = sql => /^\s*set transaction read only;/.test(String(sql).replace(/^(\s*--[^\n]*\n)+/, ''));
+
+// The role the read-only form runs as, proved before the first read of a transport. A role that does not
+// bypass row security, or does not read every table, would see a mark-less, account-less database with no
+// scheduled job (shown on a local stack) without any error: such a role stops the tools here.
+export const ROLE_SQL = `set transaction read only;
+select json_build_object('role', current_user,
+  'bypass_rls', (select rolbypassrls from pg_catalog.pg_roles where rolname = current_user),
+  'read_all', pg_catalog.pg_has_role(current_user, 'pg_read_all_data', 'MEMBER'),
+  'starts_read_only', pg_catalog.current_setting('default_transaction_read_only'),
+  'read_only', pg_catalog.current_setting('transaction_read_only'))::text;`;
+export const READ_ROLE = 'supabase_read_only_user';
+export function checkReadRole(raw) {
+  let r;
+  try { r = JSON.parse(raw); } catch { refuse('read-role', 'the role of the read-only form could not be read'); }
+  const wrong = [];
+  if (r?.role !== READ_ROLE) wrong.push(`it runs as ${/^[a-z_][a-z0-9_]{0,62}$/.test(String(r?.role)) ? r.role : 'another role'}, not ${READ_ROLE}`);
+  if (r?.bypass_rls !== true) wrong.push('it does not bypass row security (rows would be hidden)');
+  if (r?.read_all !== true) wrong.push('it does not read every table (pg_read_all_data)');
+  if (r?.starts_read_only !== 'on') wrong.push('it does not start every transaction read-only');
+  if (r?.read_only !== 'on') wrong.push('the read did not run in one read-only transaction');
+  if (wrong.length) refuse('read-role', `the read-only form cannot be trusted for the tools' reads: ${wrong.join('; ')}`);
+  return r;
+}
+
+// A database error in an answer: its SQLSTATE always, its first line only for classes whose messages hold
+// object names and never a value (syntax and access rules, read-only transaction, unsupported feature,
+// cancellation and resources). Every other class gives the SQLSTATE alone.
+const NAMES_ONLY = /^(42|25|0A|57|53|54|3D|3F)/;
+export function databaseMessage(text) {
+  let message = null;
+  try { const body = JSON.parse(String(text)); if (typeof body?.message === 'string') message = body.message; } catch { /* not JSON */ }
+  return message !== null && /ERROR:/.test(message) ? message : null;
+}
+export function databaseError(text) {
+  const message = databaseMessage(text);
+  if (message === null) return null;
+  const m = /ERROR:\s+([0-9A-Z]{5}):\s*([^\n]*)/.exec(message);
+  if (!m) return { sqlstate: null, line: null };
+  return { sqlstate: m[1], line: NAMES_ONLY.test(m[1]) ? m[2].replace(/\$[A-Za-z0-9_]*\$.*$/, '').slice(0, 120).trim() : null };
+}
+// Why a request did not give a usable answer: never a body, never a token.
+export function answerProblem(answer) {
+  if (!answer || typeof answer !== 'object') return 'no answer came back (the outcome is unknown)';
+  if (answer.failure === 'unreachable') return `the platform could not be reached (${answer.detail || 'nothing was sent'})`;
+  if (answer.failure) return `no complete answer came back (${answer.detail || 'connection lost'}); the outcome is unknown`;
+  const s = answer.status;
+  if (s === 201) return null;
+  if (s === 401) return 'the key was refused (401): the token is not accepted';
+  if (s === 403) return 'a permission is missing (403): the token lacks the permission this request needs';
+  if (s === 404) return 'not found (404): no project with this reference is reached with this token';
+  if (s === 429) return 'rate limited (429): wait, then run the command again';
+  const db = databaseError(answer.text);
+  if (db) return `the database refused it (${s}): ${db.sqlstate ? `SQLSTATE ${db.sqlstate}${db.line ? ` (${db.line})` : ''}` : 'no SQLSTATE in the answer'}`;
+  if (s >= 500) return `a server error (${s})`;
+  if (s >= 200 && s < 300) return `an unexpected success status (${s}, the interface answers 201)`;
+  return `the request was refused (${s})`;
+}
+
+// The request itself: a child process (lib/platform-request.mjs) sends it once and answers on standard
+// output. The token goes in the child's environment only.
+const SENDER = fileURLToPath(new URL('./platform-request.mjs', import.meta.url));
+export function postOnce(req, token, { env = process.env, timeoutMs = 600000 } = {}) {
+  const childEnv = { SUPABASE_ACCESS_TOKEN: token };
+  if (env.NODE_EXTRA_CA_CERTS) childEnv.NODE_EXTRA_CA_CERTS = env.NODE_EXTRA_CA_CERTS;
+  const r = spawnSync(process.execPath, [SENDER], {
+    input: JSON.stringify({ url: `${PLATFORM_API}${req.path}`, body: req.body, timeoutMs: timeoutMs - 30000 }),
+    encoding: 'utf8', env: childEnv, maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs,
+  });
+  if (r.error || r.status !== 0) return { failure: 'lost', detail: r.error?.code === 'ETIMEDOUT' ? 'timeout' : 'the request process stopped' };
+  try { return JSON.parse(String(r.stdout).trim().split('\n').at(-1)); } catch { return { failure: 'lost', detail: 'the request process gave no answer' }; }
+}
+
 // ── Database ──────────────────────────────────────────────────────────────────
-export function databaseTransport(ref, { env = process.env, inspect, cli } = {}) {
+export function databaseTransport(ref, { env = process.env, inspect, post } = {}) {
   const target = parseTarget(ref);
   if (target.kind === 'local') {
     const stack = resolveLocal(target, { env, inspect });
     const base = ['-X', '-qAt', '-h', '127.0.0.1', '-p', stack.dbPort, '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
     const penv = { ...env, PGPASSWORD: 'postgres', PGOPTIONS: '' };
     const psql = (args, file) => spawnSync('psql', [...base, ...args, '-f', file], { encoding: 'utf8', env: penv, maxBuffer: 64 * 1024 * 1024, timeout: 600000 });
+    const read = sql => withPrivateFile(sql, file => {
+      const r = psql(['-1'], file);
+      if (r.status !== 0) refuse('read-failed', `a read on ${target.label} failed: ${String(r.stderr).split('\n').find(l => /ERROR/.test(l)) || 'psql error'}`);
+      return String(r.stdout).trim().split('\n').at(-1) ?? '';
+    });
     return Object.freeze({
       kind: 'local', label: target.label, port: stack.dbPort,
-      read(sql) {
-        return withPrivateFile(sql, file => {
-          const r = psql(['-1'], file);
-          if (r.status !== 0) refuse('read-failed', `a read on ${target.label} failed: ${String(r.stderr).split('\n').find(l => /ERROR/.test(l)) || 'psql error'}`);
-          return String(r.stdout).trim().split('\n').at(-1) ?? '';
-        });
-      },
+      read,
+      readVault: read,
       run(text) {
         return withPrivateFile(text, file => {
           const r = psql([], file);
@@ -70,30 +171,36 @@ export function databaseTransport(ref, { env = process.env, inspect, cli } = {})
       },
     });
   }
-  const run = cli || ((args, options) => spawnSync('supabase', args, options));
-  const call = file => {
-    assertPinnedCli();
-    const empty = mkdtempSync(join(tmpdir(), 'centres-nolink-'));
-    try {
-      return run(['db', 'query', '--linked', '--project-ref', target.ref, '--workdir', empty, '--output-format', 'json', '-f', file],
-        { encoding: 'utf8', env: { ...env, SUPABASE_TELEMETRY_DISABLED: '1' }, cwd: empty, maxBuffer: 64 * 1024 * 1024, timeout: 600000 });
-    } finally { rmSync(empty, { recursive: true, force: true }); }
-  };
   if (!env.SUPABASE_ACCESS_TOKEN) refuse('token-missing', 'SUPABASE_ACCESS_TOKEN is not set for the hosted project');
+  const send = post || ((req, token) => postOnce(req, token, { env }));
+  const ask = (form, sql) => send(queryRequest(target.ref, form, sql), env.SUPABASE_ACCESS_TOKEN);
+  // A read: one request, a usable answer, at least one row (every read of the tools selects one row; an
+  // empty answer would read as « nothing there »).
+  const readAs = (form, sql) => {
+    const answer = ask(form, sql);
+    const problem = answerProblem(answer);
+    if (problem) refuse('read-failed', `a read on ${target.label} failed: ${problem}`);
+    const rows = parseRemoteRows(answer.text);
+    if (rows.length === 0) refuse('read-empty', `a read on ${target.label} returned no row (every read of the tools returns one)`);
+    return lastValue(rows).trim();
+  };
+  let roleProved = false;
+  const read = sql => {
+    if (!roleProved) { checkReadRole(readAs('read', ROLE_SQL)); roleProved = true; }
+    return readAs('read', sql);
+  };
   return Object.freeze({
     kind: 'remote', label: target.label, ref: target.ref,
-    read(sql) {
-      return withPrivateFile(sql, file => {
-        const r = call(file);
-        if (r.status !== 0) refuse('read-failed', `a read on ${target.label} failed`);
-        return lastValue(parseRemoteRows(r.stdout)).trim();
-      });
-    },
+    read,
+    readVault: sql => readAs('vault', sql),
+    // A write: sent once. Its answer feeds the callers' matchers (the sentinel, the guard's name, the first
+    // error line) through stderr; a lost answer is reported as such and the caller never sends it again.
     run(text) {
-      return withPrivateFile(text, file => {
-        const r = call(file);
-        return { status: r.status, stdout: String(r.stdout ?? ''), stderr: String(r.stderr ?? '') };
-      });
+      const answer = ask('write', text);
+      const problem = answerProblem(answer);
+      if (!problem) return { status: 0, stdout: String(answer.text ?? ''), stderr: '' };
+      const message = answer.failure ? null : databaseMessage(answer.text);
+      return { status: 1, stdout: '', stderr: message === null ? `ERROR:  platform: ${problem}\n` : `platform: the database refused it (${answer.status})\n${message}\n` };
     },
   });
 }

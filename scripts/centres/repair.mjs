@@ -134,7 +134,7 @@ export async function main(argv, opts = {}) {
   if (real.status !== 0) refuse('step-failed', `the vault write failed (${real.stop})`);
   io.log(`DONE  ${centre.key}: the vault holds the function address and the new call token`);
   // The proof's platform part (and R16 for the vault).
-  const f = JSON.parse(t.db.read(factsSql({ reference, vaultNeedle: ownNeedle(centre) })));
+  const f = JSON.parse(t.db.readVault(factsSql({ reference, vaultNeedle: ownNeedle(centre) })));
   const r16 = requirementChecks(f, { sheet: { modules: [], opening_hours: {}, identity: {}, logo: {}, receipt: {}, programmes: [], age_bands: [], terms: [] }, reference, jobs: observeDatabase(t.db).jobs }).find(c => c.name === 'R16');
   if (!r16.ok) { io.log(`FAIL  ${centre.key}: R16: ${r16.what}`); return 4; }
   io.log(`OK    ${centre.key}: R16: ${r16.what}`);
