@@ -404,6 +404,21 @@ async function cmdApply(loaded, ctx) {
   const completions = new Map();
   const code = await cmdCheck(loaded, { ...ctx, completions });
   if (code) return code;
+  // Every centre upgraded earlier and at least one record to complete (the stop came on the last, or only,
+  // centre): nothing is sent to any centre, so no backup or rehearsal is needed; the proven records are
+  // written and the run points to verify. With nothing to complete, the refusal below stays as it was.
+  if (loaded.order.every(c => loaded.upgraded.includes(c.key)) && completions.size) {
+    io.log('U2–U3 not needed: every centre was upgraded earlier and nothing is sent to any of them');
+    for (const centre of loaded.order) {
+      io.log(`SKIP  ${centre.key}: upgraded earlier (proved at U0); nothing is sent to it`);
+      if (completions.has(centre.key)) {
+        writeState(dir, completions.get(centre.key));
+        io.log(`RECORD ${centre.key}: its earlier apply stopped before the state record; the record of ${loaded.approval.release} is written now (local file only)`);
+      }
+    }
+    io.log(`U4–U6: nothing applied; ${completions.size} state record(s) completed (${[...completions.keys()].join(', ')}); every centre was upgraded earlier. Next: verify (U7), then the merge as the approval says.`);
+    return 0;
+  }
   for (const line of checkBackup(loaded, { now: ctx.now })) io.log(`U2 ${line}`);
   if (!readRehearsal(dir, loaded.wrapper.sha256)) refuse('rehearsal-missing', 'U3: this wrapper pair has not been rehearsed on a private local stack');
   if (loaded.order.every(c => loaded.upgraded.includes(c.key))) refuse('approval-upgraded', 'every centre is named as upgraded: nothing to apply (run verify)');
@@ -455,7 +470,7 @@ async function cmdApply(loaded, ctx) {
     io.log(`APPLY ${centre.key}: at ${version}, nine digests equal the clean build; state record written`);
   }
   const skipped = done.filter(k => loaded.upgraded.includes(k));
-  io.log(`U4–U6 done on ${done.length} centre(s): ${done.join(', ')}${skipped.length ? ` (${skipped.join(', ')} upgraded earlier, not written to)` : ''}. Next: verify (U7), then the merge as the approval says.`);
+  io.log(`U4–U6 done on ${done.length} centre(s): ${done.join(', ')}${skipped.length ? ` (${skipped.join(', ')} upgraded earlier, not written to)` : ''}${completions.size ? `; state record completed for ${[...completions.keys()].join(', ')}` : ''}. Next: verify (U7), then the merge as the approval says.`);
   return 0;
 }
 

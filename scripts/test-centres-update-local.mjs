@@ -737,6 +737,49 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   assert.ok(verK.io.text().includes(`U7: every centre at ${NEXT}, no difference`));
   pass('L10 an apply stopped between its commit and its state record: check reports it and writes nothing; refused with no record, an altered old record, old digests not the clean build before, a record of another release, a digest that differs, a changed mark, another text; apply writes the record (nothing run on the centre) and continues to c01; verify passes');
 
+  // ── L11 the stop on the last centre, and in a fleet of one ───────────────────
+  // Every centre is then named as upgraded: apply only completes the proven record(s), sends nothing to
+  // any centre, and a second apply is refused as « nothing to apply ».
+  const stopOn = key => {
+    const text = W.renderWrapper(W.loadWrapper(WRAP).apply, key);
+    return c => { const real = db(KEYS.indexOf(c.key)); return { db: { ...real, run: t => { const r = real.run(t); if (t === text) throw new Error(`KILLED after the commit on ${key}`); return r; } }, platform: null, hosting: null, web: null }; };
+  };
+  const spyAll = runs => c => { const real = db(KEYS.indexOf(c.key)); return { db: { ...real, run: t => { runs.push(`${c.key}:${t.slice(0, 30)}`); return real.run(t); } }, platform: null, hosting: null, web: null }; };
+  async function stoppedLast({ register, keys, label, apFirst, apAll }) {
+    const idx = keys.map(k => KEYS.indexOf(k));
+    await freshStacks(idx, Object.fromEntries(idx.map(i => [i, KEYS[i]])));
+    for (const k of KEYS) rmSync(join(STATE, `${k}.state.json`), { force: true });
+    for (const k of keys) assert.equal((await status(['baseline', '--centre', k, '--reference-file', PRE], register)).code, 0, `${label}: baseline ${k}`);
+    const last = keys.at(-1);
+    const oldLast = readFileSync(join(STATE, `${last}.state.json`), 'utf8');
+    await assert.rejects(update(['apply', '--approval', apFirst], register, recIo(), { makeTransports: stopOn(last) }), /KILLED after the commit/);
+    const at = Object.fromEntries(idx.map(i => [KEYS[i], where(i, post, `${label}: ${KEYS[i]} at the new ceiling`)]));
+    assert.equal(readFileSync(join(STATE, `${last}.state.json`), 'utf8'), oldLast, `${label}: the last centre's record is the one before`);
+    const runs = [];
+    const ck = await update(['check', '--approval', apAll], register, recIo(), { makeTransports: spyAll(runs) });
+    assert.equal(ck.code, 0, ck.io.text());
+    assert.match(ck.io.text(), new RegExp(`OK    ${last}: upgraded earlier, its apply stopped before the state record`));
+    assert.equal(readFileSync(join(STATE, `${last}.state.json`), 'utf8'), oldLast, `${label}: check writes nothing`);
+    const ap = await update(['apply', '--approval', apAll], register, recIo(), { makeTransports: spyAll(runs) });
+    assert.equal(ap.code, 0, ap.io.text());
+    const t = ap.io.text();
+    assert.ok(t.includes('U2–U3 not needed: every centre was upgraded earlier and nothing is sent to any of them'), t);
+    assert.ok(!/^U2 |^DRY|^APPLY|confirm the apply/m.test(t), `${label}: no backup line, dry run, apply or typed key`);
+    assert.ok(t.includes(`RECORD ${last}: its earlier apply stopped before the state record`));
+    assert.ok(t.includes(`U4–U6: nothing applied; 1 state record(s) completed (${last}); every centre was upgraded earlier. Next: verify (U7)`));
+    assert.deepEqual(runs, [], `${label}: nothing was run on any centre`);
+    for (const i of idx) assert.deepEqual(observe(i), at[KEYS[i]], `${label}: ${KEYS[i]} not written to`);
+    assert.equal(JSON.parse(readFileSync(join(STATE, `${last}.state.json`), 'utf8')).step, `update:${RELEASE}`);
+    const ver = await update(['verify', '--approval', apAll], register);
+    assert.equal(ver.code, 0, ver.io.text());
+    assert.ok(ver.io.text().includes(`U7: every centre at ${NEXT}, no difference`));
+    await refused(() => update(['apply', '--approval', apAll], register), 'approval-upgraded', `${label}: a second apply, nothing to apply`);
+  }
+  await stoppedLast({ register: REG1, keys: KEYS, label: 'the last of three', apFirst: ap, apAll: approval({ upgraded: ['demo', 'home', 'c01'] }) });
+  const REG_ONE = priv('register-one.json', { version: 1, centres: [line('home', B, 'home')] });
+  await stoppedLast({ register: REG_ONE, keys: ['home'], label: 'a fleet of one', apFirst: approval({ centres: ['home'] }), apAll: approval({ centres: ['home'], upgraded: ['home'] }) });
+  pass('L11 a stop on the last of three centres, and in a fleet of one: check reports it and writes nothing; apply completes the record with no backup line, dry run, apply or typed key and nothing run on any centre; verify passes; a second apply is refused as nothing to apply');
+
   // ── Nothing secret anywhere ─────────────────────────────────────────────────
   const files = readdirSync(STATE, { recursive: true }).map(f => join(STATE, f)).filter(f => f.endsWith('.json'));
   for (const f of files) {

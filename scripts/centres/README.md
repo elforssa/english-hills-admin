@@ -180,10 +180,15 @@ the centre by hand: **do not** run the wrapper again, edit or delete its state r
 4. `apply` repeats that proof, skips the centre (nothing is sent to it), writes the state record the
    stopped apply would have written (keeping the function, Auth and hosting fields) and goes on with the
    centres still at the previous ceiling. `verify` (U7) then passes.
+5. If the stop came on the last centre of the order, or the fleet has one centre, the approval names every
+   centre in `upgraded`. `apply` then sends nothing to any centre, needs no backup or rehearsal (it says
+   « U2–U3 not needed »), writes the proven record(s), and ends with « nothing applied; … state record(s)
+   completed », pointing to `verify`. With no record to complete, such an approval is refused as before
+   (`approval-upgraded`, « nothing to apply »).
 
 Any other case stays refused at U0: no state record, a record of another release or ceiling, a record that
 differs in any field, a digest that differs from the clean build after, a mark that changed, or another text
-of the migration (`continue-text-differs`, the restore route). Tested in L10 of `test-centres-update-local`.
+of the migration (`continue-text-differs`, the restore route). Tested in L10 and L11 of `test-centres-update-local`.
 
 ### Backup records
 
