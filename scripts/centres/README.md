@@ -5,9 +5,10 @@ Tools of plan [NCS-r3](../../docs/architecture/plans/new-centre-scripts.md), pul
 Supabase project and one hosting project per centre, every centre at the same migration ceiling, one
 release reaching every centre, database first. `centres new` and `centres repair` come with pull request 3.
 
-Nothing here has been run against a hosted project. The first hosted use is a gate of the plan, with its
-own approval; until then the hosted transports are built from the suppliers' documentation and tested with
-recorded answers only (see « Not proven on a hosted project » below).
+One hosted run so far: the owner's `status.mjs baseline --centre home` of 2026-12-26 (gate G2), which stopped
+at its first database read with the transport of the time (see « Not proven on a hosted project » below). The
+hosted transports are built from the suppliers' documentation and tested with recorded answers, and the reads
+also as the platform's read-only role on a private local stack.
 
 ## Files
 
@@ -20,6 +21,7 @@ recorded answers only (see « Not proven on a hosted project » below).
 | `lib/register.mjs`, `lib/state.mjs` | The register and the state records, both in the private folder |
 | `lib/target.mjs` | The target guard: local and hosted names, the local stack guard, the pinned CLI, the token's reach, the mark, the typed key |
 | `lib/transport.mjs` | The database, platform, hosting (reads only) and web transports |
+| `lib/platform-request.mjs` | The one HTTPS request of a hosted database read or write, sent once from a child process (the token in its environment only) |
 | `schema/*.json` | The forms of the register and of a state record, and a synthetic example register |
 
 ## The private folder
@@ -45,26 +47,57 @@ Review note 3 of the plan. Each token is created for the run, given an expiry an
 
 | Command | Supabase | Hosting | Other |
 | --- | --- | --- | --- |
-| `centres status` | `SUPABASE_ACCESS_TOKEN`, required and read: one token limited to the projects of the centres given (all `live` and `setup` centres when none is named). Refused if it reaches any other project | `CENTRES_HOSTING_TOKEN_<KEY>`, required and read: one token per centre, limited to that centre's hosting project. Refused if it reaches another project | None |
-| `centres update check`, `apply`, `verify` | `SUPABASE_ACCESS_TOKEN`, required and read: the same token, limited to the projects of **the centres named in the approval**. Refused with « the token reaches a project that is not one of the centres named in the approval » | `CENTRES_HOSTING_TOKEN_<KEY>`, required and read: U0 and U7 run the whole check of `status` on each centre, hosting settings, deployments and branch rule included; without it the command stops (`token-missing`) | — |
-| `centres update after-merge` | `SUPABASE_ACCESS_TOKEN`, required and read: as `verify` | `CENTRES_HOSTING_TOKEN_<KEY>`, required and read: the production deployment of the merged commit, and the checks of `status` | — |
-| `centres update function` | `SUPABASE_ACCESS_TOKEN`, required and read: as `check`; the deployment itself goes through the pinned CLI with the same token | `CENTRES_HOSTING_TOKEN_<KEY>`, required, not read: each centre's transports are built with it (`token-missing` without it), and U9 sends no hosting request | — |
+| `centres status` | `SUPABASE_ACCESS_TOKEN`, required and read: one token limited to the projects of the centres given (all `live` and `setup` centres when none is named). Refused if it reaches any other project. Permissions, all **Read only**: Projects (account-wide), Database, Edge Functions, Auth config | `CENTRES_HOSTING_TOKEN_<KEY>`, required and read: one token per centre, limited to that centre's hosting project. Refused if it reaches another project | None |
+| `centres update check`, `apply`, `verify` | `SUPABASE_ACCESS_TOKEN`, required and read: the same token, limited to the projects of **the centres named in the approval**. Refused with « the token reaches a project that is not one of the centres named in the approval ». Permissions: as `status`; `apply` also **Database: Read and write** (the wrapper) | `CENTRES_HOSTING_TOKEN_<KEY>`, required and read: U0 and U7 run the whole check of `status` on each centre, hosting settings, deployments and branch rule included; without it the command stops (`token-missing`) | — |
+| `centres update after-merge` | `SUPABASE_ACCESS_TOKEN`, required and read: as `verify`. Permissions: as `status` | `CENTRES_HOSTING_TOKEN_<KEY>`, required and read: the production deployment of the merged commit, and the checks of `status` | — |
+| `centres update function` | `SUPABASE_ACCESS_TOKEN`, required and read: as `check`; the deployment itself goes through the pinned CLI with the same token. Permissions: as `status`, plus **Edge Functions: Read and write** (see the CLI's token check below) | `CENTRES_HOSTING_TOKEN_<KEY>`, required, not read: each centre's transports are built with it (`token-missing` without it), and U9 sends no hosting request | — |
 | `centres update rehearse` | None: a private local stack only | None | — |
-| `centres new` | `SUPABASE_ACCESS_TOKEN`, required and read: one token limited to **the new centre's project only**; every platform write checks first that it reaches no other project (`token-reach`) | `CENTRES_HOSTING_TOKEN_<KEY>`, required and read: limited to the new centre's hosting project; N8 checks its settings, N10 and N11 read its technical and own addresses, the seal records its setting names; without it the steps stop (`token-missing`) | After N7 the owner enters the function's e-mail key and sending address; the scripts never see them |
-| `centres repair` | `SUPABASE_ACCESS_TOKEN`, required and read: limited to the repaired centre's project only, checked before the Auth and API settings, the function and its secret (`token-reach`) | `CENTRES_HOSTING_TOKEN_<KEY>`, required, not read: the centre's transports are built with it (`token-missing` without it), and the repair sends no hosting request | — |
+| `centres new` | `SUPABASE_ACCESS_TOKEN`, required and read: one token limited to **the new centre's project only**; every platform write checks first that it reaches no other project (`token-reach`). Permissions: Projects (account-wide) Read only; **Read and write** on Database, Edge Functions, Edge function secrets, Auth config, Data API config and Project settings (Supabase's table puts the Auth settings' update under Auth config and Project settings) | `CENTRES_HOSTING_TOKEN_<KEY>`, required and read: limited to the new centre's hosting project; N8 checks its settings, N10 and N11 read its technical and own addresses, the seal records its setting names; without it the steps stop (`token-missing`) | After N7 the owner enters the function's e-mail key and sending address; the scripts never see them |
+| `centres repair` | `SUPABASE_ACCESS_TOKEN`, required and read: limited to the repaired centre's project only, checked before the Auth and API settings, the function and its secret (`token-reach`). Permissions: as `centres new` | `CENTRES_HOSTING_TOKEN_<KEY>`, required, not read: the centre's transports are built with it (`token-missing` without it), and the repair sends no hosting request | — |
 
 A centre on a local stack needs no token at all. The list above is also in the code
 (`COMMAND_CREDENTIALS` in `status.mjs`), and `test-centres-tools` fails if this table and that list differ.
 
-Supabase's scoped tokens: `supabase.com/docs/guides/platform/personal-access-tokens` (read 2026-12-23)
-says an access token can be limited to chosen projects; it does not say on which plans, nor how mature the
-feature is. If the platform or a command of the pinned CLI refuses such a token, that is stop condition 7
+Supabase's scoped tokens: `supabase.com/docs/guides/platform/personal-access-tokens` (read 2026-12-23 and
+2026-12-26) says an access token can be limited to chosen projects and permissions, and that tokens created
+with a scope start with `sbp_fc`; it does not say on which plans, nor how mature the feature is. The
+permissions above are taken from that page's table (read 2026-12-26): « Read only query » and « Run a query »
+are listed under Database, Read only; « Run a query » also under Read and write. Only the `status` set has met
+a hosted project (2026-12-26: its project list passed; nothing after it was reached). Which permission the
+general query form needs for a write is not proven: give Database Read and write to the commands that write. If the platform or a command of the pinned CLI refuses such a token, that is stop condition 7
 or 8 of the plan: stop and report, never use a wider token. The hosting offers a project scope and no
 read-only token (`vercel.com/docs/accounts/access-tokens`, read 2026-12-23): the limit to reads is the
 scripts' own, and a test fails if the hosting transport sends anything but `GET`.
 
-The Supabase CLI must be version `2.121.0` (risk 8). Every hosted call names the project reference
-explicitly and runs from an empty folder, so no linked state of a checkout is ever read.
+The Supabase CLI must be version `2.121.0` (risk 8). Since 2026-12-26 it carries only the function's
+deployment (U9, N7, repair); the database reads and writes go straight to Supabase's query interface (see
+« The hosted database transport » below). The CLI's deployment names the project reference explicitly; the
+CLI refuses on the computer any token that does not match `^sbp_(oauth_|v0_)?[a-f0-9]{40}$` (its source at
+tag v2.121.0, `apps/cli/src/auth/access-token.ts`), so a scoped token of another length or form may be refused
+by `functions deploy` before any request: unproven, stop condition 8 if it happens.
+
+## The hosted database transport
+
+Plan record « Implementation record — hosted database transport » (2026-12-26). A hosted project is reached
+over HTTPS, one request per file, sent once by a child process (`lib/platform-request.mjs`):
+
+| Use | Request | Runs as |
+| --- | --- | --- |
+| Every read (`status`, `update`, `new`, `repair`, the proof's snapshot) | `POST /v1/projects/{ref}/database/query/read-only`, body `{"query": <file>}` | `supabase_read_only_user` (« Run a sql query as supabase_read_only_user », Supabase's API description): reads every table through `pg_read_all_data`, bypasses row security, starts every transaction read-only |
+| The proof's facts (decrypts two vault entries) | `POST /v1/projects/{ref}/database/query`, body `{"query": <file>, "read_only": true}` | not documented; the file's own `set transaction read only;` stays |
+| Every write (wrappers, step files, the proof's cancelled transaction) | `POST /v1/projects/{ref}/database/query`, body `{"query": <file>}` — the request of the pinned CLI's `db query --linked` | `postgres`, as in the releases since 117 |
+
+- Each read file starts with `set transaction read only;` (refused otherwise, before anything is sent).
+- Before its first read, each hosted transport proves the role: `supabase_read_only_user`, bypassing row
+  security, member of `pg_read_all_data`, starting read-only, the read in one read-only transaction. A
+  read-all role without the bypass reads a centre without mark, account or job **and no error** (shown on a
+  local stack), so any other answer stops the command (`read-role`).
+- An answer other than 201 with a list of rows, or an empty list, stops the read. A refusal names its cause:
+  key refused (401), permission missing (403), not found (404), rate limited (429), server error (5xx), a
+  database error's SQLSTATE (with its first line only for classes whose messages hold names, never values),
+  an unreadable answer, or no complete answer. It never quotes a token or an answer body.
+- A write whose answer is lost after sending (timeout, connection cut, interrupted answer) is reported as
+  « the outcome is unknown » and is never sent again; the command reads the centre's state and stops.
 
 Local stacks: `HILLS_LOCAL_STACK` names this session's stacks (one, or several separated by commas), and
 `CENTRES_LOCAL_ROOTS` lists the folders (separated by `:`) whose `supabase/config.toml` carries their
@@ -243,7 +276,21 @@ node scripts/test-centres-tools.mjs
 
 No database, no network: the register, state records, target guard, transports (recorded shapes, hosting
 reads only), the wrapper for migration 150 against WORKFLOWS statement by statement, the digest files, the
-option lists, and a scan for references, addresses, keys and names.
+option lists, and a scan for references, addresses, keys and names. `npm run test:centres-tools` also runs
+`scripts/test-centres-transport.mjs`: the hosted database transport against recorded answers (success,
+several statements, 401, 403, 404, 429, 5xx, database errors, a non-JSON body, an empty result, an interrupted
+connection, a lost answer, the role proof, `runSecretSql`), and a read can leave only through the read-only
+form.
+
+```bash
+CENTRES_TEST_START_STACKS=ncsro HILLS_LOCAL_STACK=ncsro npm run test:centres-read-role-local
+```
+
+One database-only stack of its own (ports 258xx), started and removed (or given with `CENTRES_TEST_ROOTS`).
+Every read of the tools through the hosted read path, run as `supabase_read_only_user`, equals the read as
+`postgres` (the nine digests, the mark, the ledger, the jobs and the rest), also under an empty search path;
+the proof's facts are refused loudly by that role and equal through the vault form; a role that would hide
+rows is stopped before any read. About half a minute.
 
 ```bash
 CENTRES_TEST_ROOTS=<a>:<b>:<c> HILLS_LOCAL_STACK=<a id>,<b id>,<c id> node scripts/test-centres-update-local.mjs
@@ -269,10 +316,27 @@ compared »), never as a pass, and `centres update` refuses to start; take its `
 
 ## Not proven on a hosted project
 
-- The output form of `supabase db query --linked --output-format json` (anything but a list of rows is
-  refused).
-- The platform paths and answers (`/v1/projects`, `/v1/projects/{ref}/functions/{slug}`,
-  `/v1/projects/{ref}/config/auth`) and the hosting paths (`/v9/projects`, `/v10/projects/{name}/env`,
-  `/v6/deployments`), taken from the suppliers' documentation.
-- Scoped Supabase tokens with the pinned CLI.
+What the first hosted run proved (2026-12-26, `status.mjs baseline --centre home`, token limited to the one
+project, Read only on Projects (account-wide), Database, Edge Functions and Auth config): the token's reach
+check (`GET /v1/projects` listed exactly that project). Its first database read, through the pinned CLI's
+`supabase db query --linked`, stopped with `read-failed` and no cause; nothing was written and nothing after
+it was reached. The cause is not proven. Two candidates were found in the CLI's source without contacting any
+project: its token-format check (scoped tokens start with `sbp_fc`), and a missing permission. The transport
+now in place no longer uses the CLI for the database and names the cause of any refusal.
+
+Still not proven:
+
+- The read-only form itself on a hosted project: that it accepts this token's permissions, runs as
+  `supabase_read_only_user` (the role proof stops the command otherwise), runs several statements of one
+  request in one transaction and answers 201 with the last statement's rows (an empty answer, or another
+  shape, stops the read).
+- The general form with `read_only: true` (the proof's facts) and the general form for writes with a scoped
+  token: never used with such a token. With a full-access token, the same request is the one every release
+  since 117 sent through the CLI.
+- The size limit of one request: the largest migration (about 230 kB) and its wrapper were sent through the
+  CLI the same way; no limit is documented.
+- The platform paths and answers (`/v1/projects/{ref}/functions/{slug}`, `/v1/projects/{ref}/config/auth`)
+  and the hosting paths (`/v9/projects`, `/v10/projects/{name}/env`, `/v6/deployments`), taken from the
+  suppliers' documentation.
+- Scoped Supabase tokens with the pinned CLI's `functions deploy` (its token-format check).
 - The digests of a hosted project against a clean local build (stop condition 2 of the plan).
