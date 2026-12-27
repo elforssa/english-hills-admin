@@ -709,6 +709,14 @@ jobs:
           CENTRES_TEST_START_STACKS: ncsci
           HILLS_LOCAL_STACK: ncscia,ncscib,ncscic
         run: npm run test:centres-update-local
+      # NCS-r3 hosted transport (2026-12-26): its own database-only stack (ports 258xx), started and removed
+      # by the test; every read of the tools as the platform's read-only role equals the read as postgres.
+      - name: Centre tools' reads as the platform's read-only role — nine digests and every read equal, the vault read refused loudly, a role hiding rows stopped (NCS-r3 hosted transport)
+        if: matrix.shard == 'sql-and-concurrency'
+        env:
+          CENTRES_TEST_START_STACKS: ncsro
+          HILLS_LOCAL_STACK: ncsro
+        run: npm run test:centres-read-role-local
       # Last in its shard: it keeps its synthetic director login after cleanup.
       - name: Competing payments and duplicate idempotency key race
         if: matrix.shard == 'sql-and-concurrency'

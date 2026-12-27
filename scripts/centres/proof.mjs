@@ -191,7 +191,8 @@ export async function runProof({ centre, t, sheet, sheetSha256, reference, ceili
   line(dd.length === 0, `nine digests equal a clean build at ${ceiling}${dd.length ? ` (${dd[0]})` : ''}`);
   // Database: facts
   const local = !t.platform;
-  const f = JSON.parse(db.read(factsSql({ reference, vaultNeedle: needle })));
+  // The facts decrypt two vault entries: the one read the read-only form cannot serve (transport.mjs).
+  const f = JSON.parse(db.readVault(factsSql({ reference, vaultNeedle: needle })));
   line(f.accounts === 1 && f.profiles.all === 1 && f.profiles.director === 1, 'exactly one account and one profile, a director');
   const busy = Object.entries(f.business).filter(([, n]) => n !== 0).map(([k]) => k);
   line(busy.length === 0, `zero business rows${busy.length ? ` (${busy.join(', ')})` : ''}`);

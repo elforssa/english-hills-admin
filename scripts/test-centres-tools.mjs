@@ -357,7 +357,7 @@ try {
   assert.deepEqual(uniq(optionsOf('scripts/centres/update.mjs')), ['--approval', '--commit', '--ignored', '--name-only', '--porcelain', '--slug', '--stack']);
   assert.deepEqual([...readFileSync(join(REPO_ROOT, 'scripts/centres/update.mjs'), 'utf8').matchAll(/'(--(?:ignored|name-only|porcelain))'/g)].length, 3, 'the git flags appear only in the source check');
   assert.deepEqual(uniq(optionsOf('scripts/centres/make-wrapper.mjs')), ['--expect', '--migration', '--migrations-dir', '--out', '--post', '--pre', '--probes', '--statement-timeout']);
-  assert.deepEqual(uniq(optionsOf('scripts/centres/lib/transport.mjs')), ['--linked', '--no-verify-jwt', '--output-format', '--project-ref', '--workdir'], 'the CLI is never called with --yes or a skip');
+  assert.deepEqual(uniq(optionsOf('scripts/centres/lib/transport.mjs')), ['--no-verify-jwt', '--project-ref', '--workdir'], 'the CLI is never called with --yes or a skip');
   for (const file of readdirSync(join(REPO_ROOT, 'scripts/centres'), { recursive: true }).filter(f => /\.(mjs|sql|json)$/.test(f))) {
     const text = readFileSync(join(REPO_ROOT, 'scripts/centres', file), 'utf8');
     assert.ok(!/--(yes|force|skip|no-dry|no-confirm|unsafe)\b|session_replication_role|disable\s+trigger|db\s+push|\bdecrypt=true/i.test(text), `${file}: no skip, no trigger switch, no db push, no decrypted value`);
