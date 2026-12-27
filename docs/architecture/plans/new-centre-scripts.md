@@ -1231,7 +1231,7 @@ On 2026-12-26 the owner ran the first hosted use of the tools (rest of gate G2),
 
 ## Implementation record — known trigger difference and follow-ups of #275 (2026-12-27)
 
-Tier 3, its own pull request ([#276](https://github.com/elforssa/english-hills-admin/pull/276)), from `main` at `f7e0fcf6` (#275 merged). No migration, no `src/`, no Edge Function, no change to the online module, no hosted request. The owner's decisions of 2026-12-27, as the coordinator recorded them: « Merge #275 », in answer to « Merge #275 and accept its three differences from the plan? »; « Yes, start it », in answer to « Start one follow-up fix for these remaining points? »; and, told to the owner: « Accept exactly these three rules as a known difference, and still stop for anything else. »
+Tier 3, its own pull request ([#276](https://github.com/elforssa/english-hills-admin/pull/276)), from `main` at `f7e0fcf6` (#275 merged). No migration, no `src/`, no Edge Function, no change to the online module, no hosted request. The owner's decisions of 2026-12-27, as the coordinator recorded them: « Merge #275 », in answer to « Merge #275 and accept its three differences from the plan? »; « Yes, start it », in answer to « Start one follow-up fix for these remaining points? ». The decision that « Yes, start it » answered was the coordinator's proposal to accept exactly these three rules as a known difference and still stop for anything else (corrected 2026-12-27 by #277: this record first gave the proposal as the owner's words).
 
 ### What happened
 
@@ -1312,3 +1312,67 @@ None. Two recorded platforms of existing tests gained a `deployCheck()` that pas
 ### Not verified
 
 - On a hosted project: the known difference accepted on its own line (shown on a local stack only); whether `authenticated` holds TRUNCATE on another storage table there; the vault form's role and its right to decrypt; typed answers other than text; `functions deploy` with the limited token; the write form with a limited token; the limits of one request. The owner's next run proves or refuses them.
+
+## Implementation record — the known difference on a centre of any kind (2026-12-27)
+
+Tier 3, its own pull request ([#277](https://github.com/elforssa/english-hills-admin/pull/277)), from `main` at `6d58feda` (#276 merged and deployed; the owner's read-only check of English Hills then ended with result 0 and saved its first state record). No migration, no `src/`, no `supabase/`, no Edge Function, no hosted request. The owner's decision of 2026-12-27, as the coordinator recorded it: asked « Accept the three storage rules on new centres too, and start that fix? », the owner answered « Yes, start it ». It approves the build only: no merge, no purchase, no creation of a centre, no Production access.
+
+### Why
+
+Whether a platform grants TRUNCATE on storage tables to `authenticated` depends on the platform, not on the centre: the hosted platform did when English Hills received 077, Verify's fresh stack does, the operator's local image of 2026-12-27 does not. A client or the demonstration centre built by `centres new` on a hosted project that grants it gets the three guards from 077, exactly as English Hills has them. With #276's rule (home only) such a build would have stopped at its first comparison after 077, although nothing was wrong. Decision (a) of #276 is replaced; (b), (c) and (d) stand.
+
+### The rule
+
+`scripts/centres/lib/known-differences.mjs` stays the one rule. What changed:
+
+- **`kinds` is every kind the register knows**: `home`, `demo`, `client`. The list stays, so that a centre without a kind, or with a kind the register does not know, is never accepted (its refusal names it: « accepted only for a centre of a known kind (home, demo, client) »). `knownAllowed` stays the one call every comparison makes.
+- **Nothing else of the rule changed**: exactly the three entries, each exact and enabled (`O`), all three or none, everything else of the trigger digest equal to the clean build, every other digest compared exactly, on its own line. A centre without them equals the clean build. One or two of them, one disabled or altered, a fourth table, another trigger, another digest's difference: a named difference, on every kind.
+- **The KNOWN line is printed wherever the rule accepts the three**: `status` and `baseline` (as before), `centres update` U0 and U7 (`fleetCheck` printed nothing for them before), U4 (as before), the build of `centres new` at its ceiling and at a resumption, its catch-up, and its proof (in the line « nine digests equal a clean build … apart from the known difference »).
+- **`centres new`'s catch-up keeps the form**: the form found before the catch-up is required after it (`catch-up-post`), as `centres update` does; the wrapper's R2_POST_DIGEST already refused another form.
+- **The wrapper is unchanged**: its digest blocks were never tied to the home centre (#276's review note 1); with this rule the text and the rule now say the same.
+
+### Where it is applied, and the test of each
+
+| Place of comparison | How the known difference is treated | Test |
+| --- | --- | --- |
+| `status`, `status baseline` (`checkCentre`) | accepted on every known kind, whole and exact; its own `KNOWN` line; unknown kind refused; an unguarded table is a drift | K2 (home, client, demo, unknown); R6 (home, client, demo, unknown, on a real catalogue); L12 (client, local stack) |
+| state record (baseline, seal, update) | the digest as read: a loss, a disabling or a change after the record is a drift, on every kind | K2 (lost, disabled, altered, each kind); R6 (each kind); L12 (disabled); Flow E (disabled after the seal) |
+| `centres update` U0 | as `status`, `KNOWN` line printed | L12 |
+| U3 rehearsal | a private clean build: plain equality (unchanged) | L2; L12 (its own rehearsal) |
+| U4–U6 | the form before the dry run required after the dry run and the apply | K3; L12 (a guard lost during the run stops the apply at R2_PRE_DIGEST and is reported « DIFFERS ») |
+| wrapper R2_PRE_DIGEST / R2_POST_DIGEST | unchanged: rendered from the module, not tied to a kind | K4; R6 |
+| « upgraded » completion | the record before computed with the three from the pre-image's entries, on any kind | K3; L12 (a client's apply stopped after its commit, completed) |
+| U7 `verify` | as `status` against the clean build after, `KNOWN` line printed | L12 |
+| `centres new` build (N2), at the ceiling | the centre's kind (a client): accepted, `KNOWN` line | Flow E |
+| build resumed at a stopped ceiling | before 077: no guard on either side, plain equality; after 077: the rule, two of three refused | Flow E (stopped before 077, and after 077) |
+| `catch-up` | accepted before and after; the form before required after; `KNOWN` line | Flow E |
+| the proof (N12) | accepted in its digest line, named | Flow E |
+| the seal and its state record | the record holds the digest as read, with the three | Flow E |
+
+On a stack whose platform grants TRUNCATE on the three tables (Verify's image), the clean build holds the three: the cases above then pass by plain equality and print no `KNOWN` line, and the tests check exactly that (Flow E and R6 read the form of the stack they run on; L12 first brings its stacks to the form without the grants and takes its own clean builds, wrapper and rehearsal from it).
+
+### Deviations from the plan's text (for the owner)
+
+1. **The known difference is accepted on every kind** (owner, 2026-12-27), not on the home centre only: a client or the demonstration centre built on a platform that grants TRUNCATE on the three storage tables holds the three guards and passes every comparison, on its own line.
+2. **`centres update` U0 and U7 print the `KNOWN` line**, as `status` does (they printed nothing for it before). One more output line; no decision changes.
+3. **`centres new`'s build, catch-up and proof print the known difference**, and the catch-up refuses a form after it that is not the form before (stricter; the wrapper already refused it).
+4. **A clean build that holds the three while the centre does not is still a difference** (unchanged from #276): the rule accepts the three added to a clean build, never missing from it. A clean build taken on a granting platform and a centre on a platform that does not grant would stop; that case is reported, not accepted.
+
+### Tests
+
+- `scripts/test-centres-known.mjs` (no stack): K1 the rule on home, client and demo (accepted; one, two, disabled, altered, a fourth table, another trigger, another digest refused on each); an unknown or missing kind refused. K2 `status` on each kind (own line; the clean build without it; lost, disabled, altered after the record; an unguarded table); an unknown kind refused.
+- `scripts/test-centres-read-role-local.mjs` R6: home, client and demo accepted on a real catalogue, an unknown kind refused; a loss after the record on each kind.
+- `scripts/test-centres-update-local.mjs` L12 (new): a client holding the three, a whole `centres update` run: baseline, status, U0, a guard lost during the run (the apply stopped and reported, the others upgraded), the run continued and stopped after the client's commit, the record completed with the three, U7, status, a guard disabled after the record.
+- `scripts/test-centres-new-local.mjs` Flow E (new): a client on a database whose platform grants TRUNCATE on the three tables (the grants given on the private subject stack before the build): the build stopped before 077 and after 077 and resumed (two of three refused at the resumption), open, operator, the catch-up, the remaining steps, the proof, the seal and its record; a guard disabled after the seal is a drift.
+
+### Changed assertions in existing tests
+
+Only those that asserted the home-only refusal itself (listed in the pull request, old and new):
+
+- `scripts/test-centres-known.mjs`: `KNOWN_TRIGGERS.kinds` equal to `['home']` becomes `['home', 'demo', 'client']`; `knownAllowed` false for a client and the demonstration centre becomes true (false stays for an unknown or missing kind); the two cases « the three on a client / on the demonstration centre » refused with « accepted only for the home centre » become accepted (and every other case now runs on each kind); the `compareDigests` drift that ended « a known difference accepted only for the home centre » now ends « … accepted only for a centre of a known kind (home, demo, client) » (taken with an unknown kind); K2's client refused with « accepted only for the home centre » becomes accepted, and an unknown kind is refused instead.
+- `scripts/test-centres-read-role-local.mjs` R6: the client refused with « accepted only for the home centre » becomes accepted (with home and demo), and an unknown kind is refused with the new note.
+
+### Not verified
+
+- On a hosted project: a new centre built there (no centre is created by this change); whether a new hosted project's platform grants TRUNCATE on exactly these three storage tables, on more, or on none. A fourth table would stop every comparison: that is reported, never accepted by widening the rule.
+- The `KNOWN` line in U0 and U7 on a hosted project (shown on local stacks only).
