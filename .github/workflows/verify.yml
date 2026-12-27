@@ -711,7 +711,8 @@ jobs:
         run: npm run test:centres-update-local
       # NCS-r3 hosted transport (2026-12-26): its own database-only stack (ports 258xx), started and removed
       # by the test; every read of the tools as the platform's read-only role equals the read as postgres.
-      - name: Centre tools' reads as the platform's read-only role — nine digests and every read equal, the vault read refused loudly, a role hiding rows stopped (NCS-r3 hosted transport)
+      # 2026-12-27: typed answers backed by the stack (R5) and the known trigger difference on a real catalogue (R6).
+      - name: Centre tools' reads as the platform's read-only role — nine digests and every read equal, the vault read refused loudly, a role hiding rows stopped, typed answers, the known trigger difference and the wrapper's digest blocks (NCS-r3 hosted transport)
         if: matrix.shard == 'sql-and-concurrency'
         env:
           CENTRES_TEST_START_STACKS: ncsro

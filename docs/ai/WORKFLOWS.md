@@ -203,6 +203,8 @@ How a release/operator session applies a reviewed migration to Production. This 
    - the **dry run** ends with `raise exception 'DRYRUN_OK …'` and `rollback`; the sentinel is the only proof every guard passed, because notices are dropped;
    - the **apply** ends with `commit`.
 
+**Known differences.** The centre tools (`scripts/centres`) accept exactly one reviewed, named difference from a clean build: the three storage TRUNCATE guards of migration 077 on the home centre (owner, 2026-12-27; `scripts/centres/lib/known-differences.mjs`). Each is compared exactly (definition and enabled state), reported on its own line, and kept through a release: the wrapper's digest blocks refuse a release that adds, removes or changes them. Anything else is a difference and stops.
+
 **Order:**
 1. Rehearse both files on a private local stack: dry run, apply, then a second apply, which the ledger guard must refuse.
 2. Run the Production dry run, which must end in `DRYRUN_OK`. Re-read the ledger and digests to show nothing changed.
