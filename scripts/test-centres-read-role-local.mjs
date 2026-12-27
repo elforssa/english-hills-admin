@@ -16,13 +16,21 @@
 //      SQLSTATE 42501), equal through the vault form
 //   R4 the dangerous case looked for on purpose: a read-all role WITHOUT row-security bypass reads a
 //      database without mark, account or job and no error; the role proof stops it before any read
+//   R5 typed answers (review I1 of #275, 2026-12-27): a platform backed by this stack that answers in the
+//      interface's typed form (the column type as psql describes it: a boolean, a number, a json object);
+//      the tools' reads and `centres new check` give the same decisions as through psql
+//   R6 the known trigger difference (lib/known-differences.mjs) on a real catalogue: the three storage
+//      guards created exactly as 077 does are recognised for home only; the wrapper's R2_PRE_DIGEST and
+//      R2_POST_DIGEST accept them and refuse a release that drops, disables or adds them, or two of three;
+//      a loss after the state record is a drift; a table where authenticated holds TRUNCATE unguarded too
 //
 // It needs one database-only stack of this session (WORKFLOWS « Local stack guard »): either given,
 //   CENTRES_TEST_ROOTS=<folder> HILLS_LOCAL_STACK=<project_id> node scripts/test-centres-read-role-local.mjs
 // or started here and removed at the end (as Verify does; ports 258xx):
 //   CENTRES_TEST_START_STACKS=ncsro HILLS_LOCAL_STACK=ncsro node scripts/test-centres-read-role-local.mjs
-// It sets a password on the stack's supabase_read_only_user, adds two vault entries and one account, and
-// creates then drops one test role. It refuses the checkout's own stack.
+// It sets a password on the stack's supabase_read_only_user, adds two vault entries and one account,
+// creates then drops one test role, and (R6) creates then drops the three storage guards and one grant.
+// It refuses the checkout's own stack.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -33,9 +41,13 @@ import { assertLocalStack, readStackConfig } from './lib/local-stack.mjs';
 import { CentresRefusal } from './centres/lib/register.mjs';
 import { MARK_SQL } from './centres/lib/target.mjs';
 import { checkReadRole, databaseTransport, ROLE_SQL } from './centres/lib/transport.mjs';
-import { DIGEST_FILES, JOBS_SQL, LEDGER_SQL, observeDatabase } from './centres/status.mjs';
-import { DIGEST_NAMES } from './centres/lib/state.mjs';
+import { checkCentre, compareDigests, DIGEST_FILES, JOBS_SQL, LEDGER_SQL, observeDatabase, referenceFromStack, repoMigrations, stateRecordFrom } from './centres/status.mjs';
+import { DIGEST_NAMES, stateDifferences, writeState } from './centres/lib/state.mjs';
 import { factsSql } from './centres/proof.mjs';
+import { KNOWN_LINES } from './centres/lib/known-differences.mjs';
+import { digestChecks } from './centres/make-wrapper.mjs';
+import { accountCount, isTrue, readMark } from './centres/steps/database.mjs';
+import { main as newMain } from './centres/new.mjs';
 
 const REPO = resolve('.');
 const START = process.env.CENTRES_TEST_START_STACKS || '';
@@ -168,5 +180,126 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
     assert.deepEqual(nb.sent, ['read'], 'only the role proof was sent');
   } finally { admin('drop role ncs_test_no_bypass'); }
   console.log('PASS R4 a read-all role without row-security bypass reads an empty centre without error; the role proof stops it before any read');
+  // ── R5 ──
+  // The interface's typed answer: the last statement's first column, typed as psql describes it (\gdesc).
+  const describe = (user, password, sql) => {
+    const r = spawnSync('psql', ['-X', '-qAt', '-h', '127.0.0.1', '-p', port, '-U', user, '-d', 'postgres'], { input: `${sql.trim().replace(/;\s*$/, '')} \\gdesc\n`, encoding: 'utf8', env: { ...process.env, PGPASSWORD: password } });
+    return (String(r.stdout).split('\n').find(l => l.includes('|')) || '|text').split('|').at(-1);
+  };
+  const typedValue = (out, type) => {
+    if (out === '' && type !== 'text') return null;
+    if (type === 'boolean') return { t: true, f: false }[out];
+    if (['smallint', 'integer', 'bigint'].includes(type)) return Number(out);
+    if (['json', 'jsonb'].includes(type)) return JSON.parse(out);
+    return out;
+  };
+  const typedSent = [];
+  const typedPost = req => {
+    const { query } = JSON.parse(req.body);
+    const read = req.path.endsWith('/database/query/read-only');
+    typedSent.push(read ? 'read' : 'general');
+    const [user, password] = read ? ['supabase_read_only_user', RO_PW] : ['postgres', 'postgres'];
+    const r = psql(user, password, query);
+    if (r.status !== 0) return { status: 400, text: JSON.stringify({ message: `Failed to run sql query: ${r.err.replace(/^psql:[^E]*/, '')}` }) };
+    return { status: 201, text: JSON.stringify([{ v: typedValue(r.out, describe(user, password, query)) }]) };
+  };
+  const typedDb = databaseTransport(REF, { env: { SUPABASE_ACCESS_TOKEN: 'synthetic' }, post: typedPost });
+  assert.deepEqual(observeDatabase(typedDb), viaLocal, 'status: the same observation on typed answers');
+  assert.deepEqual(readMark(typedDb), readMark(local));
+  assert.equal(accountCount(typedDb), 1);
+  assert.equal(typedDb.read(reads.vault), 'true', 'a typed boolean: « true », where psql prints « t »');
+  assert.equal(local.read(reads.vault), 't');
+  assert.ok(isTrue(typedDb.read(reads.vault)) && isTrue(local.read(reads.vault)));
+  assert.equal(typedDb.read(reads.extensions), '5');
+  assert.deepEqual(JSON.parse(typedDb.read("set transaction read only;\nselect json_build_object('ok', true, 'counts', json_build_object('accounts', (select count(*) from auth.users)));")), { ok: true, counts: { accounts: 1 } }, 'a json column: its JSON');
+  {
+    const priv = mkdtempSync(join(tmpdir(), 'centres-typed-'));
+    const stateFolder = join(priv, 'state');
+    mkdirSync(stateFolder, { mode: 0o700 });
+    const register = join(priv, 'register.json');
+    writeFileSync(register, JSON.stringify({ version: 1, centres: [
+      { key: 'home', kind: 'home', state: 'live', supabase_ref: `local:${id}`, hosting_project: null, url: null, online: true, created: '2024-09-01' },
+      { key: 'c03', kind: 'client', state: 'setup', supabase_ref: REF, hosting_project: 'example-c03', url: null, online: false, created: '2027-02-01' }] }), { mode: 0o600 });
+    writeState(stateFolder, stateRecordFrom({ key: 'home' }, viaLocal, 'baseline', 'a'.repeat(40)));
+    const logs = [];
+    try {
+      const code = await newMain(['check', 'c03'], { env: { ...env, CENTRES_REGISTER: register, CENTRES_STATE_DIR: stateFolder, SUPABASE_ACCESS_TOKEN: 'synthetic' }, io: { log: (...a) => logs.push(a.join(' ')), ask: async () => 'c03' },
+        commit: 'a'.repeat(40), cli: () => '2.121.0\n', makeTransports: () => ({ db: typedDb, platform: { listProjects: async () => [REF] }, hosting: null, web: null }) });
+      assert.equal(code, 0, logs.join(' / '));
+    } finally { rmSync(priv, { recursive: true, force: true }); }
+  }
+  assert.ok(typedSent.every(f => f === 'read'));
+  console.log('PASS R5 typed answers backed by this stack (boolean, number, json): the same observation, mark and count; `centres new check` passes');
+
+  // ── R6 ──
+  // A fresh stack's platform may or may not grant TRUNCATE on storage tables to authenticated (CI's image does,
+  // and 077 then creates the three guards in the clean build; a local image of 2026-12-27 does not). The case
+  // tested is the home centre's: a clean build without them. Drop them here if present; put back at the end.
+  const GUARDS = ['buckets', 'buckets_analytics', 'objects'];
+  const create = t => `create trigger receptionist_no_truncate before truncate on storage.${t} for each statement execute function role_security.block_receptionist_truncate();`;
+  const drop = t => `drop trigger receptionist_no_truncate on storage.${t};`;
+  // What the platform left: every storage guard (its definition) and every storage TRUNCATE grant to authenticated.
+  const platformForm = JSON.parse(admin(`select json_build_object(
+      'guards', coalesce((select json_agg(json_build_object('table', c.relname, 'def', pg_get_triggerdef(t.oid)) order by c.relname)
+        from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'storage' and t.tgname = 'receptionist_no_truncate' and not t.tgisinternal), '[]'::json),
+      'grants', coalesce((select json_agg(c.relname order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'storage' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'TRUNCATE')), '[]'::json))`));
+  const builtWithGuards = platformForm.guards.length > 0;
+  assert.deepEqual(observeDatabase(local).unguarded, [], 'every TRUNCATE grant of the clean build is guarded');
+  admin([...platformForm.guards.map(g => drop(g.table)), ...platformForm.grants.map(t => `revoke truncate on storage.${t} from authenticated;`)].join('\n'));
+  try {
+  const reference = referenceFromStack(`local:${id}`, { env });
+  assert.ok(Array.isArray(reference.digests.triggers.entries) && reference.digests.triggers.entries.length === reference.digests.triggers.count, 'the clean build\'s digests file holds the trigger entries');
+  const HOME = { key: 'home', kind: 'home', state: 'live' }, CLIENT = { key: 'c03', kind: 'client', state: 'live' };
+  const digestDrift = async (centre, state) => (await checkCentre(centre, { db: local, reference, expectedCeiling: reference.ceiling, state })).drift.filter(d => !/^the mark /.test(d));
+  assert.deepEqual(await digestDrift(HOME), [], 'the clean build equals itself');
+  // The wrapper's two blocks, as the wrapper renders them, in one transaction always rolled back.
+  const block = code => `do $b$ declare v_digest jsonb; v_path text; v_known boolean; begin\n${digestChecks(reference.digests, code)}\nend $b$;`;
+  const tx = (...parts) => psql('supabase_admin', 'postgres', `begin;\n${parts.join('\n')}\nrollback;`);
+  const passes = r => { assert.equal(r.status, 0, r.err); };
+  const stops = (r, code, pattern) => { assert.notEqual(r.status, 0); assert.match(r.err, new RegExp(`${code}: digest triggers${pattern ? `: ${pattern}` : ""}`)); };
+  passes(tx(block('R2_PRE_DIGEST'), block('R2_POST_DIGEST')));
+  stops(tx(block('R2_PRE_DIGEST'), GUARDS.map(create).join('\n'), block('R2_POST_DIGEST')), 'R2_POST_DIGEST', 'the known difference is not in the form it had before');
+  stops(tx(create('objects'), block('R2_PRE_DIGEST')), 'R2_PRE_DIGEST');
+  admin(GUARDS.map(create).join('\n'));
+  try {
+    const observed = observeDatabase(local);
+    assert.deepEqual(KNOWN_LINES.filter(l => observed.digests.triggers.entries.includes(l)), KNOWN_LINES, 'the three, created as 077 does, are exactly the rule\'s entries');
+    assert.deepEqual(compareDigests(observed.digests, reference.digests, { allowKnown: true }), { drift: [], known: true });
+    assert.deepEqual(await digestDrift(HOME), []);
+    const client = await digestDrift(CLIENT);
+    assert.equal(client.length, 1);
+    assert.match(client[0], /accepted only for the home centre$/);
+    passes(tx(block('R2_PRE_DIGEST'), block('R2_POST_DIGEST')));
+    stops(tx(block('R2_PRE_DIGEST'), drop('objects'), block('R2_POST_DIGEST')), 'R2_POST_DIGEST');
+    stops(tx(block('R2_PRE_DIGEST'), GUARDS.map(drop).join('\n'), block('R2_POST_DIGEST')), 'R2_POST_DIGEST', 'the known difference is not in the form it had before');
+    stops(tx(block('R2_PRE_DIGEST'), 'alter table storage.objects disable trigger receptionist_no_truncate;', block('R2_POST_DIGEST')), 'R2_POST_DIGEST');
+    stops(tx(block('R2_PRE_DIGEST'), 'create trigger centres_extra before truncate on public.app_config for each statement execute function role_security.block_receptionist_truncate();', block('R2_POST_DIGEST')), 'R2_POST_DIGEST');
+    stops(tx(drop('buckets'), block('R2_PRE_DIGEST')), 'R2_PRE_DIGEST');
+    // A state record taken with the three, then one lost: a drift against the record.
+    const record = stateRecordFrom(HOME, observed, 'baseline', 'a'.repeat(40));
+    assert.deepEqual(stateDifferences(record, observeDatabase(local)), []);
+    admin(drop('buckets_analytics'));
+    const partial = await digestDrift(HOME, record);
+    assert.equal(partial.length, 2);
+    assert.match(partial[0], /^digest triggers differs from the clean build: .* 2 of the three storage TRUNCATE guards present, 2 exact/);
+    assert.equal(partial[1], 'digest triggers differs from the state record');
+    admin(create('buckets_analytics'));
+    // authenticated holding TRUNCATE on a storage table: guarded (no difference), unguarded (a difference).
+    admin('grant truncate on storage.objects to authenticated; grant truncate on storage.migrations to authenticated;'); // none held here (revoked above)
+    try {
+      assert.deepEqual(observeDatabase(local).unguarded, ['storage.migrations']);
+      assert.deepEqual(await digestDrift(HOME, record), ['authenticated holds TRUNCATE on storage.migrations and no enabled receptionist_no_truncate trigger guards it (migration 077)']);
+      assert.deepEqual(observeDatabase(ro.db).unguarded, ['storage.migrations'], 'the same through the read-only form');
+    } finally { admin('revoke truncate on storage.objects from authenticated; revoke truncate on storage.migrations from authenticated;'); }
+  } finally { admin(GUARDS.map(t => `drop trigger if exists receptionist_no_truncate on storage.${t};`).join('\n')); }
+  assert.deepEqual(await digestDrift(HOME), [], 'the stack is the clean build again');
+  } finally {
+    admin([...platformForm.grants.map(t => `grant truncate on storage.${t} to authenticated;`), ...platformForm.guards.map(g => `drop trigger if exists receptionist_no_truncate on storage.${g.table}; ${g.def};`)].join('\n'));
+  }
+  assert.deepEqual(observeDatabase(local).digests, viaLocal.digests, 'the platform\'s form is back');
+  console.log(`PASS R6 (this stack's platform: ${platformForm.guards.length} storage guards, ${platformForm.grants.length} storage TRUNCATE grants to authenticated; the case is tested without them)`);
+  console.log('PASS R6 the known trigger difference on a real catalogue: home only; the wrapper refuses a release that drops, disables or adds the guards, or two of three; a loss after the record and an unguarded table are drifts');
   console.log('test-centres-read-role-local: all passed');
 } finally { stop(); }

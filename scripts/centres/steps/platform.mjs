@@ -108,6 +108,7 @@ export function newPlatformTransport(ref, { env = process.env, fetchImpl = globa
     async setAuth(body) { await send('PATCH', platformWriteRequests.authConfig(target.ref).path, body); return true; },
     async setApi(body) { await send('PATCH', platformWriteRequests.postgrest(target.ref).path, body); return true; },
     async setSecrets(pairs) { await send('POST', platformWriteRequests.secrets(target.ref).path, pairs.map(([name, value]) => ({ name, value }))); return true; },
+    deployCheck: () => base.deployCheck(),
     deployFunction: slug => base.deployFunction(slug),
   });
 }

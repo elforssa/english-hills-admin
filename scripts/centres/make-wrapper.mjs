@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CENTRE_KEY, CentresRefusal, refuse } from './lib/register.mjs';
+import { KNOWN_TRIGGERS, knownTriggersSql } from './lib/known-differences.mjs';
 import { DIGEST_NAMES } from './lib/state.mjs';
 import { DIGEST_PATH, digestQuery, MIGRATIONS_DIR, repoMigrations } from './status.mjs';
 
@@ -64,11 +65,25 @@ function loadDigests(file, label) {
 
 // The nine digests under the digest search path, the transaction's own path put back afterwards (the
 // migration body and the probes run under the path they would have run under without the wrapper).
-function digestChecks(digests, code, indent = '  ') {
+// The trigger digest takes the known difference of lib/known-differences.mjs: compared without the three
+// entries when all three are there exactly. The pre-image records which form it found in a setting of the
+// transaction; the post-image refuses another form (a release that adds, removes or changes them).
+const KNOWN_SETTING = 'centres.known_triggers';
+function knownCheck(digests, code, indent) {
+  const body = knownTriggersSql(digests[KNOWN_TRIGGERS.digest], indent);
+  if (code === 'R2_PRE_DIGEST') return `${body}
+${indent}perform set_config(${lit(KNOWN_SETTING)}, v_known::text, true);`;
+  return `${body}
+${indent}if current_setting(${lit(KNOWN_SETTING)}, true) is distinct from v_known::text then
+${indent}  raise exception '${code}: digest triggers: the known difference is not in the form it had before the migration' using errcode = 'P0001';
+${indent}end if;`;
+}
+export function digestChecks(digests, code, indent = '  ') {
   return `${indent}v_path := current_setting('search_path');
 ${indent}perform set_config('search_path', ${lit(DIGEST_PATH)}, true);
 ` + DIGEST_NAMES.map(name => `${indent}select (${digestQuery(name)})::jsonb into v_digest;
-${indent}if v_digest->>'md5' <> ${lit(digests[name].md5)} or (v_digest->>'count')::bigint <> ${digests[name].count} then
+${name === KNOWN_TRIGGERS.digest ? `${knownCheck(digests, code, indent)}
+` : ''}${indent}if v_digest->>'md5' <> ${lit(digests[name].md5)} or (v_digest->>'count')::bigint <> ${digests[name].count} then
 ${indent}  raise exception '${code}: digest ${name} is not the expected one (% / %)', v_digest->>'md5', v_digest->>'count' using errcode = 'P0001';
 ${indent}end if;`).join('\n') + `
 ${indent}perform set_config('search_path', v_path, true);`;
@@ -132,7 +147,7 @@ begin
 end $centres_handshake$;
 -- §3 preconditions
 do $centres_pre$
-declare v_digest jsonb; v_path text;
+declare v_digest jsonb; v_path text; v_known boolean;
 begin
   -- ledger count and maximum version
   if (select count(*) from supabase_migrations.schema_migrations) <> ${before.length}
@@ -169,7 +184,7 @@ begin
 end $centres_ledger$;
 -- §6 postconditions
 do $centres_post$
-declare v_digest jsonb; v_same boolean; v_path text;
+declare v_digest jsonb; v_same boolean; v_path text; v_known boolean;
 begin
   if (select count(*) from supabase_migrations.schema_migrations) <> ${before.length + 1} then
     raise exception 'R2_POST_LEDGER: the ledger does not hold one more row' using errcode = 'P0001';

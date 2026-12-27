@@ -27,7 +27,7 @@ import { readState, stateDir, writeState } from './lib/state.mjs';
 import { assertMark, assertPinnedCli, assertRegisterState, confirmKey, parseTarget } from './lib/target.mjs';
 import { gitHead } from './lib/transport.mjs';
 import { defaultNewTransports, fleetCeiling, ownNeedle } from './new.mjs';
-import { requirementChecks, factsSql } from './proof.mjs';
+import { proveFactsReadable, requirementChecks } from './proof.mjs';
 import { observeDatabase } from './status.mjs';
 import { readMark, readLedgerRows } from './steps/database.mjs';
 import { localFunctionUrl, newCallToken, platformTargetCheck, writePlatformSettings } from './steps/platform.mjs';
@@ -93,11 +93,15 @@ export async function main(argv, opts = {}) {
   if (t.platform) {
     const source = assertFunctionSource(approval.function, opts.functionRoot ? { root: opts.functionRoot } : undefined);
     io.log(`REPAIR source of ${approval.function.slug}: ${source.files.length} file(s), fingerprint ${source.sha256.slice(0, 12)}… = the approval, held by commit ${approval.function.commit.slice(0, 12)}`);
+    // The pinned CLI and a token of the form it accepts, before the first write (the platform settings).
+    t.platform.deployCheck();
   }
   // The database's own check before anything is sent: the mark live with this key, at the ceiling.
   assertMark(readMark(t.db), { key: centre.key, state: 'live' });
   const max = readLedgerRows(t.db).at(-1)?.split(':')[0] ?? null;
   if (max !== ceiling) refuse('not-at-ceiling', `the centre is not at the fleet's ceiling (${max} vs ${ceiling}): a reviewed release first`);
+  // The facts R16 reads at the end, read now through the vault form, before any write (review I2 of #275).
+  io.log(`REPAIR ${centre.key}: ${proveFactsReadable(t.db, { reference, vaultNeedle: ownNeedle(centre) }).line}`);
   const token = newCallToken(reference.function.token_bytes);
   let url;
   const state = readState(dir, centre.key);
@@ -134,7 +138,7 @@ export async function main(argv, opts = {}) {
   if (real.status !== 0) refuse('step-failed', `the vault write failed (${real.stop})`);
   io.log(`DONE  ${centre.key}: the vault holds the function address and the new call token`);
   // The proof's platform part (and R16 for the vault).
-  const f = JSON.parse(t.db.readVault(factsSql({ reference, vaultNeedle: ownNeedle(centre) })));
+  const f = proveFactsReadable(t.db, { reference, vaultNeedle: ownNeedle(centre) }).facts;
   const r16 = requirementChecks(f, { sheet: { modules: [], opening_hours: {}, identity: {}, logo: {}, receipt: {}, programmes: [], age_bands: [], terms: [] }, reference, jobs: observeDatabase(t.db).jobs }).find(c => c.name === 'R16');
   if (!r16.ok) { io.log(`FAIL  ${centre.key}: R16: ${r16.what}`); return 4; }
   io.log(`OK    ${centre.key}: R16: ${r16.what}`);

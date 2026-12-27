@@ -303,4 +303,84 @@ function recorded(answerFor) {
   }
   console.log('PASS H7 the build through the hosted write path: a lost or unreadable answer stops it at the first file, sent once');
 }
+// ── H8 typed answers (review I1 of #275) ──────────────────────────────────────
+// The interface returns values typed: a boolean, a number, a json column as an object, null. Every caller
+// takes both forms; `centres new check` passes on typed answers (the old `!== 't'` refused it).
+{
+  const { lastValue } = await import('./centres/lib/transport.mjs');
+  const { accountCount, isTrue, readMark } = await import('./centres/steps/database.mjs');
+  assert.deepEqual([[{ v: true }], [{ v: false }], [{ v: 5 }], [{ v: { ok: true, counts: { a: 3 } } }], [{ v: [1, 'x'] }], [{ v: null }], [{ v: 'text' }], [[7]]].map(lastValue),
+    ['true', 'false', '5', '{"ok":true,"counts":{"a":3}}', '[1,"x"]', '', 'text', '7']);
+  assert.ok(isTrue('t') && isTrue('true') && isTrue(' true\n') && !isTrue('f') && !isTrue('false') && !isTrue('') && !isTrue('1'));
+  const VAULT_SQL = "set transaction read only;\nselect to_regnamespace('vault') is not null;";
+  const EXT_SQL = "set transaction read only;\nselect count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net', 'pgcrypto', 'supabase_vault', 'pg_trgm');";
+  const PRECHECK = "set transaction read only;\nselect json_build_object('ok', true, 'counts', json_build_object('rows', 3));";
+  const typed = q => {
+    if (/to_regclass\('centre_security\.deployment'\) is not null/.test(q) || q === VAULT_SQL) return { status: 201, text: JSON.stringify([{ '?column?': true }]) };
+    if (q.includes("json_build_object('centre_key'")) return { status: 201, text: JSON.stringify([{ coalesce: JSON.stringify({ centre_key: 'c03', state: 'setup', sheet_sha256: null, steps: [] }) }]) };
+    if (q === EXT_SQL) return { status: 201, text: JSON.stringify([{ count: 5 }]) };
+    if (q.includes('count(*) from auth.users')) return { status: 201, text: JSON.stringify([{ count: 0 }]) };
+    if (q === PRECHECK) return { status: 201, text: JSON.stringify([{ json_build_object: { ok: true, counts: { rows: 3 } } }]) };
+    return { status: 400, text: JSON.stringify({ message: 'Failed to run sql query: ERROR:  42P01: no recorded answer' }) };
+  };
+  const { post, calls } = recorded(call => typed(call.body.query));
+  const db = databaseTransport(REF, { env, post });
+  assert.equal(db.read(VAULT_SQL), 'true', 'a typed true reads as « true », never « t »: the old line refused it');
+  assert.ok(isTrue(db.read(VAULT_SQL)));
+  assert.deepEqual(readMark(db), { centre_key: 'c03', state: 'setup', sheet_sha256: null, steps: [] });
+  assert.equal(accountCount(db), 0);
+  assert.deepEqual(JSON.parse(db.read(PRECHECK)), { ok: true, counts: { rows: 3 } }, 'a json column (a release\'s pre-check) is its JSON, never « [object Object] »');
+  // The command itself, on typed answers.
+  const { chmodSync, mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { stateRecordFrom, repoMigrations } = await import('./centres/status.mjs');
+  const { writeState } = await import('./centres/lib/state.mjs');
+  const { DIGEST_NAMES } = await import('./centres/lib/state.mjs');
+  const { main: newMain } = await import('./centres/new.mjs');
+  const priv = mkdtempSync(join(tmpdir(), 'centres-typed-')); chmodSync(priv, 0o700);
+  const stateDirPath = join(priv, 'state'); (await import('node:fs')).mkdirSync(stateDirPath, { mode: 0o700 });
+  const register = join(priv, 'register.json');
+  writeFileSync(register, JSON.stringify({ version: 1, centres: [
+    { key: 'home', kind: 'home', state: 'live', supabase_ref: 'local:ncstyped', hosting_project: null, url: null, online: true, created: '2024-09-01' },
+    { key: 'c03', kind: 'client', state: 'setup', supabase_ref: REF, hosting_project: 'example-c03', url: null, online: false, created: '2027-02-01' }] }), { mode: 0o600 });
+  const repo = repoMigrations();
+  writeState(stateDirPath, stateRecordFrom({ key: 'home' }, { ceiling: repo.at(-1).version, ledger: repo.map(m => ({ version: m.version, name: m.name, md5: m.md5 })),
+    digests: Object.fromEntries(DIGEST_NAMES.map(n => [n, { count: 1, md5: 'a'.repeat(32) }])), jobs: [] }, 'baseline', 'a'.repeat(40)));
+  const logs = [];
+  const code = await newMain(['check', 'c03'], { env: { CENTRES_REGISTER: register, CENTRES_STATE_DIR: stateDirPath, SUPABASE_ACCESS_TOKEN: TOKEN }, io: { log: (...a) => logs.push(a.join(' ')), ask: async () => 'c03' },
+    commit: 'a'.repeat(40), cli: () => '2.121.0\n', makeTransports: () => ({ db, platform: { listProjects: async () => [REF] }, hosting: null, web: null }) });
+  assert.equal(code, 0, logs.join(' / '));
+  assert.match(logs.join('\n'), /N1 c03: the project answers, the token reaches only it; the extensions and the vault exist/);
+  (await import('node:fs')).rmSync(priv, { recursive: true, force: true });
+  assert.ok(calls.every(c => c.form === 'read'), 'every typed read went through the read-only form');
+  console.log('PASS H8 typed answers: true, numbers, objects and null read as psql would print them; `centres new check` passes on typed answers');
+}
+
+// ── H9 runSecretSql never follows a redirect ──────────────────────────────────
+{
+  const seen = [];
+  await runSecretSql(REF, 'select 1;', { env, fetchImpl: async (u, init) => { seen.push(init); return { ok: true, status: 201, text: async () => '[]' }; } });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].redirect, 'error', 'redirect: error, as the request process');
+  // A redirect answer makes fetch throw: refused, the outcome unknown, never sent again.
+  let n = 0;
+  const msg = await refused(() => runSecretSql(REF, 'select 1;', { env, fetchImpl: async () => { n++; throw new TypeError('fetch failed: unexpected redirect'); } }), 'platform-unreachable', 'a redirect');
+  assert.match(msg, /the outcome is unknown; read the state before anything else, the file is never sent again/);
+  assert.equal(n, 1);
+  console.log('PASS H9 runSecretSql: redirect « error »; a redirect answer is a failure with the outcome unknown, sent once');
+}
+
+// ── H10 the token form the pinned CLI accepts for `functions deploy` ──────────
+{
+  const { assertCliTokenForm, CLI_TOKEN_FORM } = await import('./centres/lib/target.mjs');
+  assert.equal(String(CLI_TOKEN_FORM), '/^sbp_(oauth_|v0_)?[a-f0-9]{40}$/', 'the pinned CLI\'s own pattern (v2.121.0 access-token.ts:6, access_token.go:16)');
+  for (const ok of [`sbp_${'0'.repeat(40)}`, `sbp_fc${'a'.repeat(38)}`, `sbp_oauth_${'b'.repeat(40)}`, `sbp_v0_${'c'.repeat(40)}`]) assert.equal(assertCliTokenForm(ok), true);
+  for (const bad of [TOKEN, `sbp_${'A'.repeat(40)}`, `sbp_${'0'.repeat(39)}`, '', undefined, `sbp_${'0'.repeat(40)}\n`]) {
+    const m = await refused(() => assertCliTokenForm(bad), 'deploy-token-form', `the form ${String(bad).length}`);
+    assert.ok(!bad || !m.includes(bad), 'the token is never shown');
+    assert.match(m, /nothing was written\. Deploying the function another way is the owner's decision: report it$/);
+  }
+  console.log('PASS H10 the deploy token form: the pinned CLI\'s pattern; another form refused (deploy-token-form), never shown');
+}
 console.log('test-centres-transport: all passed');

@@ -1228,3 +1228,87 @@ On 2026-12-26 the owner ran the first hosted use of the tools (rest of gate G2),
 
 - Everything listed in the guide's « Not proven on a hosted project »: the read-only form on a hosted project (permissions, role, several statements in one transaction, the answer's shape), the general form with a scoped token, `read_only: true`, the size limit of a request, `functions deploy` with a scoped token. The owner's next run proves or refuses them, and a refusal now names its cause.
 - An update pre-check (`update.mjs`, release-specific) is a read: it runs as the read-only role. Its text must qualify every name and must not decrypt the vault; the role proof makes a hidden row impossible, not a refused function.
+
+## Implementation record — known trigger difference and follow-ups of #275 (2026-12-27)
+
+Tier 3, its own pull request ([#276](https://github.com/elforssa/english-hills-admin/pull/276)), from `main` at `f7e0fcf6` (#275 merged). No migration, no `src/`, no Edge Function, no change to the online module, no hosted request. The owner's decisions of 2026-12-27, as the coordinator recorded them: « Merge #275 », in answer to « Merge #275 and accept its three differences from the plan? »; « Yes, start it », in answer to « Start one follow-up fix for these remaining points? »; and, told to the owner: « Accept exactly these three rules as a known difference, and still stop for anything else. »
+
+### What happened
+
+On 2026-12-27 at 13:20Z the owner ran `status.mjs baseline --centre home` again, with #275's transport and the same limited token. The limited token, the read-only form, its role proof and the text answers work on the hosted project. Read and equal: the mark, the ledger 001–150, eight of the nine digests, the function's version (22), the 30 hosting setting names, the web checks. One difference, exit 3, no state record: « digest triggers differs from the clean build: 181 vs 178; 3 added (storage.buckets.receptionist_no_truncate, storage.buckets_analytics.receptionist_no_truncate, storage.objects.receptionist_no_truncate), 0 removed ». Migration 077 creates that trigger on every table of `public` and `storage` on which `authenticated` holds TRUNCATE; the home centre's platform granted that on three storage tables when it received 077, today's local image on none (checked by the coordinator on a database-only stack, a full stack and the shared one; on this pull request's private stack a clean build holds the guard on 17 `public` tables and none on `storage`). The difference is recorded at 144, 146 and in `scripts/release-kit/restore_post.sql`. The triggers are wanted and never removed. **Found by Verify on this pull request:** the fresh stack of Verify's `sql-and-concurrency` shard (2026-12-27) does grant TRUNCATE on those storage tables to `authenticated`, so its clean build holds the three guards (R6's first run stopped on « trigger … already exists »). Which form a clean build has thus depends on the local image the operator's CLI pulls. Both forms are handled: against a clean build with the three, the home centre equals it exactly and no known line is printed (the rule renders `v_known := false` in the wrapper), and a client built from such a stack gets them too, which the same clean build then expects. R6 now records the stack's own form (guards and grants), tests the home case from a stack without them, and puts the form back exactly.
+
+### The known difference: one rule, one place
+
+`scripts/centres/lib/known-differences.mjs` holds it; every comparison takes it from there, and the wrapper's SQL is rendered from it:
+
+- **Exactly these three entries**, each with its exact definition as `pg_get_triggerdef` prints it under the digests' search path (read on a private stack after creating the trigger as 077 does): `CREATE TRIGGER receptionist_no_truncate BEFORE TRUNCATE ON storage.<table> FOR EACH STATEMENT EXECUTE FUNCTION role_security.block_receptionist_truncate()` for `buckets`, `buckets_analytics` and `objects`, enabled state `O`. The trigger digest now prints its sorted entries beside its count, MD5 and identities (unchanged); the entries must be exactly what the count and MD5 were taken over (`digest-form` otherwise). The comparison removes the three entries only when all three are there exactly, and compares the rest with the clean build (count and MD5).
+- **Reported on its own line** (`KNOWN home: digest triggers holds the three storage TRUNCATE guards of migration 077 … a known difference (owner, 2026-12-27); everything else equals the clean build`), never silently.
+- **Everything else stays a drift:** another trigger, one of the three disabled or altered, only one or two of the three, another digest's difference; each named (« 2 of the three … present, 2 exact », « accepted only for the home centre »).
+
+Decisions asked of this pull request:
+
+- **(a) Tied to the centre of kind `home`.** The home centre is the only centre that received 077 from that platform; a client and the demonstration centre are built by `centres new` from the repository and must equal the clean build exactly, so their check is not weakened at all. If a new hosted project's platform grants TRUNCATE to `authenticated` again, the build creates the three there and stops at stop condition 2 with the note « accepted only for the home centre »: the owner then decides (an extension of the rule is a new decision, never the tool's).
+- **(b) A real change by a release is caught.** The wrapper's R2_PRE_DIGEST records the form it found (`centres.known_triggers`, a setting of the transaction) and R2_POST_DIGEST refuses another form (« the known difference is not in the form it had before the migration »), or any other difference. `centres update` does the same in JavaScript: the form read before the dry run is required after the dry run and after the apply (`sameAs`). Shown on a real catalogue (R6): a release that drops one, all three, disables one, or adds one more trigger is refused; a release that creates them on a centre without them too.
+- **(c) A loss after the state record is a drift.** The state record keeps the digest as read (with the three): losing or disabling one is « digest triggers differs from the state record », besides the difference from the clean build.
+- **(d) A table where `authenticated` holds TRUNCATE without the guard** is visible with one more read (`UNGUARDED_SQL`, through the read-only form): it is a drift on every centre (« authenticated holds TRUNCATE on <table> and no enabled receptionist_no_truncate trigger guards it (migration 077) »), never accepted, because it is the very gap 077 closes. The second hosted run cannot say whether such a table exists there: the next run may show such a line.
+
+| Place of comparison | How the known difference is treated | Test |
+| --- | --- | --- |
+| `status` (`checkCentre`) | accepted for `home` only, whole and exact; its own `KNOWN` line; an unguarded table is a drift | K2; R6 |
+| `status baseline` | as `status`; the record then holds the three | K2 (record with the three; loss is a drift) |
+| state record comparison (`status`, U0, U7) | the digest as read: a loss, a disabled or a fourth trigger differs from the record | K2; R6 |
+| `centres update` U0 (`check`, `apply`) | as `status` (`checkCentre`, the centre's kind) | K1, K2 (same function) |
+| U3 rehearsal | the private stack is a clean build: plain equality (`sameAs(…, false)`) | existing L-tests of `test-centres-update-local` |
+| U4–U6 before/after the dry run and the apply | the form read just before the dry run is required after the dry run and after the apply | K3 |
+| the wrapper's R2_PRE_DIGEST / R2_POST_DIGEST | rendered from the module: compared without the three when all three are there exactly; the form found before is required after | K4 (text); R6 (on a real catalogue) |
+| U7 `verify` | as `status` against the clean build after, and the record written by the release | K2 |
+| the « upgraded » completion (a stopped apply) | the record before is the clean build before plus the three, from the pre-image's entries (a pre-image without entries: `reference-entries`) | K3 |
+| `centres new` build (N2), its resumption, `catch-up`, the proof | the same call with the centre's kind: never accepted (`centres new` refuses the home centre) | K1 (client and demonstration refused) |
+
+**Digest text, reference file.** The trigger digest's text changed (it also prints its entries); its count, MD5 and identities did not. A digests file taken before still serves `status`, `baseline`, the wrapper and the build. Only the completion of a stopped apply on the home centre needs a pre-image taken since. **The private reference file need not be rebuilt for the next `status`/`baseline` run**; taking it again after this merge is harmless and gives it the entries.
+
+### Typed answers (review I1 of #275)
+
+The interface returns values typed. `lastValue` gives a value as psql prints it (a number as its digits, a json column as its JSON text, null as nothing; never « [object Object] »), except a boolean, which reads « true »/« false ». `isTrue` takes both forms; `scripts/centres/new.mjs` (N1's vault check, which compared with `'t'` only) and `exists()` use it. Every other read was checked: the counts go through `Number`, the JSON reads through `JSON.parse` (text in both forms), the mark and the ledger are text, and a release's pre-check (a json column is possible) is parsed from its JSON text. Tests: H8 (recorded typed answers; `centres new check` passes, and fails with the old line — checked by putting it back), R5 (answers typed by the stack's own column types, `\gdesc`).
+
+### The vault form proved first (review I2 of #275)
+
+`proveFactsReadable` reads, through the vault form, the role and the read-only state (`VAULT_ROLE_SQL`) and then the proof's facts, and prints « the vault form reads the proof's facts as <role>, read-only ». It runs before any write of N7 (platform and vault), before any platform request of `centres repair` (after the mark and ceiling checks), and as the proof's facts read (before its cancelled transaction). A refusal (`facts-unreadable`) comes first, nothing written, and names the alternatives — a write-capable read, or a new database function — as the owner's decision; none is chosen.
+
+### The function's deployment with a limited token (report; not implemented)
+
+Established from public sources only (no project contacted):
+
+- The pinned CLI v2.121.0 runs `functions deploy` in its TypeScript port. **With Docker running (its default), it bundles the function locally in the edge-runtime image** and uploads the bundle (`PATCH`/`POST /v1/projects/{ref}/functions[/{slug}]`, body `application/vnd.denoland.eszip`), after listing the functions; **without Docker, or with `--use-api`, it sends one multipart `POST /v1/projects/{ref}/functions/deploy?slug=…`** (metadata `name`, `verify_jwt`, `entrypoint_path`, `import_map_path`, `static_patterns`; the source files), bundled by Supabase. Its token check (`^sbp_(oauth_|v0_)?[a-f0-9]{40}$`) runs before any request.
+- Supabase's API description documents `POST /v1/projects/{ref}/functions/deploy` (multipart, `edge_functions_write`, 201 with `version`, `verify_jwt`, `ezbr_sha256`, `source_sha256`) and `GET /v1/projects/{ref}/functions/{slug}` (`edge_functions_read`). Size limits: 20 MB bundled by the CLI, 5 MB bundled by Supabase. Scoped tokens « start with `sbp_fc` »; their length is not documented: `sbp_fc` and 38 hexadecimal characters would pass the CLI's pattern, anything longer would not.
+- **A direct deployment is documented but is not the same result as the CLI's default**: Supabase would bundle the source instead of the edge-runtime image on the operator's computer (another bundler, another size limit; whether the bundle is identical is not established). That is a design question, so it is not implemented here.
+
+Options, for the owner: (1) **recommended:** keep the pinned CLI and the check now in place; the next run that deploys shows whether the limited token passes. If it is refused, decide then between (2) a direct multipart deployment by the tools (the reviewed source of `assertFunctionSource` uploaded file by file, `verify_jwt` false, the version and `verify_jwt` read back), accepting server-side bundling, in its own reviewed pull request; or (3) the CLI with `--use-api`, the same server-side bundling through the CLI, which still needs a token of the CLI's form. A wider token is never an option. **What is implemented:** `deployCheck()` (the pinned CLI and the token's form, no request) before the first write of U9 (before any request to the first centre), N7 and `centres repair` (before the platform settings): `deploy-token-form`, nothing written, the token never shown.
+
+### Smaller corrections
+
+- `runSecretSql` sends with `redirect: 'error'`, as the request process: a redirect answer is a failure with the outcome unknown, sent once (H9).
+- The wrapper's form check uses `v_known::text`: a CASE inside an IF condition stops plpgsql's scan at its first THEN (found by R6 on the stack before any push).
+
+### Deviations from the plan's text (for the owner)
+
+1. **The known difference** (owner, 2026-12-27) is a reviewed exception to « every digest equals the clean build », for the home centre only, exactly three entries, on its own line; the guide, WORKFLOWS and the wrapper generator say so.
+2. **A new drift:** a table of `public` or `storage` on which `authenticated` holds TRUNCATE without an enabled guard. Stricter than before; the next hosted run may show it.
+3. **The trigger digest prints its entries** (its count, MD5 and identities unchanged): one more field in a digest's answer, so that the known difference is recognised entry by entry.
+4. **The vault form's role is read and printed at run time**, not documented by Supabase; an unreadable answer stops before any write. No alternative read is chosen.
+5. **`functions deploy` is not replaced**; a token the CLI cannot use is refused before any write (`deploy-token-form`). Options above.
+
+### Tests
+
+- `scripts/test-centres-known.mjs` (new, no stack; in `npm run test:centres-tools`): K1 the rule; K2 status (own line, client refused, loss after the record, disabled, unguarded table, forged entries); K3 update's forms and the stopped-apply record; K4 the wrapper's text.
+- `scripts/test-centres-transport.mjs`: H8 typed answers and `centres new check` on them; H9 no redirect in `runSecretSql`; H10 the deploy token's form.
+- `scripts/test-centres-read-role-local.mjs`: R5 typed answers backed by the stack; R6 the known difference on a real catalogue (the three created as 077 does; the wrapper's two digest blocks in rolled-back transactions; a loss after the record; an unguarded grant), from whichever form the stack's platform gives (Verify's: with the three; the operator's local image: without).
+- `scripts/test-centres-new-local.mjs`: two new cases, N7 and `centres repair` refused before any write by `deploy-token-form` and by `facts-unreadable`. `scripts/test-centres-update-local.mjs`: one new case, U9 refused before any request by `deploy-token-form`.
+
+### Changed assertions in existing tests
+
+None. Two recorded platforms of existing tests gained a `deployCheck()` that passes (`test-centres-new-local.mjs` `fakePlatform`, `test-centres-update-local.mjs` `recorder`), so that their existing cases reach the step they test; no expected value changed. The stack-backed platform of R1–R4 still answers as text (its equalities with psql are unchanged); the typed one is R5's.
+
+### Not verified
+
+- On a hosted project: the known difference accepted on its own line (shown on a local stack only); whether `authenticated` holds TRUNCATE on another storage table there; the vault form's role and its right to decrypt; typed answers other than text; `functions deploy` with the limited token; the write form with a limited token; the limits of one request. The owner's next run proves or refuses them.

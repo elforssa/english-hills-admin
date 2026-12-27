@@ -4,7 +4,10 @@
 -- application table or view (not a view's own select rule): definition and enabled state. Each event
 -- trigger whose function is the application's: event, tags, function and enabled state.
 -- Read-only; prints one JSON line: the entry count, the MD5 of the sorted entries, the sorted identities
--- (object names only, never a row) and the search path it ran under. The first statement makes the
+-- (object names only, never a row), the sorted entries themselves (identity, MD5 of the definition and the
+-- enabled state: what the MD5 is taken over, so that the known difference of lib/known-differences.mjs can
+-- be recognised entry by entry; added 2026-12-27, count, MD5 and identities unchanged) and the search path
+-- it ran under. The first statement makes the
 -- transaction read-only; the second fixes the search path for this transaction, so that the names the
 -- catalogue functions print do not depend on the session's path (a read under another path is refused by
 -- status.mjs). The release wrapper embeds the query (without these two statements, this header and the
@@ -33,4 +36,5 @@ items as (
 )
 select json_build_object('digest', 'triggers', 'path', current_setting('search_path'), 'count', count(*),
   'md5', md5(coalesce(string_agg(k || '=' || v, E'\n' order by k collate "C"), '')),
-  'keys', coalesce(json_agg(k order by k collate "C"), '[]'::json))::text from items;
+  'keys', coalesce(json_agg(k order by k collate "C"), '[]'::json),
+  'entries', coalesce(json_agg(k || '=' || v order by k collate "C"), '[]'::json))::text from items;

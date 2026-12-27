@@ -41,14 +41,15 @@ import { readState, stateDir, writeState } from './lib/state.mjs';
 import { assertMark, assertPinnedCli, assertRegisterState, assertTokenReach, confirmKey, parseTarget, resolveLocal } from './lib/target.mjs';
 import { databaseTransport, gitHead, hostingTokenName, hostingTransport, webTransport } from './lib/transport.mjs';
 import { loadWrapper, renderWrapper } from './make-wrapper.mjs';
+import { knownAllowed } from './lib/known-differences.mjs';
 import { digestDifferences, loadReference as loadDigests, MIGRATIONS_DIR, observeDatabase, repoMigrations, stateRecordFrom } from './status.mjs';
 import { assertFunctionSource, functionSource, stdinIo } from './update.mjs';
-import { accountCount, build, chain, readLedgerRows, readMark, referenceDigests, runSecretSql, stepNames } from './steps/database.mjs';
+import { accountCount, build, chain, isTrue, readLedgerRows, readMark, referenceDigests, runSecretSql, stepNames } from './steps/database.mjs';
 import { checkHosting, technicalAddress, waitServed } from './steps/hosting.mjs';
 import { localFunctionUrl, N6_FIELDS, newCallToken, newPlatformTransport, platformTargetCheck, writePlatformSettings } from './steps/platform.mjs';
 import { loadReference, loadSheet } from './steps/sheet.mjs';
 import { dryOk, handoverFile, openFile, operatorFile, recordFile, sealFile, STEP_ORDER, stepRecord, stopName, vaultFile } from './steps/sql.mjs';
-import { runProof } from './proof.mjs';
+import { proveFactsReadable, runProof } from './proof.mjs';
 
 // The steps a centre records, in order. A local stack has no platform, no hosting and no address: its
 // steps are the database's own (plan « A whole new centre »: N2–N4, the vault write of N7, N10, N12, N13).
@@ -230,7 +231,7 @@ const COMMANDS = {
     const ext = t.db.read(`set transaction read only;
 select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net', 'pgcrypto', 'supabase_vault', 'pg_trgm');`);
     if (Number(ext) !== 5) refuse('check-extensions', 'an extension the migrations need is not available');
-    if (t.db.read("set transaction read only;\nselect to_regnamespace('vault') is not null;") !== 't') refuse('check-vault', 'the vault does not exist');
+    if (!isTrue(t.db.read("set transaction read only;\nselect to_regnamespace('vault') is not null;"))) refuse('check-vault', 'the vault does not exist');
     if (ctx.args.sheet) loadSheet(ctx.args.sheet, { centre });
     ctx.io.log(`N1 ${centre.key}: the project answers${t.platform ? ', the token reaches only it' : ''}; the extensions and the vault exist; the fleet is at ${ctx.ceiling}${ctx.args.sheet ? '; the sheet is valid' : ''}`);
     return 0;
@@ -243,7 +244,7 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
     if (ctx.args.reference === centre.supabase_ref || ctx.register.centres.some(c => c.supabase_ref === ctx.args.reference)) refuse('reference-is-centre', 'the clean build is a private stack that is no centre of the register');
     const files = chain(ctx.opts.migrationsDir || MIGRATIONS_DIR);
     const refDb = ctx.opts.referenceDb || (version => referenceDigests(ctx.args.reference, version, { env: ctx.env, inspect: ctx.opts.inspect, databaseTransport }));
-    await build({ db: t.db, files, io: ctx.io, referenceAt: refDb, ceiling: ctx.ceiling, key: centre.key });
+    await build({ db: t.db, files, io: ctx.io, referenceAt: refDb, ceiling: ctx.ceiling, key: centre.key, allowKnown: knownAllowed(centre) });
     return 0;
   },
 
@@ -307,11 +308,15 @@ select count(*) from pg_available_extensions where name in ('pg_cron', 'pg_net',
       const slug = ctx.reference.function.slug;
       const source = assertFunctionSource({ slug, commit: ctx.commit, source_sha256: functionSource(slug, { commit: ctx.commit }).sha256 });
       ctx.io.log(`N7 source of ${slug}: ${source.files.length} file(s), fingerprint ${source.sha256.slice(0, 12)}… = commit ${ctx.commit.slice(0, 12)}`);
+      // The pinned CLI and a token of the form it accepts, before any write (follow-up of #275).
+      t.platform.deployCheck();
     }
     await supabaseReach(centre, t);
     const s = setupState(ctx, centre, t, 'N7');
     if (!requireReady(s, 'N7')) { ctx.io.log(`N7 ${centre.key}: already recorded`); return 0; }
     assertCeiling(ctx, t.db);
+    // The proof (N12) reads the vault this step writes: the vault form proved first (review I2 of #275).
+    ctx.io.log(`N7 ${centre.key}: ${proveFactsReadable(t.db, { reference: ctx.reference, vaultNeedle: ownNeedle(centre) }).line}`);
     const token = newCallToken(ctx.reference.function.token_bytes);
     let url;
     if (t.platform) {
@@ -469,7 +474,7 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
     if (mark.centre_key !== centre.key) refuse('mark-other-key', 'the mark is setup with another key');
     const before = observeDatabase(t.db);
     if (before.ceiling === post.ceiling) refuse('catch-up-at-ceiling', `the centre is already at ${post.ceiling}`);
-    if (before.ceiling !== pre.ceiling || digestDifferences(before.digests, pre.digests).length) refuse('catch-up-pre', `the centre is not the clean build at ${pre.ceiling}`);
+    if (before.ceiling !== pre.ceiling || digestDifferences(before.digests, pre.digests, { allowKnown: knownAllowed(centre) }).length) refuse('catch-up-pre', `the centre is not the clean build at ${pre.ceiling}`);
     const dry = t.db.run(renderWrapper(wrapper.dryrun, centre.key));
     if (!new RegExp(`DRYRUN_OK all ${wrapper.version} guards passed; centre=${centre.key}(\\b|$)`).test(`${dry.stdout}\n${dry.stderr}`)) refuse('dry-run', `catch-up: the dry run did not pass (${stopName(dry.stderr)}); nothing was written`);
     ctx.io.log(`DRY   ${centre.key}: DRYRUN_OK all ${wrapper.version} guards passed`);
@@ -477,7 +482,7 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
     const apply = t.db.run(renderWrapper(wrapper.apply, centre.key));
     if (apply.status !== 0) refuse('step-failed', `catch-up: the apply failed (${stopName(apply.stderr)})`);
     const after = observeDatabase(t.db);
-    if (after.ceiling !== post.ceiling || digestDifferences(after.digests, post.digests).length) refuse('catch-up-post', 'after the apply the centre is not the clean build at the new ceiling (report it)');
+    if (after.ceiling !== post.ceiling || digestDifferences(after.digests, post.digests, { allowKnown: knownAllowed(centre) }).length) refuse('catch-up-post', 'after the apply the centre is not the clean build at the new ceiling (report it)');
     ctx.io.log(`DONE  ${centre.key}: caught up to ${post.ceiling}; nine digests equal the clean build; the set-up continues`);
     return 0;
   },

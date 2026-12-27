@@ -537,6 +537,7 @@ from public.app_config where key = 'centres-probe-marker';\n`);
       async listProjects() { calls.push(`${c.key}:list`); return [...allowed, ...extra]; },
       async functionVersion(slug) { calls.push(`${c.key}:version`); return { slug, version: versions[c.key], verify_jwt: false }; },
       async authTemplatesSha256() { calls.push(`${c.key}:auth`); return 'a'.repeat(64); },
+      deployCheck() { return true; },
       async deployFunction() { calls.push(`${c.key}:DEPLOY`); versions[c.key]++; return true; },
     });
     return { calls, platformFor };
@@ -549,6 +550,14 @@ from public.app_config where key = 'centres-probe-marker';\n`);
     assert.deepEqual(rec.calls, KEYS.flatMap(k => [`${k}:list`, `${k}:version`, `${k}:DEPLOY`, `${k}:version`]));
     assert.match(r.io.text(), /DEPLOY c01: sendReceiptEmail version 20 → 21, no JWT check/);
     assert.deepEqual(JSON.parse(readFileSync(join(STATE, 'home.state.json'), 'utf8')).function, { slug: 'sendReceiptEmail', version: 21, verify_jwt: false });
+  }
+  {
+    // Follow-up of #275 (2026-12-27): a token the pinned CLI cannot use is refused before any request.
+    const rec = recorder();
+    const platformFor = rec.platformFor;
+    rec.platformFor = c => ({ ...platformFor(c), deployCheck() { throw Object.assign(new Error('REFUSED deploy-token-form: synthetic'), { code: 'deploy-token-form' }); } });
+    await refused(() => update(['function', '--approval', apF], REG1, recIo(), { makeTransports: u9(rec) }), 'deploy-token-form', 'a token of another form');
+    assert.deepEqual(rec.calls, [], 'no platform request when the token has another form');
   }
   {
     const rec = recorder();

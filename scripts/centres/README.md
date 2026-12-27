@@ -22,6 +22,7 @@ also as the platform's read-only role on a private local stack.
 | `lib/target.mjs` | The target guard: local and hosted names, the local stack guard, the pinned CLI, the token's reach, the mark, the typed key |
 | `lib/transport.mjs` | The database, platform, hosting (reads only) and web transports |
 | `lib/platform-request.mjs` | The one HTTPS request of a hosted database read or write, sent once from a child process (the token in its environment only) |
+| `lib/known-differences.mjs` | The one reviewed, named difference from a clean build (the three storage TRUNCATE guards of migration 077 on the home centre), used by every comparison and rendered into the wrapper |
 | `schema/*.json` | The forms of the register and of a state record, and a synthetic example register |
 
 ## The private folder
@@ -73,8 +74,13 @@ The Supabase CLI must be version `2.121.0` (risk 8). Since 2026-12-26 it carries
 deployment (U9, N7, repair); the database reads and writes go straight to Supabase's query interface (see
 « The hosted database transport » below). The CLI's deployment names the project reference explicitly; the
 CLI refuses on the computer any token that does not match `^sbp_(oauth_|v0_)?[a-f0-9]{40}$` (its source at
-tag v2.121.0, `apps/cli/src/auth/access-token.ts`), so a scoped token of another length or form may be refused
-by `functions deploy` before any request: unproven, stop condition 8 if it happens.
+tag v2.121.0, `apps/cli/src/auth/access-token.ts:6`, checked before any request of `functions deploy`). Since
+2026-12-27 the tools check the same pattern themselves before the first write of U9, N7 and `centres repair`
+(`deploy-token-form`; the token is never shown): a scoped token starts with `sbp_fc` and Supabase does not
+document its length, so whether it passes is unproven. A refusal there is stop condition 8: deploying the
+function another way is the owner's decision (plan record of 2026-12-27, « The function's deployment »).
+With Docker running, the pinned CLI bundles the function locally and uploads the bundle; without Docker it
+falls back to Supabase's server-side bundling.
 
 ## The hosted database transport
 
@@ -84,7 +90,7 @@ over HTTPS, one request per file, sent once by a child process (`lib/platform-re
 | Use | Request | Runs as |
 | --- | --- | --- |
 | Every read (`status`, `update`, `new`, `repair`, the proof's snapshot) | `POST /v1/projects/{ref}/database/query/read-only`, body `{"query": <file>}` | `supabase_read_only_user` (« Run a sql query as supabase_read_only_user », Supabase's API description): reads every table through `pg_read_all_data`, bypasses row security, starts every transaction read-only |
-| The proof's facts (decrypts two vault entries) | `POST /v1/projects/{ref}/database/query`, body `{"query": <file>, "read_only": true}` | not documented; the file's own `set transaction read only;` stays |
+| The proof's facts (decrypts two vault entries) | `POST /v1/projects/{ref}/database/query`, body `{"query": <file>, "read_only": true}` | not documented; the file's own `set transaction read only;` stays. Since 2026-12-27 the role is read and printed, and the facts read, before any write of N7, `centres repair` and the proof (`facts-unreadable` otherwise, nothing written) |
 | Every write (wrappers, step files, the proof's cancelled transaction) | `POST /v1/projects/{ref}/database/query`, body `{"query": <file>}` — the request of the pinned CLI's `db query --linked` | `postgres`, as in the releases since 117 |
 
 - Each read file starts with `set transaction read only;` (refused otherwise, before anything is sent).
@@ -100,6 +106,10 @@ over HTTPS, one request per file, sent once by a child process (`lib/platform-re
   an unreadable answer, or no complete answer. It never quotes a token or an answer body.
 - A write whose answer is lost after sending (timeout, connection cut, interrupted answer) is reported as
   « the outcome is unknown » and is never sent again; the command reads the centre's state and stops.
+- The interface returns values typed (a boolean, a number, a json column as an object, null). A read gives
+  them as psql prints them, except a boolean, which reads « true »/« false » where psql prints « t »/« f »:
+  every true/false answer is compared through `isTrue` (`steps/database.mjs`), which takes both.
+- No request follows a redirect (the request process and the vault write alike).
 
 Local stacks: `HILLS_LOCAL_STACK` names this session's stacks (one, or several separated by commas), and
 `CENTRES_LOCAL_ROOTS` lists the folders (separated by `:`) whose `supabase/config.toml` carries their
@@ -128,6 +138,35 @@ client and demonstration centres), and the public address (`/login` and its secu
 page redirecting to `/login`, the CRM schedulers answering « skipped, module off » outside the home centre).
 It writes nothing in any centre. Exit 0: no drift; 4: drift, reported line by line; 3: refused before
 reading.
+
+### The known difference (2026-12-27)
+
+The owner, 2026-12-27: « Accept exactly these three rules as a known difference, and still stop for anything
+else. » Migration 077 creates `receptionist_no_truncate` on every table of `public` and `storage` on which
+`authenticated` holds TRUNCATE. The home centre's platform granted that on three storage tables when it
+received 077. Whether a fresh local stack's platform grants it depends on its image: the operator's local
+image of 2026-12-27 grants it on none (a clean build has no trigger on `storage`), Verify's fresh stack of the
+same day grants it, and there 077 creates the three in the clean build. Against a clean build that holds them,
+the home centre simply equals it (no `KNOWN` line), and a client built there gets them too.
+`lib/known-differences.mjs` holds the one rule, and every comparison with a clean build takes it from there:
+
+- accepted only for the centre of kind `home`, and only whole: the trigger digest holds exactly the three
+  entries `storage.buckets`, `storage.buckets_analytics` and `storage.objects` . `receptionist_no_truncate`,
+  each `BEFORE TRUNCATE … FOR EACH STATEMENT EXECUTE FUNCTION role_security.block_receptionist_truncate()`,
+  enabled, and the rest of that digest equals the clean build;
+- reported on its own line (`KNOWN home: …`), never silently;
+- anything else stays a difference: another trigger, one of the three disabled or altered, only one or two
+  of them, a difference in another digest, the three on a client or the demonstration centre;
+- a release keeps the form a centre had before it: the wrapper records it in R2_PRE_DIGEST and R2_POST_DIGEST
+  refuses another; update compares the same way before and after the apply;
+- after a state record exists, it holds the three: losing one is a drift against the record;
+- a table of `public` or `storage` on which `authenticated` holds TRUNCATE with no enabled guard is a drift
+  (« authenticated holds TRUNCATE on … »), on every centre.
+
+The trigger digest prints its entries since 2026-12-27 (count, MD5 and identities unchanged): a digests file
+taken earlier still serves `status`, `baseline`, the wrapper and the build; only the completion of a home
+centre's apply that stopped before its state record needs a pre-image file taken since (`reference-entries`
+otherwise).
 
 ### What the nine digests cover
 
@@ -282,7 +321,8 @@ option lists, and a scan for references, addresses, keys and names. `npm run tes
 `scripts/test-centres-transport.mjs`: the hosted database transport against recorded answers (success,
 several statements, 401, 403, 404, 429, 5xx, database errors, a non-JSON body, an empty result, an interrupted
 connection, a lost answer, the role proof, `runSecretSql`), and a read can leave only through the read-only
-form.
+form; typed answers (`centres new check` on them), no redirect, the deploy token's form. It also runs
+`scripts/test-centres-known.mjs`: the known difference (the rule, status, update's forms, the wrapper).
 
 ```bash
 CENTRES_TEST_START_STACKS=ncsro HILLS_LOCAL_STACK=ncsro npm run test:centres-read-role-local
@@ -292,7 +332,9 @@ One database-only stack of its own (ports 258xx), started and removed (or given 
 Every read of the tools through the hosted read path, run as `supabase_read_only_user`, equals the read as
 `postgres` (the nine digests, the mark, the ledger, the jobs and the rest), also under an empty search path;
 the proof's facts are refused loudly by that role and equal through the vault form; a role that would hide
-rows is stopped before any read. About half a minute.
+rows is stopped before any read; typed answers backed by the stack give the same decisions (R5); the three
+guards created as 077 does are recognised for home only, and the wrapper's digest blocks refuse a release that
+drops, disables or adds them (R6). About half a minute.
 
 ```bash
 CENTRES_TEST_ROOTS=<a>:<b>:<c> HILLS_LOCAL_STACK=<a id>,<b id>,<c id> node scripts/test-centres-update-local.mjs
@@ -318,6 +360,16 @@ compared »), never as a pass, and `centres update` refuses to start; take its `
 
 ## Not proven on a hosted project
 
+What the second hosted run proved (2026-12-27 13:20Z, the owner's `status.mjs baseline --centre home` with
+the transport of #275 and the same limited token): the read-only form, its role proof and the text answers
+work on the hosted project. Read and equal: the mark, the ledger 001–150, eight of the nine digests, the
+function's version (22), the 30 hosting setting names and the anonymous web checks. One difference, exit 3,
+no state record written: « digest triggers differs from the clean build: 181 vs 178; 3 added
+(storage.buckets.receptionist_no_truncate, storage.buckets_analytics.receptionist_no_truncate,
+storage.objects.receptionist_no_truncate), 0 removed », the known difference above. The next run should
+report it on its own line; whether `authenticated` holds TRUNCATE on another storage table there (a new drift
+line, never accepted) is not known.
+
 What the first hosted run proved (2026-12-26, `status.mjs baseline --centre home`, token limited to the one
 project, Read only on Projects (account-wide), Database, Edge Functions and Auth config): the token's reach
 check (`GET /v1/projects` listed exactly that project). Its first database read, through the pinned CLI's
@@ -328,13 +380,13 @@ now in place no longer uses the CLI for the database and names the cause of any 
 
 Still not proven:
 
-- The read-only form itself on a hosted project: that it accepts this token's permissions, runs as
-  `supabase_read_only_user` (the role proof stops the command otherwise), runs several statements of one
-  request in one transaction and answers 201 with the last statement's rows (an empty answer, or another
-  shape, stops the read).
-- The general form with `read_only: true` (the proof's facts) and the general form for writes with a scoped
-  token: never used with such a token. With a full-access token, the same request is the one every release
-  since 117 sent through the CLI.
+- The general form with `read_only: true` (the proof's facts: which role, and whether it may decrypt the
+  vault; the tools now read and print the role before any write) and the general form for writes with a
+  scoped token: never used with such a token. With a full-access token, the same request is the one every
+  release since 117 sent through the CLI.
+- Typed answers other than text on a hosted project: the reads `status` makes all return text; the true/false
+  and count reads of `centres new` and the release pre-checks take both forms (tested on recorded and
+  stack-backed answers only).
 - The limits of one request. Size: none documented; the largest request is the build file of migration 139
   (about 476 kB of JSON). Time: each file sets its own statement timeout (wrapper 60 s, build file 300 s) and
   the tools wait 600 s, but Supabase's timeouts page caps « Dashboard and Client queries » at 60 s; whether
@@ -342,5 +394,7 @@ Still not proven:
 - The platform paths and answers (`/v1/projects/{ref}/functions/{slug}`, `/v1/projects/{ref}/config/auth`)
   and the hosting paths (`/v9/projects`, `/v10/projects/{name}/env`, `/v6/deployments`), taken from the
   suppliers' documentation.
-- Scoped Supabase tokens with the pinned CLI's `functions deploy` (its token-format check).
-- The digests of a hosted project against a clean local build (stop condition 2 of the plan).
+- Scoped Supabase tokens with the pinned CLI's `functions deploy`: the tools refuse a token that does not
+  match the CLI's pattern before any write; whether the limited token matches is not known.
+- The digests of a hosted project against a clean local build with the known difference accepted: proven on
+  a local stack only (the three created as 077 does); the second hosted run showed exactly the three.
