@@ -1,9 +1,10 @@
 // The known trigger difference (plan NCS-r3, « Implementation record — known trigger difference »,
 // 2026-12-27; lib/known-differences.mjs). Synthetic digests and a recorded database only: no network, no stack.
-//   K1 the rule: the clean build exactly, or (home only) the clean build plus exactly the three storage
-//      TRUNCATE guards, exact and enabled; anything else is a difference, named
-//   K2 status: the known difference on its own line; refused for a client; a loss after the state record
-//      is a drift; a table where authenticated holds TRUNCATE with no guard is a drift; entries that do not
+//   K1 the rule: the clean build exactly, or (a centre of any known kind) the clean build plus exactly the
+//      three storage TRUNCATE guards, exact and enabled; anything else is a difference, named, on every kind;
+//      a missing or unknown kind is refused
+//   K2 status: the known difference on its own line, on home, client and demo; refused for an unknown kind;
+//      a loss or disabling after the state record is a drift on every kind; a table where authenticated holds TRUNCATE with no guard is a drift; entries that do not
 //      agree with the digest are refused
 //   K3 centres update: the form before the release is kept (a release that adds, removes or alters the three
 //      is caught); the « upgraded » completion computes the record before from the pre-image's entries
@@ -34,6 +35,8 @@ const CLEAN = [
   line('rule public.app_config.x', 'CREATE RULE x AS ON DELETE TO public.app_config DO INSTEAD NOTHING;'),
 ];
 const HOME = { key: 'home', kind: 'home' }, CLIENT = { key: 'c03', kind: 'client' }, DEMO = { key: 'demo', kind: 'demo' };
+const UNKNOWN = { key: 'x01', kind: 'partner' }, NO_KIND = { key: 'x02' };
+const KINDS = [HOME, CLIENT, DEMO];
 const ref = digestOf(CLEAN);
 const plain = ({ entries, ...rest }) => rest; // a reference file need not hold entries
 
@@ -45,26 +48,37 @@ const plain = ({ entries, ...rest }) => rest; // a reference file need not hold 
     'storage.buckets_analytics.receptionist_no_truncate=f79078641c90759440809c017597010f|O',
     'storage.objects.receptionist_no_truncate=3cef7f1633f2a05f600f4aab82e2c73c|O',
   ]);
-  assert.deepEqual(KNOWN_TRIGGERS.kinds, ['home']);
-  assert.ok(knownAllowed(HOME) && !knownAllowed(CLIENT) && !knownAllowed(DEMO) && !knownAllowed(undefined));
+  assert.deepEqual(KNOWN_TRIGGERS.kinds, ['home', 'demo', 'client']);
+  assert.ok(knownAllowed(HOME) && knownAllowed(CLIENT) && knownAllowed(DEMO));
+  assert.ok(!knownAllowed(UNKNOWN) && !knownAllowed(NO_KIND) && !knownAllowed(undefined) && !knownAllowed({ key: 'x03', kind: '' }) && !knownAllowed({ key: 'x04', kind: 'Home' }));
+  // The same cases on every kind: accepted whole and exact, every other form refused and named.
   const cases = [
-    ['the clean build', CLEAN, HOME, { equal: true, known: false }],
-    ['the clean build plus the three (home)', [...CLEAN, ...KNOWN_LINES], HOME, { equal: true, known: true }],
-    ['the three on a client', [...CLEAN, ...KNOWN_LINES], CLIENT, { equal: false, note: /accepted only for the home centre/ }],
-    ['the three on the demonstration centre', [...CLEAN, ...KNOWN_LINES], DEMO, { equal: false, note: /accepted only for the home centre/ }],
-    ['two of the three', [...CLEAN, ...KNOWN_LINES.slice(0, 2)], HOME, { equal: false, note: /2 of the three .* present, 2 exact/ }],
-    ['one of them disabled', [...CLEAN, ...KNOWN_LINES.slice(0, 2), KNOWN_LINES[2].replace(/\|O$/, '|D')], HOME, { equal: false, note: /3 of the three .* present, 2 exact/ }],
-    ['one of them altered', [...CLEAN, ...KNOWN_LINES.slice(1), line('storage.buckets.receptionist_no_truncate', def('storage.buckets').replace('BEFORE', 'AFTER'))], HOME, { equal: false, note: /3 of the three .* present, 2 exact/ }],
-    ['the three and another trigger', [...CLEAN, ...KNOWN_LINES, line('public.x.t', 'CREATE TRIGGER t …')], HOME, { equal: false, note: /3 of the three .* present, 3 exact/ }],
-    ['the three, and a clean-build trigger missing', [...CLEAN.slice(1), ...KNOWN_LINES], HOME, { equal: false }],
-    ['another trigger only', [...CLEAN, line('public.x.t', 'CREATE TRIGGER t …')], HOME, { equal: false, noNote: true }],
+    ['the clean build', CLEAN, { equal: true, known: false }],
+    ['the clean build plus the three', [...CLEAN, ...KNOWN_LINES], { equal: true, known: true }],
+    ['two of the three', [...CLEAN, ...KNOWN_LINES.slice(0, 2)], { equal: false, note: /2 of the three .* present, 2 exact/ }],
+    ['one of them', [...CLEAN, KNOWN_LINES[1]], { equal: false, note: /1 of the three .* present, 1 exact/ }],
+    ['one of them disabled', [...CLEAN, ...KNOWN_LINES.slice(0, 2), KNOWN_LINES[2].replace(/\|O$/, '|D')], { equal: false, note: /3 of the three .* present, 2 exact/ }],
+    ['one of them altered', [...CLEAN, ...KNOWN_LINES.slice(1), line('storage.buckets.receptionist_no_truncate', def('storage.buckets').replace('BEFORE', 'AFTER'))], { equal: false, note: /3 of the three .* present, 2 exact/ }],
+    ['the three and a fourth storage table', [...CLEAN, ...KNOWN_LINES, line('storage.prefixes.receptionist_no_truncate', def('storage.prefixes'))], { equal: false, note: /3 of the three .* present, 3 exact/ }],
+    ['the three and another trigger', [...CLEAN, ...KNOWN_LINES, line('public.x.t', 'CREATE TRIGGER t …')], { equal: false, note: /3 of the three .* present, 3 exact/ }],
+    ['the three, and a clean-build trigger missing', [...CLEAN.slice(1), ...KNOWN_LINES], { equal: false }],
+    ['another trigger only', [...CLEAN, line('public.x.t', 'CREATE TRIGGER t …')], { equal: false, noNote: true }],
   ];
-  for (const [label, lines, centre, want] of cases) {
-    const got = compareTriggers(digestOf(lines), plain(ref), { allowKnown: knownAllowed(centre) });
-    assert.equal(got.equal, want.equal, label);
-    if (want.known !== undefined) assert.equal(got.known, want.known, label);
-    if (want.note) assert.match(got.note ?? '', want.note, label);
-    if (want.noNote) assert.equal(got.note, undefined, label);
+  for (const centre of KINDS) {
+    for (const [label, lines, want] of cases) {
+      const got = compareTriggers(digestOf(lines), plain(ref), { allowKnown: knownAllowed(centre) });
+      assert.equal(got.equal, want.equal, `${label} (${centre.kind})`);
+      if (want.known !== undefined) assert.equal(got.known, want.known, `${label} (${centre.kind})`);
+      if (want.note) assert.match(got.note ?? '', want.note, `${label} (${centre.kind})`);
+      if (want.noNote) assert.equal(got.note, undefined, `${label} (${centre.kind})`);
+    }
+  }
+  // A missing or unknown kind: the three refused, named.
+  for (const centre of [UNKNOWN, NO_KIND]) {
+    const got = compareTriggers(digestOf([...CLEAN, ...KNOWN_LINES]), plain(ref), { allowKnown: knownAllowed(centre) });
+    assert.equal(got.equal, false);
+    assert.match(got.note, /accepted only for a centre of a known kind \(home, demo, client\)$/);
+    assert.equal(compareTriggers(digestOf(CLEAN), plain(ref), { allowKnown: knownAllowed(centre) }).equal, true, 'the clean build is the clean build whatever the kind');
   }
   // Every other digest is compared exactly: the known difference never hides another digest's difference.
   const nine = (triggers, functionsMd5 = 'a'.repeat(32)) => Object.fromEntries(DIGEST_NAMES.map(n => [n, n === 'triggers' ? triggers : { count: 1, md5: n === 'functions' ? functionsMd5 : 'b'.repeat(32), keys: [] }]));
@@ -73,14 +87,14 @@ const plain = ({ entries, ...rest }) => rest; // a reference file need not hold 
   const other = compareDigests(nine(digestOf([...CLEAN, ...KNOWN_LINES]), 'c'.repeat(32)), cleanNine, { allowKnown: true });
   assert.equal(other.drift.length, 1);
   assert.match(other.drift[0], /^digest functions differs from the clean build/);
-  const client = compareDigests(nine(digestOf([...CLEAN, ...KNOWN_LINES])), cleanNine, { allowKnown: false });
-  assert.match(client.drift[0], /^digest triggers differs from the clean build: 7 vs 4; 3 added \(storage\.buckets\.receptionist_no_truncate, storage\.buckets_analytics\.receptionist_no_truncate, storage\.objects\.receptionist_no_truncate\), 0 removed \(\); it holds the three storage TRUNCATE guards of migration 077, a known difference accepted only for the home centre$/);
+  const unknownKind = compareDigests(nine(digestOf([...CLEAN, ...KNOWN_LINES])), cleanNine, { allowKnown: false });
+  assert.match(unknownKind.drift[0], /^digest triggers differs from the clean build: 7 vs 4; 3 added \(storage\.buckets\.receptionist_no_truncate, storage\.buckets_analytics\.receptionist_no_truncate, storage\.objects\.receptionist_no_truncate\), 0 removed \(\); it holds the three storage TRUNCATE guards of migration 077, a known difference accepted only for a centre of a known kind \(home, demo, client\)$/);
   // A clean build that itself holds the three: only plain equality counts.
   const refWith = digestOf([...CLEAN, ...KNOWN_LINES]);
   assert.equal(compareTriggers(digestOf(CLEAN), refWith, { allowKnown: true }).equal, false);
   assert.deepEqual(compareTriggers(digestOf([...CLEAN, ...KNOWN_LINES]), refWith, { allowKnown: true }), { equal: true, known: false });
   assert.equal(withoutKnown(digestOf(CLEAN)), null);
-  console.log('PASS K1 the rule: the clean build, or (home only) exactly the three guards, exact and enabled; two of them, one disabled or altered, one more trigger, another digest, a client: a named difference');
+  console.log('PASS K1 the rule on home, client and demo: the clean build, or exactly the three guards, exact and enabled; one or two of them, one disabled or altered, a fourth table, one more trigger, another digest: a named difference; an unknown or missing kind refused');
 }
 
 // ── K2 status ─────────────────────────────────────────────────────────────────
@@ -107,35 +121,47 @@ const reference = { version: 1, ceiling: CEIL, digests: { ...OTHER, triggers: pl
 const check = (centre, db, state) => checkCentre(centre, { db, reference, expectedCeiling: CEIL, state });
 {
   const withThree = digestOf([...CLEAN, ...KNOWN_LINES]);
-  const home = await check(HOME, recordedDb({ triggers: withThree }), undefined);
-  assert.deepEqual(home.drift, [], 'home with the three: no drift');
-  assert.deepEqual(home.known, ['digest triggers holds the three storage TRUNCATE guards of migration 077 (storage.buckets, storage.buckets_analytics, storage.objects), each exact and enabled: a known difference (owner, 2026-12-27); everything else equals the clean build']);
-  assert.ok(home.lines.some(l => /^nine digests equal the clean build at \d+, apart from the known difference \(its own line\)/.test(l)));
-  const client = await check({ ...CLIENT, state: 'live' }, recordedDb({ triggers: withThree, key: 'c03' }), undefined);
-  assert.equal(client.drift.length, 1);
-  assert.match(client.drift[0], /accepted only for the home centre/);
-  assert.deepEqual(client.known, []);
-  // A state record taken with the three (baseline), then the three lost: a drift against the record.
-  const record = stateRecordFrom(HOME, home.observed, 'baseline', 'a'.repeat(40));
-  const lost = await check(HOME, recordedDb({ triggers: digestOf(CLEAN) }), record);
-  assert.deepEqual(lost.drift, ['digest triggers differs from the state record']);
-  assert.deepEqual(lost.known, []);
-  const kept = await check(HOME, recordedDb({ triggers: withThree }), record);
-  assert.deepEqual(kept.drift, []);
-  // One of the three disabled after the record: a drift against the clean build and the record.
-  const disabled = await check(HOME, recordedDb({ triggers: digestOf([...CLEAN, ...KNOWN_LINES.slice(0, 2), KNOWN_LINES[2].replace(/\|O$/, '|D')]) }), record);
-  assert.equal(disabled.drift.length, 2);
-  assert.match(disabled.drift[0], /^digest triggers differs from the clean build: 7 vs 4; 3 added .*; 3 of the three storage TRUNCATE guards present, 2 exact/);
-  assert.equal(disabled.drift[1], 'digest triggers differs from the state record');
-  // A table on which authenticated holds TRUNCATE with no enabled guard (what 077 protects): a drift.
-  const open = await check(HOME, recordedDb({ triggers: withThree, unguarded: ['storage.prefixes'] }), record);
-  assert.deepEqual(open.drift, ['authenticated holds TRUNCATE on storage.prefixes and no enabled receptionist_no_truncate trigger guards it (migration 077)']);
+  const KNOWN_TEXT = 'digest triggers holds the three storage TRUNCATE guards of migration 077 (storage.buckets, storage.buckets_analytics, storage.objects), each exact and enabled: a known difference (owner, 2026-12-27); everything else equals the clean build';
+  for (const kind of KINDS) {
+    const centre = { ...kind, state: 'live' };
+    const db = triggers => recordedDb({ triggers, key: centre.key });
+    const first = await check(centre, db(withThree), undefined);
+    assert.deepEqual(first.drift, [], `${kind.kind} with the three: no drift`);
+    assert.deepEqual(first.known, [KNOWN_TEXT], `${kind.kind}: the known difference on its own line`);
+    assert.ok(first.lines.some(l => /^nine digests equal the clean build at \d+, apart from the known difference \(its own line\)/.test(l)));
+    const plainClean = await check(centre, db(digestOf(CLEAN)), undefined);
+    assert.deepEqual([plainClean.drift, plainClean.known], [[], []], `${kind.kind} without the three: the clean build, no KNOWN line`);
+    // A state record taken with the three (baseline or seal), then the three lost: a drift against the record.
+    const record = stateRecordFrom(centre, first.observed, 'baseline', 'a'.repeat(40));
+    const lost = await check(centre, db(digestOf(CLEAN)), record);
+    assert.deepEqual(lost.drift, ['digest triggers differs from the state record'], `${kind.kind}: lost after the record`);
+    assert.deepEqual(lost.known, []);
+    assert.deepEqual((await check(centre, db(withThree), record)).drift, [], `${kind.kind}: kept`);
+    // One of the three disabled, or altered, after the record: a drift against the clean build and the record.
+    for (const [what, lines] of [
+      ['disabled', [...CLEAN, ...KNOWN_LINES.slice(0, 2), KNOWN_LINES[2].replace(/\|O$/, '|D')]],
+      ['altered', [...CLEAN, ...KNOWN_LINES.slice(1), line('storage.buckets.receptionist_no_truncate', def('storage.buckets').replace('BEFORE', 'AFTER'))]],
+    ]) {
+      const r = await check(centre, db(digestOf(lines)), record);
+      assert.equal(r.drift.length, 2, `${kind.kind}: ${what}`);
+      assert.match(r.drift[0], /^digest triggers differs from the clean build: 7 vs 4; .*; 3 of the three storage TRUNCATE guards present, 2 exact/);
+      assert.equal(r.drift[1], 'digest triggers differs from the state record');
+    }
+    // A table on which authenticated holds TRUNCATE with no enabled guard (what 077 protects): a drift.
+    const open = await check(centre, recordedDb({ triggers: withThree, unguarded: ['storage.prefixes'], key: centre.key }), record);
+    assert.deepEqual(open.drift, ['authenticated holds TRUNCATE on storage.prefixes and no enabled receptionist_no_truncate trigger guards it (migration 077)']);
+  }
+  // A centre whose kind the rule does not know: the three are a difference, named.
+  const unknown = await check({ ...UNKNOWN, state: 'live' }, recordedDb({ triggers: withThree, key: UNKNOWN.key }), undefined);
+  assert.equal(unknown.drift.length, 1);
+  assert.match(unknown.drift[0], /accepted only for a centre of a known kind \(home, demo, client\)$/);
+  assert.deepEqual(unknown.known, []);
   // Entries that are not what the count and MD5 were taken over: refused.
   const forged = { ...withThree, entries: [...withThree.entries.slice(1), KNOWN_LINES[0]] };
   try { readDigests(recordedDb({ triggers: forged })); assert.fail('expected digest-form'); } catch (error) {
     assert.ok(error instanceof CentresRefusal && error.code === 'digest-form', error.message);
   }
-  console.log('PASS K2 status: the known difference on its own line for home, refused for a client; lost or disabled after the record, an unguarded table: drifts; forged entries refused');
+  console.log('PASS K2 status on home, client and demo: the known difference on its own line, the clean build without it; lost, disabled or altered after the record, an unguarded table: drifts; an unknown kind refused; forged entries refused');
 }
 
 // ── K3 centres update ─────────────────────────────────────────────────────────

@@ -30,6 +30,8 @@
 //   L8  platform-target-u9: no platform request when the mark, the register line or the token's reach does
 //       not match; the typed key; a failure at the second centre is reported
 //   L9  status with recorded hosting and web answers: the client rules, the token's reach, no value kept
+//   L12 a client holding the three storage TRUNCATE guards (lib/known-differences.mjs, any kind): baseline,
+//       status, U0, a guard lost during the run, a stopped apply completed, U7 and status; a later drift
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -788,6 +790,143 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   const REG_ONE = priv('register-one.json', { version: 1, centres: [line('home', B, 'home')] });
   await stoppedLast({ register: REG_ONE, keys: ['home'], label: 'a fleet of one', apFirst: approval({ centres: ['home'] }), apAll: approval({ centres: ['home'], upgraded: ['home'] }) });
   pass('L11 a stop on the last of three centres, and in a fleet of one: check reports it and writes nothing; apply completes the record with no backup line, dry run, apply or typed key and nothing run on any centre; verify passes; a second apply is refused as nothing to apply');
+
+  // ── L12 a client holding the three storage TRUNCATE guards (2026-12-27) ─────
+  // As on a platform that grants TRUNCATE on three storage tables to authenticated: 077 then creates the
+  // three guards. The rule (lib/known-differences.mjs) accepts them on a centre of any kind, on its own
+  // line. A guard lost during the run stops the client's apply; a whole run, a stopped apply completed,
+  // verify and status pass with the three kept unchanged; a guard lost after the record is a drift.
+  // Whether this stack's platform grants TRUNCATE on storage depends on its image (GitHub Verify's does, a
+  // local image of 2026-12-27 does not): every stack is first brought to the form without those grants and
+  // guards, and this part takes its own clean builds, wrapper and rehearsal from that form.
+  const GUARDS = ['buckets', 'buckets_analytics', 'objects'];
+  // The storage tables belong to the platform's storage role: a grant or revoke by postgres on one it may
+  // not grant on is a warning, not an error, so the platform's form is changed as supabase_admin.
+  const admin = (i, input) => {
+    const r = spawnSync('psql', ['-X', '-qAt', '-h', '127.0.0.1', '-p', String(ports[i]), '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'], { input, encoding: 'utf8', env: pgEnv });
+    if (r.status !== 0) throw new Error(`psql as supabase_admin on stack ${i} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const withoutStorageGrants = i => {
+    const form = JSON.parse(admin(i, `select json_build_object(
+      'guards', coalesce((select json_agg(c.relname order by c.relname) from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'storage' and t.tgname = 'receptionist_no_truncate' and not t.tgisinternal), '[]'::json),
+      'grants', coalesce((select json_agg(c.relname order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'storage' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'TRUNCATE')), '[]'::json))::text`));
+    const sql = [...form.guards.map(t => `drop trigger receptionist_no_truncate on storage.${t};`), ...form.grants.map(t => `revoke truncate on storage.${t} from authenticated;`)];
+    if (sql.length) admin(i, sql.join('\n'));
+    return form;
+  };
+  const guardsOn = i => admin(i, GUARDS.map(t => `grant truncate on storage.${t} to authenticated;\ncreate trigger receptionist_no_truncate before truncate on storage.${t} for each statement execute function role_security.block_receptionist_truncate();`).join('\n'));
+  const dropGuard = (i, t) => admin(i, `drop trigger receptionist_no_truncate on storage.${t};`);
+  const createGuard = (i, t) => admin(i, `create trigger receptionist_no_truncate before truncate on storage.${t} for each statement execute function role_security.block_receptionist_truncate();`);
+  const knownAt = (i, refd, label) => {
+    const o = observe(i);
+    assert.equal(o.ceiling, refd.ceiling, `${label}: ceiling`);
+    assert.deepEqual(S.compareDigests(o.digests, refd.digests, { allowKnown: true }), { drift: [], known: true }, `${label}: the clean build plus exactly the three`);
+    assert.deepEqual(o.unguarded, [], `${label}: every TRUNCATE grant guarded`);
+    return o;
+  };
+  const KNOWN_RE = key => new RegExp(`^KNOWN ${key}: digest triggers holds the three storage TRUNCATE guards of migration 077 \\(storage\\.buckets, storage\\.buckets_analytics, storage\\.objects\\), each exact and enabled: a known difference`, 'm');
+  await freshStacks([A, B, C], { [A]: 'demo', [B]: 'home', [C]: 'c01' });
+  const platformForm = [A, B, C].map(withoutStorageGrants)[2];
+  const PRE12 = join(PRIVATE, 'pre12.json');
+  assert.equal((await status(['digests', '--target', ref(C), '--out', PRE12])).code, 0);
+  const pre12 = JSON.parse(readFileSync(PRE12, 'utf8'));
+  assert.ok(!GUARDS.some(t => pre12.digests.triggers.keys.includes(`storage.${t}.receptionist_no_truncate`)), 'the clean build of this part holds none of the three');
+  const out12 = psql(C, `begin;\n${W.migrationBody(FILE_NEXT)}\n${S.digestSelects()}\nrollback;\n`);
+  const POST12 = priv('post12.json', { version: 1, source: 'in-transaction apply on a clean stack', ceiling: NEXT,
+    digests: Object.fromEntries(out12.split('\n').filter(l => l.startsWith('{"digest"')).map(l => JSON.parse(l)).map(d => [d.digest, { count: d.count, md5: d.md5, keys: d.keys }])) });
+  const post12 = JSON.parse(readFileSync(POST12, 'utf8'));
+  const WRAP12 = join(PRIVATE, 'wrapper12');
+  const w12 = W.main(['--migration', MNEXT, '--pre', PRE12, '--post', POST12, '--out', WRAP12, '--probes', PROBES], recIo());
+  const approval12 = (over = {}) => approval({ wrapper: { dir: WRAP12, sha256: w12.sha256 }, reference: { pre: PRE12, post: POST12 }, ...over });
+  const reh12 = await update(['rehearse', '--approval', approval12({ centres: ['demo', 'home'] }), '--stack', ref(C)], REG0);
+  assert.equal(reh12.code, 0, reh12.io.text());
+  await freshStacks([C], { [C]: 'c01' });
+  withoutStorageGrants(C);
+  guardsOn(C);
+  knownAt(C, pre12, 'c01 before the run');
+  for (const i of [A, B]) where(i, pre12, `${KEYS[i]} before the run`);
+  for (const k of KEYS) rmSync(join(STATE, `${k}.state.json`), { force: true });
+  for (const k of KEYS) {
+    const b = await status(['baseline', '--centre', k, '--reference-file', PRE12]);
+    assert.equal(b.code, 0, b.io.text());
+    if (k === 'c01') assert.match(b.io.text(), KNOWN_RE('c01')); else assert.doesNotMatch(b.io.text(), /^KNOWN/m);
+  }
+  const c01Baseline = JSON.parse(readFileSync(join(STATE, 'c01.state.json'), 'utf8'));
+  const c01Read = observe(C).digests.triggers;
+  assert.deepEqual([c01Baseline.digests.triggers.count, c01Baseline.digests.triggers.md5], [c01Read.count, c01Read.md5], 'the record holds the digest as read');
+  assert.equal(c01Baseline.digests.triggers.count, pre12.digests.triggers.count + 3, 'with the three');
+  const st12 = await status(['--reference-file', PRE12]);
+  assert.equal(st12.code, 0, st12.io.text());
+  assert.match(st12.io.text(), KNOWN_RE('c01'));
+  assert.match(st12.io.text(), /no drift on 3 centre\(s\)/);
+  const ap12 = approval12();
+  const chk12 = await update(['check', '--approval', ap12]);
+  assert.equal(chk12.code, 0, chk12.io.text());
+  assert.match(chk12.io.text(), KNOWN_RE('c01'), 'U0 prints the known difference on its own line');
+  // (a) A guard dropped on c01 between its dry run and its apply (at the typed key): the wrapper's
+  // R2_PRE_DIGEST refuses the other form; demo and home are upgraded, c01 is not changed by the release.
+  const loseIo = recIo(q => { const key = /on ([a-z0-9]+): $/.exec(q)[1]; if (key === 'c01') dropGuard(C, 'objects'); return key; });
+  const c01Before = readFileSync(join(STATE, 'c01.state.json'), 'utf8');
+  const lose = await update(['apply', '--approval', ap12], REG1, loseIo);
+  assert.equal(lose.code, 5, lose.io.text());
+  assert.match(lose.io.text(), /^KNOWN c01: the known trigger difference is there before the release; it must be there, unchanged, after it$/m);
+  assert.ok(lose.io.text().includes(`DRY   c01: DRYRUN_OK all ${NEXT} guards passed`));
+  assert.match(lose.io.text(), /FAIL  c01: the apply failed \(R2_PRE_DIGEST\)/);
+  assert.match(lose.io.text(), /c01 DIFFERS from the clean build: report it/, 'the lost guard is reported, not taken as unchanged');
+  assert.match(lose.io.text(), /upgraded: demo, home; not touched: none/);
+  assert.equal(observe(C).ceiling, CEIL, 'c01 did not receive the release');
+  assert.equal(readFileSync(join(STATE, 'c01.state.json'), 'utf8'), c01Before, 'nor a new record');
+  const lostSt = await status(['--centre', 'c01', '--reference-file', PRE12]);
+  assert.equal(lostSt.code, 4, lostSt.io.text());
+  assert.match(lostSt.io.text(), /DRIFT c01: digest triggers differs from the clean build: .*2 of the three storage TRUNCATE guards present, 2 exact/);
+  assert.match(lostSt.io.text(), /DRIFT c01: digest triggers differs from the state record/);
+  createGuard(C, 'objects');
+  knownAt(C, pre12, 'c01 with the guard back');
+  // (b) The cause corrected; the run continues (demo and home named as upgraded) and stops right after
+  // c01's commit, before its record: check proves the stop with the three; apply completes the record.
+  const stopOn12 = key => {
+    const text = W.renderWrapper(W.loadWrapper(WRAP12).apply, key);
+    return c => { const real = db(KEYS.indexOf(c.key)); return { db: { ...real, run: t => { const r = real.run(t); if (t === text) throw new Error(`KILLED after the commit on ${key}`); return r; } }, platform: null, hosting: null, web: null }; };
+  };
+  const ap12b = approval12({ upgraded: ['demo', 'home'] });
+  await assert.rejects(update(['apply', '--approval', ap12b], REG1, recIo(), { makeTransports: stopOn12('c01') }), /KILLED after the commit on c01/);
+  const c01At = knownAt(C, post12, 'c01 after the stopped apply');
+  assert.equal(readFileSync(join(STATE, 'c01.state.json'), 'utf8'), c01Before, 'the record is still the one before');
+  const ap12c = approval12({ upgraded: ['demo', 'home', 'c01'] });
+  const chk12c = await update(['check', '--approval', ap12c]);
+  assert.equal(chk12c.code, 0, chk12c.io.text());
+  assert.match(chk12c.io.text(), /OK    c01: upgraded earlier, its apply stopped before the state record/);
+  const runs12 = [];
+  const done12 = await update(['apply', '--approval', ap12c], REG1, recIo(), { makeTransports: spyAll(runs12) });
+  assert.equal(done12.code, 0, done12.io.text());
+  assert.ok(done12.io.text().includes('RECORD c01: its earlier apply stopped before the state record'));
+  assert.deepEqual(runs12, [], 'nothing was run on any centre');
+  assert.deepEqual(observe(C), c01At, 'c01 not written to');
+  const c01Rec = JSON.parse(readFileSync(join(STATE, 'c01.state.json'), 'utf8'));
+  assert.deepEqual([c01Rec.step, c01Rec.ceiling], [`update:${RELEASE}`, NEXT]);
+  assert.deepEqual([c01Rec.digests.triggers.count, c01Rec.digests.triggers.md5], [c01At.digests.triggers.count, c01At.digests.triggers.md5], 'the record keeps the digest as read');
+  assert.equal(c01Rec.digests.triggers.count, post12.digests.triggers.count + 3, 'the new record holds the three');
+  // (c) verify and status after: the three kept, on their own line; a guard disabled after the record: a drift.
+  const ver12 = await update(['verify', '--approval', ap12c]);
+  assert.equal(ver12.code, 0, ver12.io.text());
+  assert.ok(ver12.io.text().includes(`U7: every centre at ${NEXT}, no difference`));
+  assert.match(ver12.io.text(), KNOWN_RE('c01'), 'U7 prints the known difference on its own line');
+  const st12b = await status(['--reference-file', POST12]);
+  assert.equal(st12b.code, 0, st12b.io.text());
+  assert.match(st12b.io.text(), KNOWN_RE('c01'));
+  for (const i of [A, B]) where(i, post12, `${KEYS[i]} after the run`);
+  admin(C, 'alter table storage.buckets disable trigger receptionist_no_truncate;');
+  const dis = await status(['--centre', 'c01', '--reference-file', POST12]);
+  assert.equal(dis.code, 4, dis.io.text());
+  assert.match(dis.io.text(), /DRIFT c01: digest triggers differs from the clean build: .*3 of the three storage TRUNCATE guards present, 2 exact/);
+  assert.match(dis.io.text(), /DRIFT c01: authenticated holds TRUNCATE on storage\.buckets and no enabled receptionist_no_truncate trigger guards it/);
+  assert.match(dis.io.text(), /DRIFT c01: digest triggers differs from the state record/);
+  admin(C, 'alter table storage.buckets enable trigger receptionist_no_truncate;');
+  assert.equal((await status(['--reference-file', POST12])).code, 0, 'enabled again, no drift');
+  pass(`L12 (this stack's platform: ${platformForm.guards.length} storage guards, ${platformForm.grants.length} storage TRUNCATE grants to authenticated; the part runs without them) a client holding the three storage TRUNCATE guards: baseline and status with the KNOWN line (U0 and U7 too); a guard lost during the run stops its apply at R2_PRE_DIGEST and is reported; a run stopped after its commit completed with the three in the record; verify and status pass; a guard disabled after the record is a drift`);
 
   // ── Nothing secret anywhere ─────────────────────────────────────────────────
   const files = readdirSync(STATE, { recursive: true }).map(f => join(STATE, f)).filter(f => f.endsWith('.json'));

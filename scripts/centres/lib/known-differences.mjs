@@ -1,26 +1,31 @@
 // Known differences from a clean build (plan NCS-r3, « Implementation record — known trigger difference »,
-// 2026-12-27). ONE rule, in this file only: every comparison of the catalogue with a clean build (status,
-// baseline, centres update U0/U3/U4–U7 and the « upgraded » completion, the wrapper's R2_PRE_DIGEST and
-// R2_POST_DIGEST, centres new's build, catch-up and proof) takes it from here, and the wrapper's SQL is
-// rendered from it.
+// 2026-12-27, and « Implementation record — the known difference on a centre of any kind », 2026-12-27).
+// ONE rule, in this file only: every comparison of the catalogue with a clean build (status, baseline,
+// centres update U0/U3/U4–U7 and the « upgraded » completion, the wrapper's R2_PRE_DIGEST and
+// R2_POST_DIGEST, centres new's build at every ceiling, catch-up and proof) takes it from here, and the
+// wrapper's SQL is rendered from it.
 //
-// The owner, 2026-12-27: « Accept exactly these three rules as a known difference, and still stop for
-// anything else. » Migration 077 creates the trigger receptionist_no_truncate on every table of public and
-// storage on which `authenticated` holds TRUNCATE. When the home centre received 077 its platform granted
-// that on three storage tables; today's local image grants it on none, so a clean build has no trigger on
-// storage. The triggers are wanted (they stop a receptionist from emptying a table): they are never removed.
+// Decisions (plan record and OWNER_DECISIONS, 2026-12-27). Asked by the coordinator to accept exactly these
+// three rules as a known difference on the home centre and still stop for anything else, the owner answered
+// « Yes, start it ». Asked « Accept the three storage rules on new centres too, and start that fix? », the
+// owner answered « Yes, start it ». Migration 077 creates the trigger receptionist_no_truncate on every
+// table of public and storage on which `authenticated` holds TRUNCATE. Whether a platform grants that on
+// storage depends on the platform: the hosted platform did when the home centre received 077, the local
+// image of 2026-12-27 does not, GitHub Verify's fresh stack does. A centre built on a granting platform
+// therefore holds the three from 077 on, whatever its kind. The triggers are wanted (they stop a
+// receptionist from emptying a table): they are never removed.
 //
 // What is accepted, and only that:
-//   - for a centre of kind `home` (the only centre that received 077 from that platform; a client or the
-//     demonstration centre is built from the repository and must equal the clean build exactly);
+//   - for a centre of a known kind (home, demo or client); a missing or unknown kind is refused;
 //   - the trigger digest holding exactly these three entries, each with its exact definition (table,
 //     event, function) and enabled state `O` (enabled, origin), and everything else of that digest equal to
 //     the clean build (count and MD5 of the other entries);
 //   - reported on its own line, never silently.
-// Anything else stays a difference: another trigger, one of the three disabled or altered, only one or two
-// of them, a difference in another digest, or the three on a centre of another kind. A release that adds,
-// removes or changes one of the three is caught: the wrapper keeps the form found before the migration and
-// refuses another after it (R2_POST_DIGEST), and update's own comparisons do the same.
+// A centre without them equals the clean build exactly. Anything else stays a difference: another trigger,
+// one of the three disabled or altered, only one or two of them, or a difference in another digest. A
+// release that adds, removes or changes one of the three is caught: the wrapper keeps the form found before
+// the migration and refuses another after it (R2_POST_DIGEST), and update's own comparisons do the same.
+// Once a state record exists, a loss, disabling or change of a guard is a drift against it, on every kind.
 import { createHash } from 'node:crypto';
 
 const md5 = text => createHash('md5').update(text).digest('hex');
@@ -39,7 +44,9 @@ const guard = table => Object.freeze({
 export const KNOWN_TRIGGERS = Object.freeze({
   what: 'the three storage TRUNCATE guards of migration 077',
   decided: 'owner, 2026-12-27',
-  kinds: Object.freeze(['home']),
+  // Every kind the register knows (lib/register.mjs): the list stays so that a centre without a kind, or
+  // with a kind the register does not know, is never accepted.
+  kinds: Object.freeze(['home', 'demo', 'client']),
   digest: 'triggers',
   entries: Object.freeze(['buckets', 'buckets_analytics', 'objects'].map(guard)),
 });
@@ -79,7 +86,7 @@ export function compareTriggers(observed, reference, { allowKnown = false } = {}
   const rest = withoutKnown(observed);
   const restEqual = rest && rest.count === reference.count && rest.md5 === reference.md5;
   if (restEqual && allowKnown) return { equal: true, known: true };
-  if (restEqual) return { equal: false, known: false, note: `it holds ${KNOWN_TRIGGERS.what}, a known difference accepted only for the home centre` };
+  if (restEqual) return { equal: false, known: false, note: `it holds ${KNOWN_TRIGGERS.what}, a known difference accepted only for a centre of a known kind (home, demo, client)` };
   const present = IDENTITIES.filter(k => (observed.keys || []).includes(k));
   const exact = Array.isArray(observed.entries) ? KNOWN_LINES.filter(l => observed.entries.includes(l)).length : 0;
   if (present.length) return { equal: false, known: false, note: `${present.length} of the three storage TRUNCATE guards present, ${exact} exact (definition and enabled state): the known difference is accepted only whole and exact, with nothing else different` };

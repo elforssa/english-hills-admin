@@ -6,7 +6,8 @@ import { refuse } from '../lib/register.mjs';
 import { confirmKey, parseTarget, resolveLocal } from '../lib/target.mjs';
 import { databaseMessage, PLATFORM_API, writeProblem } from '../lib/transport.mjs';
 import { migrationBody } from '../make-wrapper.mjs';
-import { digestDifferences, readDigests, repoMigrations } from '../status.mjs';
+import { compareDigests, readDigests, repoMigrations } from '../status.mjs';
+import { knownLine } from '../lib/known-differences.mjs';
 import { resetLocalDatabase } from '../../lib/local-stack.mjs';
 import { buildFile, stopName } from './sql.mjs';
 
@@ -102,8 +103,9 @@ export function referenceDigests(refName, version, { env = process.env, inspect,
   return readDigests(db);
 }
 
-// allowKnown: the known difference of lib/known-differences.mjs (never for a centre built here: centres new
-// refuses the home centre; passed so that every comparison takes the same rule).
+// allowKnown: the known difference of lib/known-differences.mjs (knownAllowed of the centre's kind). On a
+// platform that grants TRUNCATE on storage the three guards appear from 077 on: before it the comparison at
+// a stopped ceiling is plain equality on both sides; from it, the clean build plus exactly the three.
 export async function build({ db, files, io, referenceAt, ceiling, key, allowKnown = false }) {
   const mv = markVersion(files);
   const upTo = files.filter(f => Number(f.version) <= Number(ceiling));
@@ -113,9 +115,10 @@ export async function build({ db, files, io, referenceAt, ceiling, key, allowKno
   const k = rows.length;
   if (rows.some((r, i) => r !== upTo[i]?.row)) refuse('blank-ledger', 'the ledger is not an exact beginning of the repository (another shape, a foreign or missing row, or a row that is not its file)');
   if (k > 0 && k < upTo.length) {
-    const dd = digestDifferences(readDigests(db), referenceAt(upTo[k - 1].version), { allowKnown });
-    if (dd.length) refuse('blank-resume-digests', `the database stopped at ${upTo[k - 1].version} differs from a clean build stopped there: ${dd[0]}`);
+    const rc = compareDigests(readDigests(db), referenceAt(upTo[k - 1].version), { allowKnown });
+    if (rc.drift.length) refuse('blank-resume-digests', `the database stopped at ${upTo[k - 1].version} differs from a clean build stopped there: ${rc.drift[0]}`);
     io.log(`N2 resumes after ${upTo[k - 1].version}: the ledger is an exact beginning and the nine digests equal a clean build stopped there`);
+    if (rc.known) io.log(`KNOWN ${key}: ${knownLine()}`);
   }
   // Rule 5 of « How a script chooses and checks its target »: the operator types the centre's key, once per
   // run, after every blank and resumption check and before the first file is sent. Nothing left to apply,
@@ -131,8 +134,9 @@ export async function build({ db, files, io, referenceAt, ceiling, key, allowKno
   }
   const after = readLedgerRows(db);
   if (after.length !== upTo.length || after.some((r, i) => r !== upTo[i].row)) refuse('build-ledger', 'after the build the ledger does not equal the repository file by file');
-  const dd = digestDifferences(readDigests(db), referenceAt(ceiling), { allowKnown });
-  if (dd.length) refuse('build-digests', `the nine digests differ from a clean build at ${ceiling}: ${dd.join('; ')} (stop condition 2)`);
+  const fc = compareDigests(readDigests(db), referenceAt(ceiling), { allowKnown });
+  if (fc.drift.length) refuse('build-digests', `the nine digests differ from a clean build at ${ceiling}: ${fc.drift.join('; ')} (stop condition 2)`);
   io.log(`N2 build: ${applied} migration(s) applied (${k} already there); ledger 001–${ceiling} equals the repository file by file; nine digests equal a clean build`);
+  if (fc.known) io.log(`KNOWN ${key}: ${knownLine()}`);
   return { applied, already: k };
 }
