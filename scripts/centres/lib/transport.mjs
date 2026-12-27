@@ -26,7 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { refuse, REPO_ROOT } from './register.mjs';
-import { assertPinnedCli, parseTarget, resolveLocal } from './target.mjs';
+import { assertCliTokenForm, assertPinnedCli, parseTarget, resolveLocal } from './target.mjs';
 
 function withPrivateFile(text, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'centres-'));
@@ -56,11 +56,18 @@ export function rowsOf(text) {
 export function writeProblem(answer) {
   return answerProblem(answer) ?? (rowsOf(answer.text) === null ? 'the outcome is unknown: an unreadable answer (201, no list of rows)' : null);
 }
-const lastValue = rows => {
+// The value of the last row's first column as text, as psql would print it for the same read: the
+// interface returns values typed (review I1 of #275, 2026-12-27): a boolean as true/false (psql: t/f), a
+// number as a number, a json or jsonb column as an object or a list (psql: its JSON text), null as null
+// (psql: nothing). Callers compare through isTrue (steps/database.mjs) and JSON.parse/Number, which take
+// both forms; an object is never turned into « [object Object] ».
+export const lastValue = rows => {
   const row = rows.at(-1);
   if (row === undefined) return '';
   const value = Array.isArray(row) ? row[0] : Object.values(row)[0];
-  return value === null || value === undefined ? '' : String(value);
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
 };
 
 // ── Hosted database requests ──────────────────────────────────────────────────
@@ -265,9 +272,13 @@ export function platformTransport(ref, { env = process.env, fetchImpl = globalTh
     async listProjects() { return pickProjects(await get(platformRequests.listProjects())); },
     async functionVersion(slug) { return pickFunction(await get(platformRequests.functionVersion(target.ref, slug)), slug); },
     async authTemplatesSha256() { return authTemplatesSha256(await get(platformRequests.authConfig(target.ref))); },
+    // Before the first write of a command that deploys the function: the pinned CLI, and a token of the form it
+    // accepts (no request is sent).
+    deployCheck() { assertPinnedCli(); assertCliTokenForm(token); return true; },
     // The one platform write of this pull request (U9). Sent only after the target check of update.mjs.
     async deployFunction(slug) {
       assertPinnedCli();
+      assertCliTokenForm(token);
       const r = run(['functions', 'deploy', slug, '--project-ref', target.ref, '--no-verify-jwt', '--workdir', REPO_ROOT],
         { encoding: 'utf8', env: { ...env, SUPABASE_TELEMETRY_DISABLED: '1' }, cwd: REPO_ROOT, timeout: 600000 });
       if (r.status !== 0) refuse('platform-write-failed', `the deployment of ${slug} on ${target.label} failed`);

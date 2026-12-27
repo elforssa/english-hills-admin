@@ -11,7 +11,10 @@ import { resetLocalDatabase } from '../../lib/local-stack.mjs';
 import { buildFile, stopName } from './sql.mjs';
 
 // ── Reads ─────────────────────────────────────────────────────────────────────
-const exists = (db, regclass) => ['t', 'true'].includes(db.read(`set transaction read only;\nselect to_regclass('${regclass}') is not null;`));
+// A true/false answer in either form: psql prints t/f, the hosted interface a typed true/false (lastValue
+// in lib/transport.mjs gives « true »/« false »). Anything else is not true.
+export const isTrue = value => ['t', 'true'].includes(String(value).trim());
+const exists = (db, regclass) => isTrue(db.read(`set transaction read only;\nselect to_regclass('${regclass}') is not null;`));
 
 // The whole mark, or null when its table does not exist yet.
 export function readMark(db) {
@@ -69,6 +72,9 @@ export async function runSecretSql(ref, sql, { env = process.env, inspect, fetch
     res = await fetchImpl(`${PLATFORM_API}/v1/projects/${target.ref}/database/query`, {
       method: 'POST', headers: { Authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ query: sql }),
+      // A redirect is never followed (as the request process, lib/platform-request.mjs): the token and the
+      // file go to the platform's query address only; a redirect answer is a failure, the outcome unknown.
+      redirect: 'error',
     });
   } catch { refuse('platform-unreachable', 'the platform could not be reached, or its answer was lost: the outcome is unknown; read the state before anything else, the file is never sent again'); }
   let text;
@@ -96,7 +102,9 @@ export function referenceDigests(refName, version, { env = process.env, inspect,
   return readDigests(db);
 }
 
-export async function build({ db, files, io, referenceAt, ceiling, key }) {
+// allowKnown: the known difference of lib/known-differences.mjs (never for a centre built here: centres new
+// refuses the home centre; passed so that every comparison takes the same rule).
+export async function build({ db, files, io, referenceAt, ceiling, key, allowKnown = false }) {
   const mv = markVersion(files);
   const upTo = files.filter(f => Number(f.version) <= Number(ceiling));
   if (!upTo.length || upTo.at(-1).version !== ceiling) refuse('ceiling', `the repository holds no migration ${ceiling}`);
@@ -105,7 +113,7 @@ export async function build({ db, files, io, referenceAt, ceiling, key }) {
   const k = rows.length;
   if (rows.some((r, i) => r !== upTo[i]?.row)) refuse('blank-ledger', 'the ledger is not an exact beginning of the repository (another shape, a foreign or missing row, or a row that is not its file)');
   if (k > 0 && k < upTo.length) {
-    const dd = digestDifferences(readDigests(db), referenceAt(upTo[k - 1].version));
+    const dd = digestDifferences(readDigests(db), referenceAt(upTo[k - 1].version), { allowKnown });
     if (dd.length) refuse('blank-resume-digests', `the database stopped at ${upTo[k - 1].version} differs from a clean build stopped there: ${dd[0]}`);
     io.log(`N2 resumes after ${upTo[k - 1].version}: the ledger is an exact beginning and the nine digests equal a clean build stopped there`);
   }
@@ -123,7 +131,7 @@ export async function build({ db, files, io, referenceAt, ceiling, key }) {
   }
   const after = readLedgerRows(db);
   if (after.length !== upTo.length || after.some((r, i) => r !== upTo[i].row)) refuse('build-ledger', 'after the build the ledger does not equal the repository file by file');
-  const dd = digestDifferences(readDigests(db), referenceAt(ceiling));
+  const dd = digestDifferences(readDigests(db), referenceAt(ceiling), { allowKnown });
   if (dd.length) refuse('build-digests', `the nine digests differ from a clean build at ${ceiling}: ${dd.join('; ')} (stop condition 2)`);
   io.log(`N2 build: ${applied} migration(s) applied (${k} already there); ledger 001–${ceiling} equals the repository file by file; nine digests equal a clean build`);
   return { applied, already: k };

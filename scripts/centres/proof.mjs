@@ -11,7 +11,8 @@
 //   web        the sign-in page, a protected page, headers, CRM schedulers, host-only cookies
 //   hosting    with the centre's hosting token: Ready on the commit, Production only, no preview
 // Not proven, and said so: the two e-mail keys and the delivery of the access e-mail (risk 7).
-import { refuse } from './lib/register.mjs';
+import { CentresRefusal, refuse } from './lib/register.mjs';
+import { knownAllowed } from './lib/known-differences.mjs';
 import { digestDifferences, ledgerDifferences, observeDatabase, repoMigrations } from './status.mjs';
 import { checkHosting, showsName, wholeDomainCookies } from './steps/hosting.mjs';
 import { authSettingsBody } from './steps/platform.mjs';
@@ -91,6 +92,31 @@ select json_build_object(
     'token_form', (select decrypted_secret ~ '^[0-9a-f]{64}$' from vault.decrypted_secrets where name = ${lit(v.token_name)}),
     'entries', (select count(*) from vault.secrets where name in (${lit(v.url_name)}, ${lit(v.token_name)})))
 )::text;`;
+}
+
+// The vault form proved before anything depends on it (review I2 of #275, 2026-12-27). The facts decrypt
+// two vault entries, which the read-only form's role may not do (lib/transport.mjs), so they go through the
+// general form with read_only: true, whose role the platform does not document. This read makes it known and
+// proves the facts readable through it BEFORE any write that later needs them: the platform and vault writes
+// of N7 and of centres repair, and the proof's cancelled transaction. A refusal comes first, nothing written.
+// The only alternatives are write-capable reads or a new database function: the owner's decision, never
+// taken here.
+export const VAULT_ROLE_SQL = `set transaction read only;
+select json_build_object('role', current_user, 'read_only', pg_catalog.current_setting('transaction_read_only'))::text;`;
+export function proveFactsReadable(db, { reference, vaultNeedle }) {
+  const unreadable = cause => refuse('facts-unreadable', `the proof's facts cannot be read through the vault form (${cause}); nothing was written. Reading them another way (a write-capable read, or a new database function) is the owner's decision: report it`);
+  let who, facts;
+  try {
+    who = JSON.parse(db.readVault(VAULT_ROLE_SQL));
+    facts = JSON.parse(db.readVault(factsSql({ reference, vaultNeedle })));
+  } catch (error) {
+    if (error instanceof CentresRefusal) unreadable(error.message);
+    unreadable('the answer is not the expected JSON');
+  }
+  if (who?.read_only !== 'on') unreadable('its transaction is not read-only');
+  if (!facts || typeof facts !== 'object' || typeof facts.vault !== 'object' || facts.vault === null) unreadable('the answer does not hold the facts');
+  const role = /^[a-z_][a-z0-9_]{0,62}$/.test(String(who.role)) ? who.role : 'another role';
+  return { role, facts, line: `the vault form reads the proof's facts as ${role}, read-only` };
 }
 
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -187,12 +213,14 @@ export async function runProof({ centre, t, sheet, sheetSha256, reference, ceili
   const ld = ledgerDifferences(o.ledger, ceiling);
   const whole = new Set(repoMigrations().map(m => `${m.version}:${m.md5}`));
   line(ld.length === 0 && o.ledger.every(r => whole.has(`${r.version}:${r.md5}`)), `ledger 001–${ceiling} equals the repository file by file${ld.length ? ` (${ld[0]})` : ''}`);
-  const dd = digestDifferences(o.digests, digests);
+  const dd = digestDifferences(o.digests, digests, { allowKnown: knownAllowed(centre) });
   line(dd.length === 0, `nine digests equal a clean build at ${ceiling}${dd.length ? ` (${dd[0]})` : ''}`);
   // Database: facts
   const local = !t.platform;
   // The facts decrypt two vault entries: the one read the read-only form cannot serve (transport.mjs).
-  const f = JSON.parse(db.readVault(factsSql({ reference, vaultNeedle: needle })));
+  const vaultForm = proveFactsReadable(db, { reference, vaultNeedle: needle });
+  const f = vaultForm.facts;
+  line(true, vaultForm.line);
   line(f.accounts === 1 && f.profiles.all === 1 && f.profiles.director === 1, 'exactly one account and one profile, a director');
   const busy = Object.entries(f.business).filter(([, n]) => n !== 0).map(([k]) => k);
   line(busy.length === 0, `zero business rows${busy.length ? ` (${busy.join(', ')})` : ''}`);

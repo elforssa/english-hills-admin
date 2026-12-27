@@ -189,6 +189,7 @@ function fakePlatform({ reach = [SUB] } = {}) {
     async setAuth(body) { writes.push('PATCH auth'); Object.assign(auth, body); return true; },
     async setApi(body) { writes.push('PATCH postgrest'); Object.assign(api, body); return true; },
     async setSecrets(pairs) { writes.push(`POST secrets ${pairs.map(x => x[0]).join(',')}`); p.lastToken = pairs[0][1]; for (const [n] of pairs) secrets.add(n); return true; },
+    deployCheck() { return true; },
     async deployFunction() { writes.push('deploy'); version++; return true; },
   };
   return p;
@@ -566,6 +567,25 @@ await test('refuse-platform-readback-n7: JWT check on, a missing secret or a for
   assert.deepEqual(markSteps(), ['N3', 'N4', 'N5', 'N6']);
   assert.deepEqual(snapshot(), vaultBefore, 'nothing written in the database');
 });
+// Follow-up of #275 (2026-12-27): a token the pinned CLI cannot use, and a vault form that cannot read the
+// facts, are refused before any write of N7.
+await test('refuse-deploy-token-and-facts-n7: a token of another form, or facts unreadable through the vault form, refuse N7 before any write', async () => {
+  const before = snapshot();
+  const p = fakePlatform();
+  p.deployCheck = () => { throw new CentresRefusal('deploy-token-form', 'synthetic: not the form the pinned CLI accepts'); };
+  refused(await run(['function', ...sheetArg()], { t: { ...T, platform: p } }), 'deploy-token-form');
+  assert.deepEqual([p.writes, p.reads], [[], []], 'no platform request');
+  const q = fakePlatform();
+  const sent = [];
+  const secretSql = async sql => { sent.push(sql); return { status: 0, stop: null, sentinel: null }; };
+  const db = { ...sub, readVault: () => { throw new CentresRefusal('read-failed', 'synthetic: the platform answered 403'); } };
+  const r = await run(['function', ...sheetArg()], { t: { ...T, platform: q, db, secretSql } });
+  refused(r, 'facts-unreadable');
+  assert.match(r.message, /cannot be read through the vault form \(REFUSED read-failed: synthetic: the platform answered 403\); nothing was written/);
+  assert.deepEqual([q.writes, sent], [[], []], 'no platform write and no vault write');
+  assert.deepEqual(snapshot(), before);
+  assert.deepEqual(markSteps(), ['N3', 'N4', 'N5', 'N6']);
+});
 await test('refuse-vault-sentinel-n7: the vault write\'s dry run passes only with its own label and this key', async () => {
   const before = snapshot();
   for (const sentinel of ['DRYRUN_OK N7; centre=c09', 'DRYRUN_OK REPAIR_VAULT; centre=c03', 'DRYRUN_OK N7; centre=c031', null]) {
@@ -790,6 +810,21 @@ await test('platform-target-repair: no platform write is recorded when the mark,
   p = fakePlatform();
   refused(await run(['--approval', approval()], { main: repairMain, answer: 'c09', t: { ...T, platform: p } }), 'confirmation');
   assert.deepEqual(p.writes, []);
+});
+await test('refuse-deploy-token-and-facts-repair: a token of another form, or facts unreadable through the vault form, refuse the repair before any write', async () => {
+  setRegister([line({ state: 'live' })]);
+  const before = snapshot();
+  const p = fakePlatform();
+  p.deployCheck = () => { throw new CentresRefusal('deploy-token-form', 'synthetic: not the form the pinned CLI accepts'); };
+  refused(await run(['--approval', approval()], { main: repairMain, t: { ...T, platform: p } }), 'deploy-token-form');
+  assert.deepEqual([p.writes, p.reads], [[], []], 'no platform request');
+  const q = fakePlatform();
+  const sent = [];
+  const secretSql = async sql => { sent.push(sql); return { status: 0, stop: null, sentinel: null }; };
+  const db = { ...sub, readVault: () => { throw new CentresRefusal('read-failed', 'synthetic: the platform answered 403'); } };
+  refused(await run(['--approval', approval()], { main: repairMain, t: { ...T, platform: q, db, secretSql } }), 'facts-unreadable');
+  assert.deepEqual([q.writes, sent], [[], []], 'no platform write and no vault write');
+  assert.deepEqual(snapshot(), before);
 });
 await test('refuse-function-source-repair: the repair deploys only the approved source; each refusal records no platform request (deviation 13)', async () => {
   setRegister([line({ state: 'live' })]);

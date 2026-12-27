@@ -62,6 +62,16 @@ export function assertPinnedCli({ run = () => execFileSync('supabase', ['--versi
   return version;
 }
 
+// The form of access token the pinned CLI accepts (v2.121.0: apps/cli/src/auth/access-token.ts:6 and
+// apps/cli-go/internal/utils/access_token.go:16, checked before any request of `functions deploy`). A
+// limited token of another form cannot deploy the function through the CLI: refused before any write of
+// U9, N7 or centres repair (follow-up of #275, 2026-12-27). The token itself is never shown.
+export const CLI_TOKEN_FORM = /^sbp_(oauth_|v0_)?[a-f0-9]{40}$/;
+export function assertCliTokenForm(token) {
+  if (!CLI_TOKEN_FORM.test(String(token ?? ''))) refuse('deploy-token-form', `the Supabase token does not have the form the pinned CLI ${PINNED_CLI} accepts for \`functions deploy\` (sbp_ and 40 hexadecimal characters); nothing was written. Deploying the function another way is the owner's decision: report it`);
+  return true;
+}
+
 // The token's reach (security point 6, review note 3): every project it can list must be one of
 // the allowed references. `what` names the allowed set in the message.
 export function assertTokenReach(listed, allowed, what) {

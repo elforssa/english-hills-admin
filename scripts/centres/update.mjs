@@ -30,7 +30,8 @@ import { assertPrivatePath, centreByKey, CentresRefusal, loadRegister, refuse, R
 import { readRehearsal, readState, stateDifferences, stateDir, writeRehearsal, writeState } from './lib/state.mjs';
 import { assertMark, assertRegisterState, assertTokenReach, confirmKey, MARK_SQL, parseMark, parseTarget } from './lib/target.mjs';
 import { databaseTransport, gitHead } from './lib/transport.mjs';
-import { checkCentre, defaultTransports, digestDifferences, loadReference, observeDatabase, repoMigrations, stateRecordFrom } from './status.mjs';
+import { knownAllowed, withKnown } from './lib/known-differences.mjs';
+import { checkCentre, compareDigests, defaultTransports, loadReference, observeDatabase, repoMigrations, stateRecordFrom } from './status.mjs';
 
 const sha256 = text => createHash('sha256').update(text).digest('hex');
 const MD5 = '^[0-9a-f]{32}$', SHA = '^[0-9a-f]{64}$', KEY = '^[a-z][a-z0-9]{1,15}$';
@@ -276,8 +277,13 @@ const sentinel = (out, version, key) => new RegExp(`DRYRUN_OK all ${version} gua
 // the wrapper's own messages).
 const guardName = out => /R2_(PRE|POST)_[A-Z_]+/.exec(out)?.[0] || (String(out).split('\n').find(l => /ERROR:/.test(l)) || 'error').replace(/^.*ERROR:\s*/, '').slice(0, 160);
 
-function sameAs(observed, ceiling, digests) {
-  return observed.ceiling === ceiling && digestDifferences(observed.digests, digests).length === 0;
+// At `ceiling` and equal to the clean build `digests`. `known` is the form required (lib/known-differences.mjs):
+// false, the clean build exactly; true, the clean build plus exactly the known difference. A centre keeps the
+// form it had before the release: a release that adds, removes or changes the known triggers is caught.
+export function sameAs(observed, ceiling, digests, known = false) {
+  if (observed.ceiling !== ceiling) return false;
+  const c = compareDigests(observed.digests, digests, { allowKnown: known });
+  return c.drift.length === 0 && c.known === known;
 }
 
 // « Correct and continue » (review round 1, I3): a centre the approval names as upgraded is proved, read
@@ -304,7 +310,15 @@ async function proveUpgraded(centre, loaded, { dir, makeTransports }) {
   const step = `update:${loaded.approval.release}`;
   if (state && state.step !== step && row && state.ceiling === loaded.pre.ceiling) {
     const r = await checkCentre(centre, { ...t, reference: loaded.post, expectedCeiling: loaded.post.ceiling, state: undefined });
-    const before = { ...r.observed, ceiling: loaded.pre.ceiling, ledger: r.observed.ledger.filter(l => l.version !== loaded.wrapper.version), digests: loaded.pre.digests };
+    // The record before, as the clean build at the previous ceiling; with the known difference when the
+    // centre holds it now (its record then holds it too), computed from the pre-image's trigger entries.
+    let preDigests = loaded.pre.digests;
+    if (r.known.length) {
+      const triggers = withKnown(loaded.pre.digests.triggers);
+      if (!triggers) refuse('reference-entries', 'the pre-image digests file holds no trigger entries: take it again with status.mjs digests (2026-12-27 or later)');
+      preDigests = { ...loaded.pre.digests, triggers };
+    }
+    const before = { ...r.observed, ceiling: loaded.pre.ceiling, ledger: r.observed.ledger.filter(l => l.version !== loaded.wrapper.version), digests: preDigests };
     const drift = [...r.drift, ...stateDifferences(state, before).map(d => `named as upgraded after a stopped apply, but its state record is not exactly the one before this release: ${d}`)];
     if (drift.length) return { drift };
     return { drift, complete: { ...stateRecordFrom(centre, r.observed, step), function: state.function ?? null, auth_templates_sha256: state.auth_templates_sha256 ?? null, hosting_env: state.hosting_env ?? null } };
@@ -446,12 +460,15 @@ async function cmdApply(loaded, ctx) {
     try { assertMark(parseMark(db.read(MARK_SQL)), { key: centre.key, state: 'live' }); } catch (error) {
       return stop(error.message, 'is unchanged (nothing was sent to it)');
     }
+    // The form of the catalogue before the release (lib/known-differences.mjs): kept through the release.
+    const known = compareDigests(observeDatabase(db).digests, loaded.pre.digests, { allowKnown: knownAllowed(centre) }).known;
+    if (known) io.log(`KNOWN ${centre.key}: the known trigger difference is there before the release; it must be there, unchanged, after it`);
     const dry = db.run(renderWrapper(loaded.wrapper.dryrun, centre.key));
     const afterDry = observeDatabase(db);
     if (!sentinel(dry.stdout + dry.stderr, version, centre.key)) {
-      return stop(`the dry run did not end in DRYRUN_OK (${guardName(dry.stderr)})`, sameAs(afterDry, loaded.pre.ceiling, loaded.pre.digests) ? 'is unchanged' : 'DIFFERS from the clean build: report it');
+      return stop(`the dry run did not end in DRYRUN_OK (${guardName(dry.stderr)})`, sameAs(afterDry, loaded.pre.ceiling, loaded.pre.digests, known) ? 'is unchanged' : 'DIFFERS from the clean build: report it');
     }
-    if (!sameAs(afterDry, loaded.pre.ceiling, loaded.pre.digests)) return stop('the dry run left a change', 'DIFFERS from the clean build: report it');
+    if (!sameAs(afterDry, loaded.pre.ceiling, loaded.pre.digests, known)) return stop('the dry run left a change', 'DIFFERS from the clean build: report it');
     io.log(`DRY   ${centre.key}: DRYRUN_OK all ${version} guards passed`);
     try { await confirmKey(io, centre.key, `the apply of ${loaded.approval.release}`); } catch (error) {
       return stop(error.message, 'is unchanged (only its dry run ran)');
@@ -459,15 +476,15 @@ async function cmdApply(loaded, ctx) {
     const apply = db.run(renderWrapper(loaded.wrapper.apply, centre.key));
     const after = observeDatabase(db);
     if (apply.status !== 0) {
-      return stop(`the apply failed (${guardName(apply.stderr)})`, sameAs(after, loaded.pre.ceiling, loaded.pre.digests) ? `is unchanged (at ${loaded.pre.ceiling})` : 'DIFFERS from the clean build: report it');
+      return stop(`the apply failed (${guardName(apply.stderr)})`, sameAs(after, loaded.pre.ceiling, loaded.pre.digests, known) ? `is unchanged (at ${loaded.pre.ceiling})` : 'DIFFERS from the clean build: report it');
     }
-    if (!sameAs(after, loaded.post.ceiling, loaded.post.digests) || after.mark?.centre_key !== centre.key || after.mark?.state !== 'live') {
+    if (!sameAs(after, loaded.post.ceiling, loaded.post.digests, known) || after.mark?.centre_key !== centre.key || after.mark?.state !== 'live') {
       return stop('after the apply the centre is not the clean build at the new ceiling', 'was changed: report it');
     }
     const previous = readState(dir, centre.key);
     writeState(dir, { ...stateRecordFrom(centre, after, `update:${loaded.approval.release}`), function: previous?.function ?? null, auth_templates_sha256: previous?.auth_templates_sha256 ?? null, hosting_env: previous?.hosting_env ?? null });
     done.push(centre.key);
-    io.log(`APPLY ${centre.key}: at ${version}, nine digests equal the clean build; state record written`);
+    io.log(`APPLY ${centre.key}: at ${version}, nine digests equal the clean build${known ? ' (the known trigger difference kept, unchanged)' : ''}; state record written`);
   }
   const skipped = done.filter(k => loaded.upgraded.includes(k));
   io.log(`U4–U6 done on ${done.length} centre(s): ${done.join(', ')}${skipped.length ? ` (${skipped.join(', ')} upgraded earlier, not written to)` : ''}${completions.size ? `; state record completed for ${[...completions.keys()].join(', ')}` : ''}. Next: verify (U7), then the merge as the approval says.`);
@@ -518,6 +535,8 @@ async function cmdFunction(loaded, ctx) {
     let before;
     try {
       if (!t.platform) refuse('platform-local', `${centre.key}: no platform to deploy to`);
+      // The pinned CLI and a token of the form it accepts, before any request (follow-up of #275).
+      t.platform.deployCheck();
       // The target checks that need no platform request come first: the register line, then the mark
       // through this centre's own database reference. A mismatch records no platform request at all.
       assertRegisterState(centre, 'live');

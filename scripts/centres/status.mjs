@@ -23,6 +23,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertPrivatePath, CENTRES_DIR, CentresRefusal, centreByKey, insideGitCheckout, loadRegister, refuse, REPO_ROOT } from './lib/register.mjs';
+import { compareTriggers, entriesAgree, knownAllowed, knownLine, UNGUARDED_SQL } from './lib/known-differences.mjs';
 import { DIGEST_NAMES, readState, stateDifferences, stateDir, writeState } from './lib/state.mjs';
 import { assertTokenReach, MARK_SQL, parseMark, parseTarget } from './lib/target.mjs';
 import { databaseTransport, gitHead, hostingTokenName, hostingTransport, platformTransport, webTransport } from './lib/transport.mjs';
@@ -72,6 +73,12 @@ export function readDigests(db) {
     if (d.digest !== name) refuse('digest-form', `digest ${name} answered as ${d.digest}`);
     if (d.path !== DIGEST_PATH) refuse('digest-path', `digest ${name} ran under the search path « ${d.path} », not « ${DIGEST_PATH} »`);
     out[name] = { count: d.count, md5: d.md5, keys: d.keys };
+    // The trigger digest also prints its entries (lib/known-differences.mjs): they must be exactly what its
+    // count and MD5 were taken over.
+    if (name === 'triggers') {
+      if (!entriesAgree(d)) refuse('digest-form', 'digest triggers: its entries do not agree with its count and MD5');
+      out[name].entries = d.entries;
+    }
   }
   return out;
 }
@@ -80,7 +87,8 @@ export function observeDatabase(db) {
   const rows = JSON.parse(db.read(LEDGER_SQL));
   const ledger = rows.map(r => ({ version: r.version, name: r.name, md5: r.md5, parts: r.parts }));
   const jobs = JSON.parse(db.read(JOBS_SQL) || '[]');
-  return { mark, ledger, ceiling: ledger.at(-1)?.version ?? null, digests: readDigests(db), jobs };
+  const unguarded = JSON.parse(db.read(UNGUARDED_SQL));
+  return { mark, ledger, ceiling: ledger.at(-1)?.version ?? null, digests: readDigests(db), jobs, unguarded };
 }
 
 // ── Reference (a clean build) ─────────────────────────────────────────────────
@@ -111,20 +119,30 @@ const FORBIDDEN_HOSTING = [/^CRM_/, /^ONLINE_/];
 const SECURITY_HEADERS = ['strict-transport-security', 'x-content-type-options', 'x-frame-options', 'content-security-policy', 'referrer-policy'];
 const CRM_SCHEDULERS = ['/api/cron/crm-intake', '/api/cron/crm-lifecycle', '/api/cron/crm-insights'];
 
-export function digestDifferences(observed, reference) {
-  const out = [];
+// The nine digests against a clean build. `allowKnown` (the centre's kind, knownAllowed) lets the trigger
+// digest hold the known difference of lib/known-differences.mjs, and only that; `known` says it does.
+export function compareDigests(observed, reference, { allowKnown = false } = {}) {
+  const drift = [];
+  let known = false;
   for (const name of DIGEST_NAMES) {
     const a = observed[name], b = reference[name];
     if (a.count === b.count && a.md5 === b.md5) continue;
+    let note = null;
+    if (name === 'triggers') {
+      const t = compareTriggers(a, b, { allowKnown });
+      if (t.equal) { known = t.known; continue; }
+      note = t.note ?? null;
+    }
     const added = b.keys ? a.keys.filter(k => !b.keys.includes(k)) : [];
     const removed = b.keys ? b.keys.filter(k => !a.keys.includes(k)) : [];
     const detail = added.length || removed.length
       ? `${added.length} added (${added.slice(0, 3).join(', ')}), ${removed.length} removed (${removed.slice(0, 3).join(', ')})`
       : 'same objects, a definition differs';
-    out.push(`digest ${name} differs from the clean build: ${a.count} vs ${b.count}; ${detail}`);
+    drift.push(`digest ${name} differs from the clean build: ${a.count} vs ${b.count}; ${detail}${note ? `; ${note}` : ''}`);
   }
-  return out;
+  return { drift, known };
 }
+export const digestDifferences = (observed, reference, options) => compareDigests(observed, reference, options).drift;
 
 export function ledgerDifferences(ledger, expectedCeiling, repo = repoMigrations()) {
   const out = [];
@@ -161,9 +179,11 @@ export async function checkCentre(centre, { db, platform = null, hosting = null,
     lines.push(`ledger 001–${observed.ceiling} equals the repository by version and name (${held} row(s) hold their whole file, as a wrapper writes it)`);
   }
   if (reference.ceiling !== expectedCeiling) refuse('reference-ceiling', `the clean build is at ${reference.ceiling}, the expected ceiling is ${expectedCeiling}`);
-  const dd = digestDifferences(observed.digests, reference.digests);
-  drift.push(...dd);
-  if (!dd.length) lines.push(`nine digests equal the clean build at ${reference.ceiling} (functions ${observed.digests.functions.md5.slice(0, 8)}…/${observed.digests.functions.count})`);
+  const cd = compareDigests(observed.digests, reference.digests, { allowKnown: knownAllowed(centre) });
+  drift.push(...cd.drift);
+  if (!cd.drift.length) lines.push(`nine digests equal the clean build at ${reference.ceiling}${cd.known ? ', apart from the known difference (its own line)' : ''} (functions ${observed.digests.functions.md5.slice(0, 8)}…/${observed.digests.functions.count})`);
+  const known = cd.known ? [knownLine()] : [];
+  for (const table of observed.unguarded) drift.push(`authenticated holds TRUNCATE on ${table} and no enabled receptionist_no_truncate trigger guards it (migration 077)`);
 
   if (platform) {
     observed.function = await platform.functionVersion('sendReceiptEmail');
@@ -216,7 +236,7 @@ export async function checkCentre(centre, { db, platform = null, hosting = null,
     drift.push(...sd);
     if (!sd.length) lines.push('equal to the state record');
   }
-  return { key: centre.key, drift, lines, observed };
+  return { key: centre.key, drift, lines, known, observed };
 }
 
 export function stateRecordFrom(centre, observed, step, commit = gitHead()) {
@@ -313,6 +333,7 @@ export async function main(argv, { env = process.env, io = console, makeTranspor
     if (args.command === 'baseline' && state) refuse('baseline-exists', `${centre.key} already has a state record`);
     const result = await checkCentre(centre, { ...makeTransports(centre), reference, expectedCeiling: reference.ceiling, state: args.command === 'baseline' ? undefined : state });
     for (const line of result.lines) io.log(`OK    ${centre.key}: ${line}`);
+    for (const line of result.known) io.log(`KNOWN ${centre.key}: ${line}`);
     for (const line of result.drift) io.log(`DRIFT ${centre.key}: ${line}`);
     if (result.drift.length) drifted++;
     if (args.command === 'baseline') {
