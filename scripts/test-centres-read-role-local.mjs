@@ -232,13 +232,27 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
   console.log('PASS R5 typed answers backed by this stack (boolean, number, json): the same observation, mark and count; `centres new check` passes');
 
   // ── R6 ──
+  // A fresh stack's platform may or may not grant TRUNCATE on storage tables to authenticated (CI's image does,
+  // and 077 then creates the three guards in the clean build; a local image of 2026-12-27 does not). The case
+  // tested is the home centre's: a clean build without them. Drop them here if present; put back at the end.
+  const GUARDS = ['buckets', 'buckets_analytics', 'objects'];
+  const create = t => `create trigger receptionist_no_truncate before truncate on storage.${t} for each statement execute function role_security.block_receptionist_truncate();`;
+  const drop = t => `drop trigger receptionist_no_truncate on storage.${t};`;
+  // What the platform left: every storage guard (its definition) and every storage TRUNCATE grant to authenticated.
+  const platformForm = JSON.parse(admin(`select json_build_object(
+      'guards', coalesce((select json_agg(json_build_object('table', c.relname, 'def', pg_get_triggerdef(t.oid)) order by c.relname)
+        from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'storage' and t.tgname = 'receptionist_no_truncate' and not t.tgisinternal), '[]'::json),
+      'grants', coalesce((select json_agg(c.relname order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'storage' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'TRUNCATE')), '[]'::json))`));
+  const builtWithGuards = platformForm.guards.length > 0;
+  assert.deepEqual(observeDatabase(local).unguarded, [], 'every TRUNCATE grant of the clean build is guarded');
+  admin([...platformForm.guards.map(g => drop(g.table)), ...platformForm.grants.map(t => `revoke truncate on storage.${t} from authenticated;`)].join('\n'));
+  try {
   const reference = referenceFromStack(`local:${id}`, { env });
   assert.ok(Array.isArray(reference.digests.triggers.entries) && reference.digests.triggers.entries.length === reference.digests.triggers.count, 'the clean build\'s digests file holds the trigger entries');
   const HOME = { key: 'home', kind: 'home', state: 'live' }, CLIENT = { key: 'c03', kind: 'client', state: 'live' };
   const digestDrift = async (centre, state) => (await checkCentre(centre, { db: local, reference, expectedCeiling: reference.ceiling, state })).drift.filter(d => !/^the mark /.test(d));
-  const GUARDS = ['buckets', 'buckets_analytics', 'objects'];
-  const create = t => `create trigger receptionist_no_truncate before truncate on storage.${t} for each statement execute function role_security.block_receptionist_truncate();`;
-  const drop = t => `drop trigger receptionist_no_truncate on storage.${t};`;
   assert.deepEqual(await digestDrift(HOME), [], 'the clean build equals itself');
   // The wrapper's two blocks, as the wrapper renders them, in one transaction always rolled back.
   const block = code => `do $b$ declare v_digest jsonb; v_path text; v_known boolean; begin\n${digestChecks(reference.digests, code)}\nend $b$;`;
@@ -273,7 +287,7 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
     assert.equal(partial[1], 'digest triggers differs from the state record');
     admin(create('buckets_analytics'));
     // authenticated holding TRUNCATE on a storage table: guarded (no difference), unguarded (a difference).
-    admin('grant truncate on storage.objects to authenticated; grant truncate on storage.migrations to authenticated;');
+    admin('grant truncate on storage.objects to authenticated; grant truncate on storage.migrations to authenticated;'); // none held here (revoked above)
     try {
       assert.deepEqual(observeDatabase(local).unguarded, ['storage.migrations']);
       assert.deepEqual(await digestDrift(HOME, record), ['authenticated holds TRUNCATE on storage.migrations and no enabled receptionist_no_truncate trigger guards it (migration 077)']);
@@ -281,6 +295,11 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
     } finally { admin('revoke truncate on storage.objects from authenticated; revoke truncate on storage.migrations from authenticated;'); }
   } finally { admin(GUARDS.map(t => `drop trigger if exists receptionist_no_truncate on storage.${t};`).join('\n')); }
   assert.deepEqual(await digestDrift(HOME), [], 'the stack is the clean build again');
+  } finally {
+    admin([...platformForm.grants.map(t => `grant truncate on storage.${t} to authenticated;`), ...platformForm.guards.map(g => `drop trigger if exists receptionist_no_truncate on storage.${g.table}; ${g.def};`)].join('\n'));
+  }
+  assert.deepEqual(observeDatabase(local).digests, viaLocal.digests, 'the platform\'s form is back');
+  console.log(`PASS R6 (this stack's platform: ${platformForm.guards.length} storage guards, ${platformForm.grants.length} storage TRUNCATE grants to authenticated; the case is tested without them)`);
   console.log('PASS R6 the known trigger difference on a real catalogue: home only; the wrapper refuses a release that drops, disables or adds the guards, or two of three; a loss after the record and an unguarded table are drifts');
   console.log('test-centres-read-role-local: all passed');
 } finally { stop(); }

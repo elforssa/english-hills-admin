@@ -144,7 +144,10 @@ reading.
 The owner, 2026-12-27: « Accept exactly these three rules as a known difference, and still stop for anything
 else. » Migration 077 creates `receptionist_no_truncate` on every table of `public` and `storage` on which
 `authenticated` holds TRUNCATE. The home centre's platform granted that on three storage tables when it
-received 077; today's local image grants it on none, so a clean build has no trigger on `storage`.
+received 077. Whether a fresh local stack's platform grants it depends on its image: the operator's local
+image of 2026-12-27 grants it on none (a clean build has no trigger on `storage`), Verify's fresh stack of the
+same day grants it, and there 077 creates the three in the clean build. Against a clean build that holds them,
+the home centre simply equals it (no `KNOWN` line), and a client built there gets them too.
 `lib/known-differences.mjs` holds the one rule, and every comparison with a clean build takes it from there:
 
 - accepted only for the centre of kind `home`, and only whole: the trigger digest holds exactly the three
