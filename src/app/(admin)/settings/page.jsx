@@ -143,10 +143,13 @@ function UserManagement({ currentUser }) {
   );
 }
 
+const chooseRoleFirst = 'Choisissez le rôle à attribuer : l’invitation ne peut pas être envoyée sans rôle.';
+
 function InviteUserForm({ currentUser }) {
   const lists = useCentreLists();
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('student');
+  // No role is preselected (owner decision 2026-12-28): the person inviting chooses one.
+  const [role, setRole] = useState('');
   const [loading, setLoading] = useState(false);
   const [invited, setInvited] = useState([]);
   // Family invitations (plan PRF-r2 D3): the address only proposes learners;
@@ -178,9 +181,10 @@ function InviteUserForm({ currentUser }) {
         { value: 'teacher', label: 'Enseignant' },
       ]).filter(r => !isRoleClosed(r.value, modules));
   const roleOffered = ROLES.some(r => r.value === role);
+  // A chosen role that is no longer offered (a module switched off) is cleared, never replaced.
   useEffect(() => {
-    if (!roleOffered && ROLES.length) setRole(ROLES[0].value);
-  }, [roleOffered, ROLES]);
+    if (role && !roleOffered) setRole('');
+  }, [role, roleOffered]);
 
   useEffect(() => {
     if (role !== 'teacher' || teachers.length) return;
@@ -208,6 +212,10 @@ function InviteUserForm({ currentUser }) {
   const handleInvite = async (e) => {
     e.preventDefault();
     if (!email) return;
+    if (!role) {
+      toast.error(chooseRoleFirst);
+      return;
+    }
     if (!ROLES.some(r => r.value === role)) {
       toast.error("Vous n'êtes pas autorisé à attribuer ce rôle.");
       return;
@@ -244,7 +252,7 @@ function InviteUserForm({ currentUser }) {
         toast.warning('Cette fiche enseignant n’a encore aucun groupe : le compte ne verra aucun apprenant.');
       }
       setEmail('');
-      setRole('student');
+      setRole('');
       setTeacherId('');
       resetPreview();
     } catch (err) {
@@ -281,6 +289,7 @@ function InviteUserForm({ currentUser }) {
               <button
                 key={r.value}
                 type="button"
+                aria-pressed={role === r.value}
                 onClick={() => { setRole(r.value); resetPreview(); }}
                 className={`px-3 py-2 rounded-lg border text-sm font-medium transition-all text-left ${
                   role === r.value
@@ -292,6 +301,7 @@ function InviteUserForm({ currentUser }) {
               </button>
             ))}
           </div>
+          {!role && <p id="invite-role-missing" className="mt-2 text-xs text-amber-800">{chooseRoleFirst}</p>}
         </div>
 
         {familyRole && (
@@ -346,16 +356,17 @@ function InviteUserForm({ currentUser }) {
           </div>
         )}
 
-        <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-xs text-green-800 flex gap-2">
+        {roleOffered && <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-xs text-green-800 flex gap-2">
           <CheckCircle size={14} className="shrink-0 mt-0.5 text-green-700" />
           <div>
             <strong>Automatique&nbsp;:</strong> Le rôle <strong>{ROLES.find(r => r.value === role)?.label}</strong> sera appliqué automatiquement dès que l&apos;invité se connecte pour la première fois.
           </div>
-        </div>
+        </div>}
 
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || !role}
+          aria-describedby={role ? undefined : 'invite-role-missing'}
           className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-lg bg-primary hover:opacity-90 disabled:opacity-50 transition"
         >
           <UserPlus size={15} />

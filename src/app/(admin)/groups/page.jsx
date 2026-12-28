@@ -29,6 +29,7 @@ import { getBrowserClient } from '@/lib/supabase';
 import { isRecordConflict, recordConflictMessage } from '@/lib/conflictErrors.mjs';
 import { loadTeacherAcademicRows } from '@/lib/portal';
 import { invalidateAfterLearnerSave } from '@/lib/cacheInvalidation.mjs';
+import { findScheduleConflicts, scheduleConflictText } from '@/lib/academic/scheduleConflicts.mjs';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const labelClass = "block text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1";
@@ -45,7 +46,7 @@ function groupSaveErrorMessage(error) {
   return membershipErrorMessage(error);
 }
 
-function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCount = 0 }) {
+function GroupModal({ group, groups = [], teachers, onSave, onClose, receptionist, memberCount = 0 }) {
   // The year is edited as 2026/2027 and stored as 2026-2027 (D-H5a: a new group
   // proposes the school year of today's centre date).
   // A new group opens on the centre's default programme, its first level and the current term (plan EDL-r2).
@@ -62,12 +63,15 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
     if (group || !lists.status || lists.status !== 'loaded') return;
     setForm(f => (f.session_type ? f : { ...f, session_type: defaultProgramme(lists), niveau: levelsFor(lists, defaultProgramme(lists))[0] || '', terme: f.terme || currentTerm(lists) }));
   }, [group, lists]);
-  const toggleDay = day => setForm(f => ({ ...f, class_days: f.class_days.includes(day) ? f.class_days.filter(d => d !== day) : [...f.class_days, day] }));
+  // A teacher or a room booked twice (owner decision 2026-12-28): a warning naming each
+  // group, shown on « Enregistrer »; the user changes the group or saves anyway.
+  const [conflicts, setConflicts] = useState(null);
+  const toggleDay = day => { setConflicts(null); setForm(f => ({ ...f, class_days: f.class_days.includes(day) ? f.class_days.filter(d => d !== day) : [...f.class_days, day] })); };
   const levelLocked = Boolean(form.id) && memberCount > 0;
   // CDC (128, D4): a closed course keeps its dates, year, programme, level and capacity until reopened.
   const closed = Boolean(group?.closed_at);
   const [saving, setSaving] = useState(false);
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k, v) => { setConflicts(null); setForm(f => ({ ...f, [k]: v })); };
   // An online group never carries a group teacher (migration 117): the teacher,
   // schedule and capacity are set on the online course page.
   const online = isOnlineSessionType(form.session_type);
@@ -76,8 +80,9 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
   const proposedName = (f) => oneToOneGroupName(f.niveau, f.date_debut, programmeName(lists, f.session_type));
   const withProposal = (before, after) => (isIndividualProgramme(lists, after.session_type) && (!before.name || before.name === proposedName(before))
     ? { ...after, name: proposedName(after) } : after);
-  const setCourse = (k, v) => setForm(f => withProposal(f, { ...f, [k]: v }));
+  const setCourse = (k, v) => { setConflicts(null); setForm(f => withProposal(f, { ...f, [k]: v })); };
   const changeSession = (sessionType) => {
+    setConflicts(null);
     const [firstLevel] = levelsFor(lists, sessionType);
     const category = proposedGroupCategory(lists, sessionType);
     setForm(f => withProposal(f, {
@@ -91,8 +96,8 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
       ...(isOnlineSessionType(sessionType) ? { teacher_id: '', salle: '', date_debut: '', date_fin: '' } : {}),
     }));
   };
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (e, { anyway = false } = {}) => {
+    e?.preventDefault?.();
     const refusal = listsRefusal(lists);
     if (refusal) { toast.error(refusal); return; }
     // H5: the same rule as the database (two consecutive years).
@@ -107,6 +112,12 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
       previous: group ? { sessionType: group.session_type, schoolYear: (group.annee || '').replace('-', '/'),
         dateDebut: group.date_debut || '', dateFin: group.date_fin || '' } : null, lists });
     if (datesError) { toast.error(datesError); return; }
+    if (!anyway && !online) {
+      const found = findScheduleConflicts({ ...form, annee: groupYear(form.school_year.trim()),
+        class_days: normalizeClassDays(form.class_days) }, groups);
+      if (found.length) { setConflicts(found); return; }
+    }
+    setConflicts(null);
     setSaving(true);
     const payload = { name: form.name, langue: form.langue || 'Anglais', session_type: form.session_type,
       niveau: form.niveau, teacher_id: online ? null : form.teacher_id || null, salle: online ? null : form.salle || null,
@@ -208,9 +219,20 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
                 value={form.school_year} disabled={closed} onChange={e => set('school_year', e.target.value)} />
             </div>
           </div>
+          {conflicts?.length ? <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">{conflicts.length > 1 ? 'Ce créneau est déjà occupé par d’autres groupes :' : 'Ce créneau est déjà occupé par un autre groupe :'}</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              {conflicts.map(c => <li key={c.group.id}>{scheduleConflictText(c, teachers.find(t => t.id === c.group.teacher_id)?.full_name || '')}</li>)}
+            </ul>
+            <p className="mt-2">Modifiez le groupe, ou enregistrez-le quand même si c’est voulu.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => setConflicts(null)}>Modifier le groupe</Button>
+              <Button type="button" disabled={saving} onClick={() => handleSubmit(null, { anyway: true })}>Enregistrer quand même</Button>
+            </div>
+          </div> : null}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>Annuler</Button>
-            <Button type="submit" disabled={saving}>{saving ? '...' : 'Enregistrer'}</Button>
+            <Button type="submit" disabled={saving || Boolean(conflicts?.length)}>{saving ? '...' : 'Enregistrer'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -448,7 +470,7 @@ export default function Groups() {
           </>
         )}
       </div>
-      {modal !== null && <GroupModal group={modal.id ? modal : null} teachers={teachers} receptionist={role === 'receptionist'}
+      {modal !== null && <GroupModal group={modal.id ? modal : null} groups={groups} teachers={teachers} receptionist={role === 'receptionist'}
         memberCount={modal.id ? counts[modal.id] || 0 : 0} onSave={() => { setModal(null); invalidate(); load(); }} onClose={() => setModal(null)} />}
       {closeTarget && <CloseCourseDialog groupId={closeTarget} onClose={() => setCloseTarget(null)}
         onClosed={() => { setCloseTarget(null); invalidate(); load(); }} />}
