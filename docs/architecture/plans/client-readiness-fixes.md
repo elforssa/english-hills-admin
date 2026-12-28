@@ -479,7 +479,7 @@ Update the documents listed under « Documentation to update » for the implemen
 
 # Implementation record
 
-**IMPLEMENTED ON A PULL REQUEST, NOT APPLIED, NOT MERGED** (as of 2026-12-28). Pull request [#281](https://github.com/elforssa/english-hills-admin/pull/281), Tier 3, branch `claude/client-readiness-151-6567c4`, started from `origin/main` at `31cf85a5e1ad59db11addda4536d5265fad5edca` (this plan, #278). The exact head and its Verify run are in the pull request. No Production or hosted access, no backup, no release.
+**IMPLEMENTED ON A PULL REQUEST, NOT APPLIED, NOT MERGED** (as of 2026-12-28). Pull request [#281](https://github.com/elforssa/english-hills-admin/pull/281), Tier 3, branch `claude/client-readiness-151-6567c4`, started from `origin/main` at `31cf85a5e1ad59db11addda4536d5265fad5edca` (this plan, #278); `origin/main` at `247957ea0bce528940f3393081b9740ab1e306bb` (#280) merged in on 2026-12-28, the one conflict in `src/app/(admin)/groups/page.jsx` resolved by keeping #280's `groups` argument and warning and this plan's links. The exact head and its Verify run are in the pull request. No Production or hosted access, no backup, no release.
 
 ## Prerequisites
 
@@ -500,7 +500,7 @@ Each keeps every check it had; none checks less.
 | --- | --- | --- |
 | `scripts/test-module-parity.mjs` | reads 146 only; 8 keys; the eight-name list; `online` absent (« D8 = A »); `online` the unknown key; `/online`, `/online/room/x` owned by no module | reads 146 and 151; 9 keys; nine names; `online` present (D15 = A); `library` the unknown key; both paths answer `online` and join the owned paths |
 | `scripts/test-module-switches.sql` | 8 rows and the eight-name array, in four places | 9 rows and the nine-name array |
-| `scripts/test-navigation-components.mjs` | `MODULES.length === 8`; the single-switch loop asks `moduleForPath(h) !== key` | 9; the loop asks `!modulesForPath(h).includes(key)` (the same answers for the eight old keys; a portal online page now has two owners) |
+| `scripts/test-navigation-components.mjs` | `MODULES.length === 8`; the single-switch loop asks `moduleForPath(h) !== key` | 9; the loop asks `!modulesForPath(h).includes(key)` (difference 3 below, not yet accepted; the same answers for the eight old keys; a portal online page now has two owners) |
 | `scripts/test-email-links.mjs`, `scripts/test-ui-foundation-browser.mjs` | the faked `get_module_switches` answers eight rows | nine, `online` on |
 | `scripts/test-centres-tools.mjs`, `scripts/test-centres-new-local.mjs` | « eight switches » | nine; the `online` row from the sheet's field |
 | `scripts/test-centres-known.mjs`, `scripts/test-centres-tools.mjs` | the fake databases answer today's reads | they also answer `ONLINE_SQL`; the register lines carry `online` |
@@ -517,6 +517,10 @@ The owner answered « Allow both », in answer to « Allow both small additions 
 1. **Three lines of `scripts/test-module-switches.sql`** used `online` as their unregistered key. With 151 that key exists, so the insert would hit the primary key (`23505`), the command would answer « stale » (`PT409`) and `is_on` would answer true. The unknown key becomes `library` in those three checks; their expected results are unchanged (table above). The plan listed this change for `test-module-parity.mjs` only.
 2. **Two files outside the manifest:** `scripts/centres/releases/151_precheck.sql` (P1–P8; first statement `set transaction read only;`; prints `{"ok", "counts"}`; counts and yes/no values only) and `scripts/centres/releases/151_probes.sql` (the wrapper probes of C4: nine rows and the nine-name check, the « online » row following the online programmes, the eight other rows not written, the three address rules, no anonymous privilege; counts and yes/no values only). The P8 count covers the online lessons planned from now to three hours ahead, so the approved window must not be longer than that. Both are used by L13 of `scripts/test-centres-update-local.mjs`, the real release 151 on centres at 150.
 
+## Differences from the plan, put to the owner, not yet accepted
+
+3. **`scripts/test-navigation-components.mjs`, the single-switch loop.** The plan lists only `MODULES.length` 8 → 9 for this file. The loop that turns one switch off at a time and checks which paths close asked `moduleForPath(h) !== key`; it now asks `!modulesForPath(h).includes(key)`. With two owners a portal online page (for example `/teacher-portal/online`) closes when either `teacher_portal` or `online` is off, while `moduleForPath` answers only the first owner, so the old question would expect that page to stay open when `online` is off. For the eight old keys the answers are the same. The code is left as it is until the owner answers.
+
 ## Local evidence (synthetic data, private stacks, 2026-12-28)
 
 | Acceptance | Evidence |
@@ -527,5 +531,10 @@ The owner answered « Allow both », in answer to « Allow both small additions 
 | 4 (today's application on 151) | Digests: the rehearsal's catalogue difference above. Registry: the previous commit's `modules.mjs` (`31cf85a`), given the nine rows, returns its eight values unchanged (in the rehearsal, also in CI). Application: the build of `31cf85a` against my stack signed in as a synthetic director, landed on `/dashboard`, drew the same menu and the same eight-line Modules card at 150 and at 151, and saved a teacher (« Enseignant créé ») at both. |
 | 5 (walk-throughs) | New centre (`test-centres-new-browser.mjs`, this branch's build): PASS, six checks, including « online off: no « Cours en ligne » in the menu; /online returns to the dashboard ». Director at 151 (this branch's build): a teacher with an address and two without saved; the hint « Facultatif. Sans adresse, pas d’invitation ni d’e-mail. » shown; the same address in capitals with a space refused with « Cette adresse e-mail est déjà utilisée par un autre enseignant (actif ou archivé). Vérifiez l’adresse ou laissez le champ vide. » |
 | 6 (pre-check and probes) | `scripts/centres/releases/151_precheck.sql` and `151_probes.sql`, counts and yes/no values only, used by L13 (pre-check OK on three centres at 150; probes pass in the dry run and the apply). |
+
+**After merging `origin/main` at `247957e` (#280), 2026-12-28:**
+- PASS: lint (one existing warning), build, `test-navigation-components` (68), `test-module-parity` (170), `test-schedule-conflicts`, `test-middleware-security` (18606), `test-email-links` (314).
+- Browser check of « Groupes » (this branch's build, a director on a private stack at 151): with « online » on, the list shows « Ouvrir le cours en ligne » and the online group's form shows « ouvrir la fiche ». With it off, neither link is shown and the form's note reads « … se règlent sur la fiche du cours en ligne. ». In both cases #280's warning names the other group (« l’enseignant … est déjà pris le lundi, de 10h à 11h ») and offers « Enregistrer quand même ».
+- The finished online course behind the list link was supplied by a faked `list_courses_to_close` answer in the browser; the groups were synthetic rows.
 
 **Not tested:** anything on Production or a hosted project; the backup (C3); the release (C2, C4); `centres update` against a hosted centre; the three storage TRUNCATE guards with the real 151 (L12 covers them with a synthetic release; this machine's image grants none). In the new-centre walk the existing « the dashboard shows the sheet's address » check failed once and passed on the rerun (a timing difference, not changed here).
