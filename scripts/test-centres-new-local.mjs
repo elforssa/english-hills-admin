@@ -1285,7 +1285,7 @@ await test('hosting-expectations-parity: reference-settings.json and status.mjs 
     assert.equal(knownLog(r), !refHolds);
     assert.equal(guardKeys().length, 3);
   });
-  await test('granting-catch-up-proof-seal: open, operator, the catch-up (the three kept), the remaining steps, the proof and the seal; the record holds the three; a loss after it is a drift', async () => {
+  await test('granting-catch-up: open, operator, the catch-up to the synthetic release with the three kept, the set-up continues', async () => {
     ok(await run(['open', ...sheetArg()]));
     ok(await run(['operator', ...sheetArg()]));
     phase.fleet = NEXT;
@@ -1296,31 +1296,39 @@ await test('hosting-expectations-parity: reference-settings.json and status.mjs 
     assert.equal(observeDatabase(sub).ceiling, NEXT);
     assert.equal(guardKeys().length, 3, 'kept by the catch-up');
     ok(await run(['function', ...sheetArg()], C));
+  });
+  phase.fleet = undefined;
+  setFleet();
+  // The proof compares the ledger with the repository file by file: it runs on a centre at the repository's
+  // own ceiling, built again on the granting platform.
+  await test('granting-proof-seal: built again, the steps, the proof and the seal; the record holds the three; a guard disabled after it is a drift', async () => {
+    blank(); grantStorage();
+    ok(await run(['build', '--reference', REF]));
+    assert.equal(guardKeys().length, 3);
+    for (const cmd of ['open', 'operator', 'function']) ok(await run([cmd, ...sheetArg()]));
     addAccount('directeur');
-    for (const cmd of ['account', 'handover']) ok(await run([cmd, ...sheetArg()], C));
-    const proof = await run(['proof', ...sheetArg()], C);
+    for (const cmd of ['account', 'handover']) ok(await run([cmd, ...sheetArg()]));
+    const proof = await run(['proof', ...sheetArg()]);
     ok(proof);
-    if (!refHolds) assert.ok(proof.logs.some(l => /nine digests equal a clean build at \d+, apart from the known difference: digest triggers holds the three storage TRUNCATE guards/.test(l)), proof.logs.join(' / '));
-    ok(await run(['seal', ...sheetArg()], C));
+    assert.equal(proof.logs.some(l => /nine digests equal a clean build at \d+, apart from the known difference: digest triggers holds the three storage TRUNCATE guards/.test(l)), !refHolds, proof.logs.join(' / '));
+    ok(await run(['seal', ...sheetArg()]));
     assert.deepEqual(markSteps(), LOCAL_STEPS);
     const record = readState(STATE, 'c03');
     assert.equal(record.step, 'new:N13');
     const read = observeDatabase(sub).digests.triggers;
     assert.deepEqual([record.digests.triggers.count, record.digests.triggers.md5], [read.count, read.md5], 'the state record holds the digest as read');
-    assert.equal(record.digests.triggers.count, post.digests.triggers.count + (refHolds ? 0 : 3), 'with the three');
+    assert.equal(record.digests.triggers.count, pre.digests.triggers.count + (refHolds ? 0 : 3), 'with the three');
     const centre = { ...line(), state: 'live' };
-    const r0 = await checkCentre(centre, { db: sub, reference: post, expectedCeiling: NEXT, state: record });
+    const r0 = await checkCentre(centre, { db: sub, reference: pre, expectedCeiling: CEILING, state: record });
     assert.deepEqual(r0.drift, [], r0.drift.join(' / '));
     assert.equal(r0.known.length, refHolds ? 0 : 1);
     superuser('alter table storage.objects disable trigger receptionist_no_truncate;');
     try {
-      const r1 = await checkCentre(centre, { db: sub, reference: post, expectedCeiling: NEXT, state: record });
+      const r1 = await checkCentre(centre, { db: sub, reference: pre, expectedCeiling: CEILING, state: record });
       assert.ok(r1.drift.includes('digest triggers differs from the state record'), r1.drift.join(' / '));
       assert.ok(r1.drift.some(d => /^authenticated holds TRUNCATE on storage\.objects and no enabled receptionist_no_truncate trigger guards it/.test(d)), r1.drift.join(' / '));
     } finally { superuser('alter table storage.objects enable trigger receptionist_no_truncate;'); }
   });
-  phase.fleet = undefined;
-  setFleet();
   dropState('c03');
   setRegister([line()]);
   blank();
