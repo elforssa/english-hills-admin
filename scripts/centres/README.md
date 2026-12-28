@@ -130,7 +130,11 @@ node scripts/centres/status.mjs digests --target local:<stack> --out <private>/p
 ```
 
 Per centre it reads: the mark (migration 150: the centre's key and state); the ledger, by version and name
-against the repository and by fingerprint against the state record; the nine digests against a clean build
+against the repository and by fingerprint against the state record; for a `live` centre, its online add-on
+against its register line's `online` (plan CRF-r2): at any ceiling, its two online programmes are both
+offered (`programmes.active`) when the line says `online` and both retired otherwise; once its ledger holds
+151, also the `available` value of the « online » switch (a centre in set-up is not compared: its
+programmes stay offered until N4); the nine digests against a clean build
 (a private local stack at the same ceiling, or a digests file taken from one); the scheduled jobs; for a
 hosted centre, the receipt function's version and JWT setting and the Auth templates' fingerprint (platform
 reads), the hosting's setting names and environments, preview deployments and branch rule (hosting reads,

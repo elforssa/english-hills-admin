@@ -25,6 +25,7 @@ import { CLASS_DAYS, classDaysText, initialClassDays, normalizeClassDays } from 
 import PersonLink from '@/components/PersonLink';
 import ProgrammePill from '@/components/operational/ProgrammePill';
 import { useAuth } from '@/context/AuthContext';
+import { isModuleOn } from '@/lib/modules.mjs';
 import { getBrowserClient } from '@/lib/supabase';
 import { isRecordConflict, recordConflictMessage } from '@/lib/conflictErrors.mjs';
 import { loadTeacherAcademicRows } from '@/lib/portal';
@@ -46,6 +47,8 @@ function groupSaveErrorMessage(error) {
 }
 
 function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCount = 0 }) {
+  // CRF-r2: the link to the online course page is drawn only when « Cours en ligne » is on.
+  const onlineOn = isModuleOn(useAuth().modules, 'online');
   // The year is edited as 2026/2027 and stored as 2026-2027 (D-H5a: a new group
   // proposes the school year of today's centre date).
   // A new group opens on the centre's default programme, its first level and the current term (plan EDL-r2).
@@ -180,7 +183,7 @@ function GroupModal({ group, teachers, onSave, onClose, receptionist, memberCoun
             </div>
             {online ? <p className="col-span-2 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
               Cours en ligne : l’enseignant, l’horaire hebdomadaire et la capacité se règlent sur la fiche du cours en ligne
-              {form.id ? <> (<ContextLink href={`/online/${form.id}`} className="underline">ouvrir la fiche</ContextLink>)</> : ' après la création du groupe'}.
+              {form.id ? (onlineOn && <> (<ContextLink href={`/online/${form.id}`} className="underline">ouvrir la fiche</ContextLink>)</>) : ' après la création du groupe'}.
             </p> : <>
             <div><label className={labelClass}>Enseignant *</label>
               <select className={inputClass} value={form.teacher_id || ''} onChange={e => set('teacher_id', e.target.value)} required>
@@ -222,7 +225,7 @@ export default function Groups() {
   const queryClient = useQueryClient();
   // N7: other screens' cached groups, learners and enrollments follow a group change.
   const invalidate = () => invalidateAfterLearnerSave(queryClient);
-  const { role } = useAuth();
+  const { role, modules } = useAuth();
   const lists = useCentreLists();
   const [groups, setGroups] = useState([]);
   const [teachers, setTeachers] = useState([]);
@@ -325,7 +328,7 @@ export default function Groups() {
     if (!director || isClosedCourse(g, closedOnline)) return null;
     const finished = finishedById.get(g.id);
     if (finished?.kind === 'online' || (isOnlineSessionType(g.session_type) && finished)) {
-      return <ContextLink href={`/online/${g.id}`} className="text-xs font-semibold text-primary hover:underline">Ouvrir le cours en ligne</ContextLink>;
+      return isModuleOn(modules, 'online') ? <ContextLink href={`/online/${g.id}`} className="text-xs font-semibold text-primary hover:underline">Ouvrir le cours en ligne</ContextLink> : null;
     }
     if (isOnlineSessionType(g.session_type)) return null;
     if (!finished && (counts[g.id] || 0) > 0) return null;

@@ -54,10 +54,10 @@ create function pg_temp.logs() returns bigint language sql security definer as $
 grant execute on all functions in schema pg_temp to public;
 
 -- ── Shape, seed and privileges ──────────────────────────────────────────────
-select pg_temp.ok((select count(*) from public.center_modules) = 8
-  and (select bool_and(available and enabled) from public.center_modules), 'seed: eight modules, all available and on (D7 = A)');
+select pg_temp.ok((select count(*) from public.center_modules) = 9
+  and (select bool_and(available and enabled) from public.center_modules), 'seed: nine modules, all available and on (D7 = A; 151: online on where the online programmes are offered)');
 select pg_temp.ok((select array_agg(module_key order by module_key) from public.center_modules)
-  = array['assessments','certificates','crm','dismissal','family_portal','messages','portfolios','teacher_portal'], 'the registry keys');
+  = array['assessments','certificates','crm','dismissal','family_portal','messages','online','portfolios','teacher_portal'], 'the registry keys');
 select pg_temp.ok((select relrowsecurity from pg_class where oid = 'public.center_modules'::regclass), 'row-level security on');
 select pg_temp.ok(not exists (select 1 from pg_policies where tablename = 'center_modules'), 'no policy');
 select pg_temp.ok(not has_table_privilege(r, 'public.center_modules', p), r || ' has no ' || p)
@@ -86,7 +86,7 @@ update public.profiles set role = (array['director','admin','receptionist','teac
 delete from public.profiles where id = pg_temp.id(8);
 
 -- ── Reading the switches ──────────────────────────────────────────────────
-select pg_temp.act(i), pg_temp.ok((select count(*) from public.get_module_switches()) = 8, 'role ' || i || ' reads the switches')
+select pg_temp.act(i), pg_temp.ok((select count(*) from public.get_module_switches()) = 9, 'role ' || i || ' reads the switches')
   from generate_series(1, 6) i;
 select pg_temp.act(7);
 select pg_temp.refused('select public.get_module_switches()', '42501', null, 'pending is refused');
@@ -95,7 +95,7 @@ select pg_temp.refused('select public.get_module_switches()', '42501', null, 'no
 select pg_temp.as_anon();
 select pg_temp.refused('select public.get_module_switches()', '42501', null, 'anon has no execute');
 select pg_temp.as_service();
-select pg_temp.ok((select count(*) from public.get_module_switches()) = 8, 'service_role reads the switches');
+select pg_temp.ok((select count(*) from public.get_module_switches()) = 9, 'service_role reads the switches');
 select pg_temp.refused($q$ select public.set_module_switch('crm', false, now()) $q$, '42501', null, 'service_role cannot set');
 select pg_temp.act(2);
 select pg_temp.refused('select * from public.center_modules', '42501', null, 'no direct read');

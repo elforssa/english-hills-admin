@@ -1,5 +1,5 @@
 // Module on/off switches (plan MSW-r2, ADR-020): the one list of optional modules.
-// The keys equal the seed of migration 146 (scripts/test-module-parity.mjs). The core
+// The keys equal the seeds of migrations 146 and 151 (scripts/test-module-parity.mjs). The core
 // (« Essentiel ») has no switch. A switch only ever removes reach: every check here runs
 // after the role rules and can only close.
 //
@@ -32,6 +32,11 @@ export const MODULES = Object.freeze([
   { key: 'portfolios', label: 'Portfolios',
     description: 'La page des portfolios, les onglets portfolio des portails et l’envoi de fichiers portfolio.',
     routes: ['/portfolios'], roles: [] },
+  // Plan CRF-r2 (migration 151, item 4 D15 = A): closes the menu entries and the pages only; no online
+  // file changes. Last in the list, so a path it shares (/teacher-portal/online) keeps its first owner.
+  { key: 'online', label: 'Cours en ligne',
+    description: 'La page Cours en ligne, les cours en ligne des espaces enseignant, parent et élève, et la salle de cours. Les cours, les séances et leurs données sont conservés.',
+    routes: ['/online', '/teacher-portal/online', '/parent-portal/online', '/student-portal/online'], roles: [] },
 ]);
 
 export const MODULE_KEYS = Object.freeze(MODULES.map((m) => m.key));
@@ -59,12 +64,16 @@ function owns(prefix, path) {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
-/** The module that owns a path, or null (core). Malformed paths belong to no module. */
-export function moduleForPath(path) {
-  if (typeof path !== 'string' || !path.startsWith('/')) return null;
+/** Every module that owns a path, in registry order ([] for the core). Malformed paths belong to no module. */
+export function modulesForPath(path) {
+  if (typeof path !== 'string' || !path.startsWith('/')) return [];
   const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
-  for (const m of MODULES) if (m.routes.some((r) => owns(r, p))) return m.key;
-  return null;
+  return MODULES.filter((m) => m.routes.some((r) => owns(r, p))).map((m) => m.key);
+}
+
+/** The first module that owns a path, or null (core). */
+export function moduleForPath(path) {
+  return modulesForPath(path)[0] ?? null;
 }
 
 /** The module a role exists for, or null (the role belongs to the core). */
@@ -79,10 +88,9 @@ export function isRoleClosed(role, modules) {
   return key !== null && !isModuleOn(modules, key);
 }
 
-/** The path belongs to a module that is off. */
+/** The path belongs to a module that is off: any owner off closes it (CRF-r2). */
 export function isPathClosed(path, modules) {
-  const key = moduleForPath(path);
-  return key !== null && !isModuleOn(modules, key);
+  return modulesForPath(path).some((key) => !isModuleOn(modules, key));
 }
 
 export const NOT_ACTIVATED_PATH = '/unauthorized';

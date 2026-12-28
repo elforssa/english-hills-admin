@@ -156,18 +156,20 @@ ${ending(dry, record.name, key)}`;
 
 // ── N4: the operator-only values ──────────────────────────────────────────────
 export function operatorFile({ key, sheetSha256, steps, ceiling, record, dry, sheet, reference }) {
-  const on = sheet.modules;
+  // The switches turned on: the sheet's modules, plus « online » when the sheet's add-on field is true
+  // (CRF-r2; the sheet's list never names « online », so the add-on has one place only).
+  const on = [...sheet.modules, ...(sheet.online ? ['online'] : [])];
   const all = reference.modules;
   const online = reference.online_programmes;
   const unschedule = reference.jobs.unschedule;
   const oldKeys = reference.old_settings.keys;
   return `${head('N4 operator values', key)}${handshake({ key, state: 'setup', sheetSha256, steps, ceiling })}
--- R1: the eight switches; every module not on the sheet off and not available (the CRM always off)
+-- R1: the nine switches; every module not on the sheet off and not available (the CRM always off; « online » from the sheet's add-on field)
 do $centres_n4$
 declare v_last bigint;
 begin
   if (select array_agg(module_key order by module_key) from public.center_modules) is distinct from ${`array[${[...all].sort().map(lit).join(', ')}]::text[]`} then
-    raise exception 'NEW_N4_MODULES: the switches are not the eight of the registry' using errcode = 'P0001';
+    raise exception 'NEW_N4_MODULES: the switches are not the nine of the registry' using errcode = 'P0001';
   end if;
   update public.center_modules m set available = m.module_key = any(${`array[${on.map(lit).join(', ') || "''"}]::text[]`}),
       enabled = m.module_key = any(${`array[${on.map(lit).join(', ') || "''"}]::text[]`}), updated_at = clock_timestamp()

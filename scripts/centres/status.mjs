@@ -13,7 +13,8 @@
 // centres given), CENTRES_HOSTING_TOKEN_<KEY> (one hosting token per centre, limited to its project).
 //
 // Per centre it reads: the mark; the migration ledger (against the repository, file by file, and against
-// the state record); the nine catalogue digests (against a clean build: a private local stack at the same
+// the state record); for a live centre, its online add-on against its register line (plan CRF-r2: the two
+// online programmes at any ceiling, the « online » switch from 151 on); the nine catalogue digests (against a clean build: a private local stack at the same
 // ceiling, or a digests file taken from one); the scheduled jobs; for a hosted centre, the receipt
 // function's version and the Auth templates (platform reads), the hosting's settings names and
 // environments, deployments and branch rule (hosting reads), and the public address (anonymous reads).
@@ -65,6 +66,34 @@ select coalesce(json_agg(json_build_object('version', version, 'name', name, 'md
 export const JOBS_SQL = `set transaction read only;
 select case when to_regclass('cron.job') is null then '[]' else
   (xpath('/row/j/text()', query_to_xml('select coalesce(json_agg(json_build_object(''name'', jobname, ''active'', active) order by jobname), ''[]''::json)::text as j from cron.job', false, true, '')))[1]::text end;`;
+
+// The online add-on as the database holds it (plan CRF-r2): the programmes of the system line « online »,
+// how many are offered (programmes.active; never crm_selectable), and the « online » switch row, or null
+// (a database before 151 has none). Counts and booleans only.
+export const ONLINE_SQL = `set transaction read only;
+select json_build_object(
+  'programmes', (select count(*) from public.programmes p where p.system_line = 'online'),
+  'offered', (select count(*) from public.programmes p where p.system_line = 'online' and p.active),
+  'row', (select json_build_object('available', m.available, 'enabled', m.enabled) from public.center_modules m where m.module_key = 'online'))::text;`;
+export const ONLINE_SWITCH_VERSION = '151';
+
+// A live centre's add-on against its register line: (a) at any ceiling, both online programmes offered
+// when the register says « online », both retired otherwise; (b) only when the ledger holds 151, the
+// switch row's `available` equals the register's « online ». A centre in set-up is not compared (its
+// programmes stay offered until N4).
+export function onlineDifferences(online, centre, ledger) {
+  const out = [];
+  const wanted = centre.online === true;
+  if (online.programmes !== 2) out.push(`online add-on: ${online.programmes} programme(s) of the system line online, expected 2`);
+  else if (online.offered !== (wanted ? 2 : 0)) {
+    out.push(`online add-on: ${online.offered} of the 2 online programmes offered, the register line says ${wanted ? 'online (both offered)' : 'no add-on (both retired)'}`);
+  }
+  if (ledger.some(r => r.version === ONLINE_SWITCH_VERSION)) {
+    if (!online.row) out.push('online add-on: the ledger holds 151 and the « online » switch row is missing');
+    else if (online.row.available !== wanted) out.push(`online add-on: the « online » switch is ${online.row.available ? '' : 'not '}available, the register line says ${wanted ? 'online' : 'no add-on'}`);
+  }
+  return out;
+}
 
 export function readDigests(db) {
   const out = {};
@@ -184,6 +213,12 @@ export async function checkCentre(centre, { db, platform = null, hosting = null,
   if (!cd.drift.length) lines.push(`nine digests equal the clean build at ${reference.ceiling}${cd.known ? ', apart from the known difference (its own line)' : ''} (functions ${observed.digests.functions.md5.slice(0, 8)}…/${observed.digests.functions.count})`);
   const known = cd.known ? [knownLine()] : [];
   for (const table of observed.unguarded) drift.push(`authenticated holds TRUNCATE on ${table} and no enabled receptionist_no_truncate trigger guards it (migration 077)`);
+  if (markState === 'live') {
+    const online = JSON.parse(db.read(ONLINE_SQL));
+    const od = onlineDifferences(online, centre, observed.ledger);
+    drift.push(...od);
+    if (!od.length) lines.push(`online add-on ${centre.online ? 'on' : 'off'}: ${online.offered} of ${online.programmes} online programmes offered${online.row ? `, switch available ${online.row.available}` : ', no switch row before 151'}, as the register line says`);
+  }
 
   if (platform) {
     observed.function = await platform.functionVersion('sendReceiptEmail');

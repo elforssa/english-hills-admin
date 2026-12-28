@@ -127,9 +127,10 @@ export function requirementChecks(f, { sheet, reference, jobs, platformLines = {
   const out = [];
   const check = (name, ok, what) => out.push({ name, ok: ok === true ? true : ok === 'waiting' ? 'waiting' : false, what });
   // R1
-  const wanted = Object.fromEntries(reference.modules.map(m => [m, sheet.modules.includes(m) ? [true, true] : [false, false]]));
+  // « online » follows the sheet's add-on field, every other switch the sheet's list (CRF-r2).
+  const wanted = Object.fromEntries(reference.modules.map(m => [m, (m === 'online' ? sheet.online === true : sheet.modules.includes(m)) ? [true, true] : [false, false]]));
   check('R1', eq(Object.fromEntries(Object.entries(f.modules).sort()), Object.fromEntries(Object.entries(wanted).sort())) && f.modules.crm?.[0] === false && f.modules.crm?.[1] === false,
-    'the eight switches equal the sheet; the CRM is off');
+    'the nine switches equal the sheet (« online » its add-on field); the CRM is off');
   // R2
   const pol = f.policies || [];
   check('R2', pol.length === 1 && pol[0].author_role === 'director' && eq(pol[0].weekly_hours, sheet.opening_hours), 'one current opening-hours policy, the sheet\'s, written by the director (the booking is in the cancelled transaction)');

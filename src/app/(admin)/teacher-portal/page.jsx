@@ -407,7 +407,7 @@ export default function TeacherPortal() {
         <div>
           <h1 className="text-2xl font-bold">Espace Enseignant</h1>
           <p className="text-muted-foreground text-sm mt-1">Bienvenue, {user?.full_name}</p>
-          <Link href="/teacher-portal/online" className="mt-2 inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted"><Video size={14} /> Mes cours en ligne</Link>
+          {on('online') && <Link href="/teacher-portal/online" className="mt-2 inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted"><Video size={14} /> Mes cours en ligne</Link>}
         </div>
         {wasDirector && (
           <a

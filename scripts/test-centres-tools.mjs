@@ -10,6 +10,7 @@
 //      statement, the wrapper of WORKFLOWS; the key is the only per-centre difference; refusals
 //   T6 the nine digest files
 //   T7 no option skips a guard; T8 no project reference, address, key or centre name in the tools
+//   T12 the online add-on (plan CRF-r2): status's two comparisons with the register line, N4 and R1
 //   node scripts/test-centres-tools.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -19,14 +20,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CentresRefusal, insideGitCheckout, loadRegister, REPO_ROOT, updateOrder, validateRegister } from './centres/lib/register.mjs';
 import { DIGEST_NAMES, stateDifferences, validateState } from './centres/lib/state.mjs';
-import { assertMark, assertPinnedCli, assertRegisterState, assertTokenReach, confirmKey, parseMark, parseTarget, PINNED_CLI, resolveLocal } from './centres/lib/target.mjs';
+import { assertMark, assertPinnedCli, assertRegisterState, assertTokenReach, confirmKey, MARK_SQL, parseMark, parseTarget, PINNED_CLI, resolveLocal } from './centres/lib/target.mjs';
 import {
   authTemplatesSha256, hostingRequests, hostingTokenName, hostingTransport, parseRemoteRows, pickDeployments, pickEnv, pickFunction,
   pickHostingProject, pickProjects, platformRequests, platformTransport, webTransport,
 } from './centres/lib/transport.mjs';
 import { makeWrapper, migrationBody, PLACEHOLDER, renderWrapper } from './centres/make-wrapper.mjs';
 import { assertFunctionSource, BACKUP_RECORD, checkBackup, firstStatementIsReadOnly, functionSource } from './centres/update.mjs';
-import { COMMAND_CREDENTIALS, defaultTransports, digestQuery, DIGEST_FILES, repoMigrations } from './centres/status.mjs';
+import { checkCentre, COMMAND_CREDENTIALS, defaultTransports, digestQuery, DIGEST_FILES, JOBS_SQL, LEDGER_SQL, ONLINE_SQL, onlineDifferences, repoMigrations } from './centres/status.mjs';
+import { UNGUARDED_SQL } from './centres/lib/known-differences.mjs';
+import { operatorFile } from './centres/steps/sql.mjs';
+import { requirementChecks } from './centres/proof.mjs';
 
 const refused = async (fn, code, label) => {
   try { await fn(); } catch (error) {
@@ -488,6 +492,74 @@ try {
   assert.ok(!firstStatementIsReadOnly('/* x */ set transaction read only;\nselect 1;'), 'a block comment before it is refused');
   assert.ok(!firstStatementIsReadOnly('set transaction read only; delete from t;'), 'a second statement on the same line is refused');
   console.log('PASS T11 backups: each folder\'s signed-off record names its centre and project (or the clean build), its date within the limit, a restore proved after it; one folder for two centres, a stale or missing record refused; the pre-check\'s first statement is read-only');
+
+  // ── T12 the online add-on (plan CRF-r2) ─────────────────────────────────────
+  {
+    const at150 = [{ version: '150' }], at151 = [{ version: '150' }, { version: '151' }];
+    const ON = { online: true }, OFF = { online: false };
+    const state = (offered, row = null, programmes = 2) => ({ programmes, offered, row });
+    const row = v => ({ available: v, enabled: v });
+    // (a) at any ceiling: the two online programmes against the register line (programmes.active).
+    assert.deepEqual(onlineDifferences(state(2), ON, at150), [], 'home at 150: both offered, register online');
+    assert.deepEqual(onlineDifferences(state(0), OFF, at150), [], 'client at 150: both retired, register without the add-on');
+    assert.match(onlineDifferences(state(2), OFF, at150)[0], /2 of the 2 online programmes offered, the register line says no add-on/, 'offered while the register says none');
+    assert.match(onlineDifferences(state(0), ON, at150)[0], /0 of the 2 online programmes offered, the register line says online/, 'retired while the register says online');
+    assert.equal(onlineDifferences(state(1), ON, at150).length, 1, 'one of each: drift');
+    assert.equal(onlineDifferences(state(1), OFF, at150).length, 1);
+    assert.match(onlineDifferences(state(0, null, 3), OFF, at150)[0], /3 programme\(s\) of the system line online, expected 2/);
+    // (b) only once the ledger holds 151: the switch row's « available ».
+    assert.deepEqual(onlineDifferences(state(0, null), OFF, at150), [], 'at 150 the row is not compared (the release\'s own first step passes)');
+    assert.deepEqual(onlineDifferences(state(2, row(true)), ON, at151), []);
+    assert.deepEqual(onlineDifferences(state(0, row(false)), OFF, at151), []);
+    assert.deepEqual(onlineDifferences(state(0, { available: false, enabled: true }), OFF, at151), [], 'only available is compared');
+    assert.match(onlineDifferences(state(0, row(true)), OFF, at151)[0], /switch is available, the register line says no add-on/);
+    assert.match(onlineDifferences(state(2, row(false)), ON, at151)[0], /switch is not available, the register line says online/);
+    assert.match(onlineDifferences(state(2, null), ON, at151)[0], /ledger holds 151 and the « online » switch row is missing/);
+    // checkCentre reads the add-on of a live centre only: a centre in set-up is not compared.
+    const repo = repoMigrations();
+    const EMPTY_MD5 = createHash('md5').update('').digest('hex');
+    let onlineReads = 0;
+    const fakeDb = (mark, online) => ({ read(sql) {
+      if (sql === ONLINE_SQL) { onlineReads++; return JSON.stringify(online); }
+      if (sql === LEDGER_SQL) return JSON.stringify(repo.map(m => ({ version: m.version, name: m.name, md5: m.md5, parts: 1 })));
+      if (sql === MARK_SQL) return mark;
+      if (sql === JOBS_SQL || sql === UNGUARDED_SQL) return '[]';
+      const name = Object.keys(DIGEST_FILES).find(n => readFileSync(DIGEST_FILES[n], 'utf8') === sql);
+      if (name) return JSON.stringify({ digest: name, path: 'pg_catalog, pg_temp', count: 0, md5: EMPTY_MD5, keys: [], ...(name === 'triggers' ? { entries: [] } : {}) });
+      throw new Error('unexpected read ' + sql.slice(0, 50));
+    } });
+    const ref = { ceiling: repo.at(-1).version, digests: Object.fromEntries(Object.keys(DIGEST_FILES).map(n => [n, { count: 0, md5: EMPTY_MD5, keys: [] }])) };
+    const setup = await checkCentre({ key: 'c01', kind: 'client', state: 'setup', online: false }, { db: fakeDb('c01|setup', state(2)), reference: ref, expectedCeiling: ref.ceiling, state: undefined });
+    assert.equal(onlineReads, 0, 'a centre in set-up: its programmes are still offered until N4, not read');
+    assert.ok(!setup.drift.some(d => /online add-on/.test(d)));
+    const live = await checkCentre({ key: 'c01', kind: 'client', state: 'live', online: false }, { db: fakeDb('c01|live', state(2, row(false))), reference: ref, expectedCeiling: ref.ceiling, state: undefined });
+    assert.equal(onlineReads, 1);
+    assert.ok(live.drift.some(d => /2 of the 2 online programmes offered, the register line says no add-on/.test(d)), 'a live centre is compared');
+    const good = await checkCentre({ key: 'c01', kind: 'client', state: 'live', online: false }, { db: fakeDb('c01|live', state(0, row(false))), reference: ref, expectedCeiling: ref.ceiling, state: undefined });
+    assert.ok(good.lines.some(l => /^online add-on off: 0 of 2 online programmes offered, switch available false, as the register line says$/.test(l)), good.lines.join('\n'));
+    // N4 and R1: « online » from the sheet's add-on field, never from its list.
+    const reference = JSON.parse(readFileSync(join(REPO_ROOT, 'scripts/centres/reference-settings.json'), 'utf8'));
+    assert.deepEqual(reference.modules, ['crm', 'dismissal', 'teacher_portal', 'family_portal', 'messages', 'assessments', 'certificates', 'portfolios', 'online'], 'nine switch names');
+    assert.deepEqual(reference.modules_never_on, ['crm']);
+    const sheetSchema = JSON.parse(readFileSync(join(REPO_ROOT, 'scripts/centres/schema/sheet.schema.json'), 'utf8'));
+    assert.ok(!sheetSchema.properties.modules.items.enum.includes('online'), 'the sheet\'s list never names online: the add-on has one place');
+    const sheet = JSON.parse(readFileSync(join(REPO_ROOT, 'scripts/centres/schema/sheet.example.json'), 'utf8'));
+    const n4 = s => operatorFile({ key: 'c01', sheetSha256: 'a'.repeat(64), steps: [], ceiling: repo.at(-1).version, record: { name: 'N4', at: '2026-12-28T00:00:00Z', commit: 'b'.repeat(40) }, dry: true, sheet: s, reference });
+    const onArray = text => /m\.module_key = any\((array\[[^\]]*\]|array\[''\])::text\[\]\)/.exec(text)[1];
+    assert.equal(sheet.online, false);
+    assert.ok(!onArray(n4(sheet)).includes("'online'"), 'N4: online stays off when the sheet says no add-on');
+    assert.ok(onArray(n4({ ...sheet, online: true })).includes("'online'"), 'N4: online on only when the sheet says the add-on (refused in version 1 by the sheet check)');
+    assert.match(n4(sheet), /array\['assessments', 'certificates', 'crm', 'dismissal', 'family_portal', 'messages', 'online', 'portfolios', 'teacher_portal'\]::text\[\]/, 'N4 compares with the nine names');
+    assert.match(n4(sheet), /NEW_N4_MODULES: the switches are not the nine of the registry/);
+    const modulesOf = (list, online) => Object.fromEntries(reference.modules.map(m => [m, (m === 'online' ? online : list.includes(m)) ? [true, true] : [false, false]]));
+    const r1 = (f, s) => { try { return requirementChecks(f, { sheet: s, reference, jobs: [] }).find(c => c.name === 'R1'); } catch (error) { return { error }; } };
+    const r1ok = (mods, s) => { const r = r1({ modules: mods, policies: [], identity: {}, logo_sha256: '', receipt: {}, business: { receipts: 0 }, counter: [], receipt_rule: {}, programmes: [], age_bands: [], terms: [], history_levels: [], app_config: [], vault: {} }, s); assert.ok(!r.error, String(r.error)); return r.ok; };
+    assert.equal(r1ok(modulesOf(sheet.modules, false), sheet), true, 'R1: a new centre, online off, passes');
+    assert.equal(r1ok(modulesOf(sheet.modules, true), sheet), false, 'R1: online on while the sheet says no add-on fails');
+    assert.equal(r1ok(Object.fromEntries(Object.entries(modulesOf(sheet.modules, false)).filter(([k]) => k !== 'online')), sheet), false, 'R1: eight switches fail');
+    assert.equal(r1ok(modulesOf(sheet.modules, true), { ...sheet, online: true }), true, 'R1: online follows the sheet\'s field');
+    console.log('PASS T12 online add-on: status compares a live centre\'s programmes with its register line at any ceiling and its switch from 151, a centre in set-up not; N4 and R1 take online from the sheet\'s field; nine names');
+  }
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

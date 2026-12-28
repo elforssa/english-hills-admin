@@ -26,6 +26,21 @@ const CERTS = ['CELTA','DELTA','TKT','Licence','Master','Autre'];
 // scripts/test-teacher-pay-fields-145-upgrade.mjs reads this list.
 const DIRECTION_FIELDS = ['full_name', 'telephone', 'email', 'contract_type', 'certifications', 'niveaux_autorises', 'photo_url', 'notes'];
 
+// Plan CRF-r2: the address sentence shows only for a duplicate (23505) that names one of the two
+// address indexes (migration 151 and 123). Any other duplicate gets the general sentence; any other
+// error returns null (the caller keeps its own message). Reception must give an address, so its
+// sentence does not offer to leave the field empty. scripts/test-client-fixes-151-upgrade.mjs pins it
+// against the database's own messages.
+const ADDRESS_INDEX = /\b(teachers_email_reserved|teachers_active_email_normalized)\b/;
+export function teacherSaveErrorMessage(error, { reception = false } = {}) {
+  if (error?.code !== '23505') return null;
+  const text = [error.message, error.details, error.hint].filter(Boolean).join(' ');
+  if (!ADDRESS_INDEX.test(text)) return 'Enregistrement impossible. Réessayez.';
+  return reception
+    ? 'Cette adresse e-mail est déjà utilisée par un autre enseignant (actif ou archivé). Vérifiez l’adresse.'
+    : 'Cette adresse e-mail est déjà utilisée par un autre enseignant (actif ou archivé). Vérifiez l’adresse ou laissez le champ vide.';
+}
+
 export default function TeacherForm() {
   // The allowed levels, in sections built from the centre's lists (plan EDL-r2).
   const lists = useCentreLists();
@@ -107,8 +122,7 @@ export default function TeacherForm() {
     }
     if (error) {
       const message = String(error.hint || '').startsWith('rpw.') ? error.message
-        : error.code === '23505' ? 'Un enseignant utilise déjà cet e-mail.'
-        : 'Enregistrement impossible. Réessayez.';
+        : teacherSaveErrorMessage(error, { reception: true }) ?? 'Enregistrement impossible. Réessayez.';
       toast.error(message);
       return;
     }
@@ -124,17 +138,19 @@ export default function TeacherForm() {
     if (viaCommand) { await saveViaCommand(); return; }
     const data = Object.fromEntries(DIRECTION_FIELDS.map(k => [k, form[k]]));
     try {
+      // Quiet: the wrapper logs and throws; this form shows the message (CRF-r2).
       if (isEdit) {
-        await entities.Teacher.update(id, data);
+        await entities.Teacher.update(id, data, { quiet: true });
         toast.success('Enseignant mis à jour');
       } else {
-        await entities.Teacher.create(data);
+        await entities.Teacher.create(data, { quiet: true });
         toast.success('Enseignant créé');
       }
       invalidateAfterLearnerSave(qc);
       router.push('/teachers');
-    } catch {
-      // entities.js already toasted — stay on the form for retry.
+    } catch (error) {
+      // The sentence for a taken address, or the wrapper's own message as before; stay on the form.
+      toast.error(teacherSaveErrorMessage(error) ?? `Teacher.${isEdit ? 'update' : 'create'} failed: ${error?.message || 'unknown error'}`);
       setSaving(false);
     }
   };
@@ -159,7 +175,8 @@ export default function TeacherForm() {
           </div>
           <div className="col-span-2"><label htmlFor="teacher_full_name" className={labelClass}>Nom complet *</label><input id="teacher_full_name" className={inputClass} value={form.full_name} onChange={e => set('full_name', e.target.value)} required /></div>
           <div><label htmlFor="teacher_telephone" className={labelClass}>Téléphone</label><input id="teacher_telephone" className={inputClass} value={form.telephone || ''} onChange={e => set('telephone', e.target.value)} /></div>
-          <div><label htmlFor="teacher_email" className={labelClass}>Email{viaCommand ? ' *' : ''}</label><input id="teacher_email" type="email" required={viaCommand} className={inputClass} value={form.email || ''} onChange={e => set('email', e.target.value)} /></div>
+          <div><label htmlFor="teacher_email" className={labelClass}>Email{viaCommand ? ' *' : ''}</label><input id="teacher_email" type="email" required={viaCommand} className={inputClass} value={form.email || ''} onChange={e => set('email', e.target.value)} />
+            {!viaCommand && <p className="mt-1 text-xs text-muted-foreground">Facultatif. Sans adresse, pas d’invitation ni d’e-mail.</p>}</div>
           {viaCommand && <p className="col-span-2 text-xs text-muted-foreground">Le type de contrat est complété par la direction.</p>}
           {!viaCommand && <div>
             <label className={labelClass}>Type de contrat</label>

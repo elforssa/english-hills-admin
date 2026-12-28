@@ -228,6 +228,48 @@ console.log('PASS refreshed chunk/deletion cookies on redirects and pass-through
     }
   }
   console.log('PASS module switch matrix: ' + states.length + ' switch states × ' + roles.length + ' roles × ' + paths.length + ' paths');
+
+  // « Cours en ligne » (plan CRF-r2), with literal homes rather than the registry: with online off, every
+  // online page a role reaches today sends it to its home, a page it is refused today keeps today's
+  // answer, and every other page is unchanged; with teacher or family accounts off and online on, the
+  // answers of the eight-switch build.
+  const HOMES = { director: '/dashboard', admin: '/dashboard', receptionist: '/crm/leads', teacher: '/teacher-portal', parent: '/parent-portal', student: '/student-portal' };
+  const ONLINE_PAGES = ['/online', '/online/00000000-0000-4000-8000-000000000001', ROOM, '/teacher-portal/online', '/teacher-portal/online/00000000-0000-4000-8000-000000000001', '/parent-portal/online', '/student-portal/online'];
+  const isOnlinePage = path => /^\/(online|(teacher|parent|student)-portal\/online)(\/|$)/.test(path);
+  const offline = ALL_ON_ROWS.map(r => (r.module_key === 'online' ? { ...r, enabled: false } : r));
+  const notListed = ALL_ON_ROWS.filter(r => r.module_key !== 'online');
+  let reached = 0;
+  for (const rows of [offline, notListed]) {
+    for (const role of REAL_ROLES) {
+      const go = run(role, rows);
+      for (const path of [...new Set([...ONLINE_PAGES, ...paths])]) {
+        const r = await go(path);
+        const today = expected(role, path);
+        const target = isOnlinePage(path) ? (today ?? HOMES[role]) : today;
+        if (isOnlinePage(path) && !today) reached++;
+        assert.equal(r.status, target ? 307 : 200, 'online off ' + role + ' ' + path);
+        if (target) assert.equal(new URL(r.headers.get('location'), app).pathname, target, 'online off ' + role + ' ' + path);
+        checks++;
+      }
+    }
+  }
+  assert.ok(reached >= 12, 'every role reaches at least one online page today: ' + reached);
+  const without = key => ALL_ON_ROWS.map(r => (r.module_key === key ? { ...r, enabled: false } : r));
+  for (const [key, closedRoles, ownPages] of [['teacher_portal', ['teacher'], ['/teacher-portal', '/teacher-portal/online']],
+    ['family_portal', ['parent', 'student'], ['/parent-portal', '/parent-portal/online', '/student-portal', '/student-portal/online']]]) {
+    for (const role of REAL_ROLES) {
+      const go = run(role, without(key));
+      for (const path of [...ONLINE_PAGES, '/dashboard', '/groups']) {
+        const r = await go(path);
+        const today = expected(role, path);
+        const target = closedRoles.includes(role) ? '/unauthorized' : ownPages.some(p => path === p || path.startsWith(p + '/')) ? (today ?? HOMES[role]) : today;
+        assert.equal(r.status, target ? 307 : 200, key + ' off ' + role + ' ' + path);
+        if (target) assert.equal(new URL(r.headers.get('location'), app).pathname, target, key + ' off ' + role + ' ' + path);
+        checks++;
+      }
+    }
+  }
+  console.log('PASS « Cours en ligne » off (and its row missing): online pages go home for every role, nothing else changes; teacher or family accounts off with online on: as before');
 }
 
 const users = Object.fromEntries(roles.filter(r => r !== 'anonymous').map(role => [role, {
@@ -438,6 +480,7 @@ try {
     const moduleStates = [Object.fromEntries(MODULE_KEYS.map(k => [k, false])), ...MODULE_KEYS.map(k => ({ ...ALL_ON, [k]: false }))];
     const moduleRows = await page.evaluate(({ roles, routes, moduleStates }) => window.runProtectedRouteModuleCases(roles, routes, moduleStates),
       { roles: roles.filter(r => REAL_ROLES.includes(r)), routes, moduleStates });
+    let onlineGone = 0;
     for (const row of moduleRows) {
       const today = expected(row.role, row.path);
       const home = roleAccessLib.homeFor(row.role, row.modules);
@@ -448,8 +491,16 @@ try {
       else if (!today && isPathClosed(row.path, row.modules)) target = home;
       assert.equal(row.mounts, target ? 0 : 1, JSON.stringify(row)); assert.equal(row.queries, target ? 0 : 1);
       if (target) assert.deepEqual(row.redirects, [target], JSON.stringify(row)); else assert.deepEqual(row.redirects, []);
+      // « Cours en ligne » alone off (plan CRF-r2), with literal homes: online pages go home, nothing else changes.
+      if (Object.entries(row.modules).every(([k, v]) => v === (k !== 'online'))) {
+        const literalHome = { director: '/dashboard', admin: '/dashboard', receptionist: '/crm/leads', teacher: '/teacher-portal', parent: '/parent-portal', student: '/student-portal' }[row.role];
+        const onlinePage = /^\/(online|(teacher|parent|student)-portal\/online)(\/|$)/.test(row.path);
+        assert.equal(target, onlinePage ? (today ?? literalHome) : today, 'browser, online off ' + JSON.stringify(row));
+        if (onlinePage && !today) onlineGone++;
+      }
       checks++;
     }
+    assert.ok(onlineGone >= 12, 'the browser gate closes the online pages each role reaches today: ' + onlineGone);
     console.log('PASS ProtectedRoute module switches: ' + moduleRows.length + ' browser cases');
     for (const row of results) {
       const target = row.loading ? null : row.explicit ? '/unauthorized' : expected(row.role, row.path);
