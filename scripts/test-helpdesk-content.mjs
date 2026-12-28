@@ -64,8 +64,14 @@ postcss.parse(read('helpdesk.css')).walkRules(rule => {
 });
 assert(scoped > 50, 'helpdesk.css looks empty');
 
-// 4. The page stays read-only and loads no data.
+// 4. The page stays read-only. Its text, contents list and wrappers load no data; only GuideCentre.jsx
+// reads, and only the settings the session already holds: the switches (useAuth), the lists
+// (useCentreLists) and the receipt settings query the receipts pages share. guideFacts.mjs is pure.
 assert(!/supabase|fetch\(|useQuery|rpc\(/i.test(page + guide + nav + read('ImageZoom.jsx')), 'help page must not load data');
+const centre = read('GuideCentre.jsx');
+assert.deepEqual([...centre.matchAll(/useQuery\(([^;]*)\);/g)].map(m => m[1]), ['receiptSettingsQuery(getBrowserClient())'], 'GuideCentre reads the receipt settings only');
+assert(!/\.rpc\(|\.from\(|fetch\(|useMutation|\.insert\(|\.update\(|\.delete\(/.test(centre), 'GuideCentre reads nothing else and writes nothing');
+assert.deepEqual([...read('guideFacts.mjs').matchAll(/^import .* from '([^']+)';$/gm)].map(m => m[1]), ['../../../lib/modules.mjs', '../../../lib/lists/centreLists.mjs'], 'guideFacts.mjs stays pure');
 
 // 5. Route policy: reception and management reach it; family and teacher roles never do.
 const { receptionistCanAccess, hasCapability } = await import('../src/lib/roleAccess.mjs');

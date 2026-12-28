@@ -1,4 +1,5 @@
 import './helpdesk.css';
+import GuideCentre from './GuideCentre';
 import GuideContent from './GuideContent';
 import HelpdeskNav from './HelpdeskNav';
 import ImageZoom from './ImageZoom';
@@ -10,18 +11,21 @@ export const metadata = {
 };
 
 // Static, read-only help for staff. Access is decided by roleAccess.mjs (canViewHelp) in the middleware,
-// ProtectedRoute and the sidebar; the page itself loads no data.
+// ProtectedRoute and the sidebar. The page writes nothing; what depends on the centre (module switches,
+// lists, receipt prefix) comes from GuideCentre, which reads only the settings the session holds.
 export default function HelpdeskPage() {
   return (
     <div className="hd-scroll">
       <div className="hd">
         <div className="shell" lang="fr">
-          <HelpdeskNav />
-          <ImageZoom>
-            <article>
-              <GuideContent />
-            </article>
-          </ImageZoom>
+          <GuideCentre>
+            <HelpdeskNav />
+            <ImageZoom>
+              <article>
+                <GuideContent />
+              </article>
+            </ImageZoom>
+          </GuideCentre>
         </div>
       </div>
     </div>

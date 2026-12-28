@@ -2,10 +2,10 @@
 // Fails when the centre's name, its domain, an address fragment, its tagline, its phone, the logo
 // file name or a typed receipt number prefix (« EH- » and a year) appears in application code under
 // src/ or in the Supabase functions under supabase/functions/, outside an explicit allow-list:
-//   - the help guide's example « (de la forme EH-2026-…) », which stays English Hills' (D8 of 3(b));
 //   - the CRM constant and the CRM runbook link (group L: English Hills only);
 //   - the internal names of group M (storage key, placeholder origins, import namespace).
 // The middleware matcher's exemption of public/eh-logo.png left with the file (plan RTP-r1 D8).
+// The help guide's example « (de la forme EH-2026-…) » left the list: the guide shows the centre's own prefix.
 // Each allowed line is pinned by file and exact count, so the list cannot widen silently.
 // Comments are not scanned: they show nothing to anyone.
 import assert from 'node:assert/strict';
@@ -26,7 +26,6 @@ export const MARKERS = [
 
 // file → { pattern of the allowed line: exact number of such lines }
 export const ALLOW = {
-  'src/app/(admin)/helpdesk/GuideContent.jsx': { '(de la forme EH-2026-…)': 1 },
   'src/lib/crm/lifecycle/adapter.mjs': { "lead_event_source: 'English Hills CRM'": 2 },
   'src/components/crm/LeadIntakePanel.jsx': { 'github.com/elforssa/english-hills-admin/blob/main/docs/crm-operations-runbook.md': 1 },
   'src/lib/studentImport.mjs': { "IMPORT_NAMESPACE = 'english-hills/student-import/v1'": 1 },
