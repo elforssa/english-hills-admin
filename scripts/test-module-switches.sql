@@ -76,7 +76,7 @@ select pg_temp.ok(not has_function_privilege(r, 'module_security.is_on(text)', '
 select pg_temp.ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=pg_catalog, pg_temp']) from pg_proc p
   where p.oid in ('public.get_module_switches()'::regprocedure, 'public.set_module_switch(text,boolean,timestamptz)'::regprocedure,
     'module_security.is_on(text)'::regprocedure)), 'definer functions with a fixed search_path');
-select pg_temp.refused($q$ insert into public.center_modules values ('online', true, true) $q$, '23514', null, 'the check refuses an unregistered key');
+select pg_temp.refused($q$ insert into public.center_modules values ('library', true, true) $q$, '23514', null, 'the check refuses an unregistered key');
 
 -- ── Fixture: one account per role, one pending, one auth user without profile ─
 insert into auth.users(id, email, aud, role, created_at, updated_at)
@@ -109,7 +109,7 @@ select pg_temp.refused(format($q$ select public.set_module_switch('certificates'
 select pg_temp.owner();
 select pg_temp.ok(pg_temp.logs() = 0, 'no journal row yet');
 select pg_temp.act(1);
-select pg_temp.refused($q$ select public.set_module_switch('online', false, now()) $q$, '22023', 'modules.unknown', 'unknown key');
+select pg_temp.refused($q$ select public.set_module_switch('library', false, now()) $q$, '22023', 'modules.unknown', 'unknown key');
 select pg_temp.refused($q$ select public.set_module_switch(null, false, now()) $q$, '22023', 'modules.unknown', 'null key');
 select pg_temp.refused(format($q$ select public.set_module_switch('certificates', null, %L) $q$, pg_temp.ts('certificates')), '22023', 'modules.value_invalid', 'null value');
 select pg_temp.refused($q$ select public.set_module_switch('certificates', false, now() - interval '1 day') $q$, 'PT409', 'modules.stale', 'stale version');
@@ -145,7 +145,7 @@ select pg_temp.ok(module_security.is_on('crm'), 'on and available → on');
 select pg_temp.ok(not module_security.is_on('dismissal'), 'off → off');
 select pg_temp.ok(not module_security.is_on('messages'), 'not available → off');
 select pg_temp.ok(not module_security.is_on('assessments'), 'neither → off');
-select pg_temp.ok(not module_security.is_on('online') and not module_security.is_on(null), 'unknown or null → off');
+select pg_temp.ok(not module_security.is_on('library') and not module_security.is_on(null), 'unknown or null → off');
 delete from public.center_modules where module_key = 'crm';
 select pg_temp.ok(not module_security.is_on('crm'), 'missing row → off');
 -- No existing function calls is_on (D1 = A).

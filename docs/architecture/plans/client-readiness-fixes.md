@@ -476,3 +476,43 @@ The eight [stop conditions](#stop-conditions).
 ### Docs and status reporting
 
 Update the documents listed under « Documentation to update » for the implementation state. Hand off with the fields of [AGENTS](../../../AGENTS.md#implementation-handoff): branch, exact head SHA, pull request, tier, checks with evidence tied to that SHA, self-check, documentation changes, remaining blockers.
+
+# Implementation record
+
+**IMPLEMENTED ON A PULL REQUEST, NOT APPLIED, NOT MERGED** (as of 2026-12-28). Pull request [#281](https://github.com/elforssa/english-hills-admin/pull/281), Tier 3, branch `claude/client-readiness-151-6567c4`, started from `origin/main` at `31cf85a5e1ad59db11addda4536d5265fad5edca` (this plan, #278). The exact head and its Verify run are in the pull request. No Production or hosted access, no backup, no release.
+
+## Prerequisites
+
+1. `origin/main` at `31cf85a…`; latest migration 150; no open pull request holds a migration; 151 free.
+2. D1–D5 = A (approval record).
+3. Catalogue search on a clean private stack at 150: the readers and writers of the teacher's address and the three names agree with this plan. One note: `portal_send_message` matches a text search for « teachers » and « email » but reads only `teachers.full_name` and the profiles' addresses, never the teacher record's address. No object depends on `teachers_email_key`; `scripts/portal-readiness-cleanup.sql` names it in a comment only (a historical one-time script).
+4. Private stacks only (`crf151` and the suites' own), synthetic data, external e-mail disabled.
+
+## What was built
+
+As the [module manifest](#module-manifest) lists: migration 151 and its restore script; the ninth registry entry, `modulesForPath` and the « any owner off » rule in `isPathClosed` (`moduleForPath` answers the first owner); the five links (three portal pages, the group form and the group list) behind `isModuleOn(modules, 'online')`; `teacherSaveErrorMessage` and the hint in the teacher form, and the `{ quiet }` argument of the entity wrapper's `create` and `update`; `scripts/centres` (nine switches in N4 and R1, `ONLINE_SQL` and its two comparisons in `centres status`); the tests; the documents. `src/middleware.js`, `ProtectedRoute.jsx`, `Sidebar.jsx` and `roleAccess.mjs` are unchanged.
+
+## Changed expected values of existing tests
+
+Each keeps every check it had; none checks less.
+
+| File | Before | After |
+| --- | --- | --- |
+| `scripts/test-module-parity.mjs` | reads 146 only; 8 keys; the eight-name list; `online` absent (« D8 = A »); `online` the unknown key; `/online`, `/online/room/x` owned by no module | reads 146 and 151; 9 keys; nine names; `online` present (D15 = A); `library` the unknown key; both paths answer `online` and join the owned paths |
+| `scripts/test-module-switches.sql` | 8 rows and the eight-name array, in four places | 9 rows and the nine-name array |
+| `scripts/test-navigation-components.mjs` | `MODULES.length === 8`; the single-switch loop asks `moduleForPath(h) !== key` | 9; the loop asks `!modulesForPath(h).includes(key)` (the same answers for the eight old keys; a portal online page now has two owners) |
+| `scripts/test-email-links.mjs`, `scripts/test-ui-foundation-browser.mjs` | the faked `get_module_switches` answers eight rows | nine, `online` on |
+| `scripts/test-centres-tools.mjs`, `scripts/test-centres-new-local.mjs` | « eight switches » | nine; the `online` row from the sheet's field |
+| `scripts/test-centres-known.mjs`, `scripts/test-centres-tools.mjs` | the fake databases answer today's reads | they also answer `ONLINE_SQL`; the register lines carry `online` |
+| `scripts/test-centres-update-local.mjs`, `scripts/test-centres-read-role-local.mjs` | stacks registered without the add-on keep the online programmes offered | those stacks have their two online programmes retired and, from 151, the `online` row off |
+| Upgrade rehearsals 146–150 | — | unchanged: each stays at its own ceiling (rerun at 151: all pass) |
+| `scripts/test-module-switches.sql` line 79 (difference 1 below) | `insert … values ('online', true, true)` refused `23514`, « the check refuses an unregistered key » | `'library'`; the same expected `23514` and label |
+| `scripts/test-module-switches.sql` line 112 (difference 1) | `set_module_switch('online', false, now())` refused `22023` `modules.unknown` | `'library'`; the same expected `22023` `modules.unknown` |
+| `scripts/test-module-switches.sql` line 148 (difference 1) | `not module_security.is_on('online')`, « unknown or null → off » | `'library'`; the same expectation |
+
+## Differences from the plan, accepted by the owner
+
+The owner answered « Allow both », in answer to « Allow both small additions to the plan? » (2026-12-28, as the coordinator relayed it). Nothing else is covered.
+
+1. **Three lines of `scripts/test-module-switches.sql`** used `online` as their unregistered key. With 151 that key exists, so the insert would hit the primary key (`23505`), the command would answer « stale » (`PT409`) and `is_on` would answer true. The unknown key becomes `library` in those three checks; their expected results are unchanged (table above). The plan listed this change for `test-module-parity.mjs` only.
+2. **Two files outside the manifest:** `scripts/centres/releases/151_precheck.sql` (P1–P8; first statement `set transaction read only;`; prints `{"ok", "counts"}`; counts and yes/no values only) and `scripts/centres/releases/151_probes.sql` (the wrapper probes of C4: nine rows and the nine-name check, the « online » row following the online programmes, the eight other rows not written, the three address rules, no anonymous privilege; counts and yes/no values only). The P8 count covers the online lessons planned from now to three hours ahead, so the approved window must not be longer than that. Both are used by L13 of `scripts/test-centres-update-local.mjs`, the real release 151 on centres at 150.

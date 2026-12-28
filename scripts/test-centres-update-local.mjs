@@ -992,9 +992,9 @@ from public.app_config where key = 'centres-probe-marker';\n`);
       digests: Object.fromEntries(out5.split('\n').filter(l => l.startsWith('{"digest"')).map(l => JSON.parse(l)).map(d => [d.digest, { count: d.count, md5: d.md5, keys: d.keys }])) });
     const post5 = JSON.parse(readFileSync(POST5, 'utf8'));
     assert.deepEqual(ST.DIGEST_NAMES.filter(k => pre5.digests[k].md5 !== post5.digests[k].md5).sort(), ['constraints', 'indexes'], '151 changes the constraints and indexes digests only');
-    const PROBES5 = priv('probes151.sql', `do $centres_probe$ begin
-  if (select count(*) from public.center_modules) <> 9 then raise exception 'R2_POST_ONLINE: not nine switches' using errcode = 'P0001'; end if;
-end $centres_probe$;\n`);
+    // The release's own reviewed files (plan CRF-r2, acceptance 6): the probes and the data pre-check.
+    const PROBES5 = join(M5, 'scripts/centres/releases/151_probes.sql');
+    const PRECHECK5 = join(M5, 'scripts/centres/releases/151_precheck.sql');
     const WRAP5 = join(PRIVATE, 'wrapper151');
     const w5 = W5.main(['--migration', join(M5, 'supabase/migrations', R151), '--pre', PRE5, '--post', POST5, '--out', WRAP5, '--probes', PROBES5], recIo());
     const EXPORT5 = join(PRIVATE, 'export151');
@@ -1004,7 +1004,7 @@ end $centres_probe$;\n`);
     writeFileSync(join(EXPORT5, U5.BACKUP_RECORD), JSON.stringify({ version: 1, kind: 'export', centre: null, supabase_ref: null, ceiling: '150', taken_at: new Date(Date.now() - 60000).toISOString(), restore_proved: null, sums_sha256: sha256(readFileSync(join(EXPORT5, 'SHA256SUMS'))), signed_off_by: 'synthetic operator' }), { mode: 0o600 });
     const approval5 = (over = {}) => priv(`approval151-${++n}.json`, {
       version: 1, release: REL151, migration_md5: md5(FILE151), wrapper: { dir: WRAP5, sha256: w5.sha256 }, reference: { pre: PRE5, post: POST5 },
-      precheck: null,
+      precheck: { file: PRECHECK5, sha256: sha256(readFileSync(PRECHECK5, 'utf8')) },
       window: { from: new Date(Date.now() - hour).toISOString(), to: new Date(Date.now() + 3 * hour).toISOString() },
       centres: ['demo', 'home', 'c01'], backup: { kind: 'export', folder: EXPORT5, max_age_hours: 24 }, function: null, ...over,
     });
@@ -1016,6 +1016,7 @@ end $centres_probe$;\n`);
     const chk5 = await update5(['check', '--approval', ap5]);
     assert.equal(chk5.code, 0, chk5.io.text());
     assert.match(chk5.io.text(), /U0 and U1 passed on every centre; nothing was changed/);
+    for (const k of KEYS) assert.match(chk5.io.text(), new RegExp(`OK    ${k}: pre-check p1_ceiling=150 p1_rows_151=0 p2_rows=8 p2_online_rows=0 p2_check_is_146=1 p3_online_programmes=2 p3_offered=${k === 'home' ? 2 : 0} .* p5_shared_real_addresses=0 .* p8_lessons_in_window=0$`, 'm'), `the release pre-check passes on ${k}`);
     const stOk5 = await status5(['--reference-file', PRE5]);
     assert.equal(stOk5.code, 0, stOk5.io.text());
     assert.match(stOk5.io.text(), /online add-on on: 2 of 2 online programmes offered, no switch row before 151, as the register line says/);

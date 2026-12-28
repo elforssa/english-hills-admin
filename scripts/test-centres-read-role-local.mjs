@@ -257,7 +257,7 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
   // switch off; this one stack plays each centre in turn, with the add-on as its register line says.
   const addOn = on => admin(`update public.programmes set active = ${on} where system_line = 'online';
     update public.center_modules set available = ${on}, enabled = ${on} where module_key = 'online';`);
-  const digestDrift = async (centre, state) => (await checkCentre(centre, { db: local, reference, expectedCeiling: reference.ceiling, state })).drift.filter(d => !/^the mark /.test(d));
+  const digestDrift = async (centre, state) => { addOn(centre.online); return (await checkCentre(centre, { db: local, reference, expectedCeiling: reference.ceiling, state })).drift.filter(d => !/^the mark /.test(d)); };
   assert.deepEqual(await digestDrift(HOME), [], 'the clean build equals itself');
   // The wrapper's two blocks, as the wrapper renders them, in one transaction always rolled back.
   const block = code => `do $b$ declare v_digest jsonb; v_path text; v_known boolean; begin\n${digestChecks(reference.digests, code)}\nend $b$;`;
