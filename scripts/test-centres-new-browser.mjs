@@ -110,6 +110,15 @@ try {
   assertNoHomeValue('the dashboard', shell);
   console.log('PASS sign-in: the director lands on the dashboard with the sheet\'s address and logo');
 
+  // Plan CRF-r2: no add-on, so the « online » switch is off: no « Cours en ligne » in the menu, and the
+  // page sends the director back to the dashboard.
+  assert.equal(sql("select available || ':' || enabled from public.center_modules where module_key = 'online';"), 'f:f', 'the « online » switch is off');
+  assert.ok(!(await page.locator('nav').allInnerTexts()).join('\n').includes('Cours en ligne'), 'no « Cours en ligne » in the menu');
+  await page.goto(`${app}/online`);
+  await page.waitForURL(url => url.pathname === '/dashboard');
+  assert.ok(!(await page.locator('body').innerText()).includes('Cours en ligne'), 'nor anywhere on the dashboard');
+  console.log('PASS online off: no « Cours en ligne » in the menu; /online returns to the dashboard');
+
   // The learner form: its lists are the sheet's.
   await page.goto(`${app}/students/new`);
   await page.locator('#session_type option').nth(1).waitFor({ state: 'attached' });

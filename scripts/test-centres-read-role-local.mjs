@@ -41,7 +41,7 @@ import { assertLocalStack, readStackConfig } from './lib/local-stack.mjs';
 import { CentresRefusal } from './centres/lib/register.mjs';
 import { MARK_SQL } from './centres/lib/target.mjs';
 import { checkReadRole, databaseTransport, ROLE_SQL } from './centres/lib/transport.mjs';
-import { checkCentre, compareDigests, DIGEST_FILES, JOBS_SQL, LEDGER_SQL, observeDatabase, referenceFromStack, repoMigrations, stateRecordFrom } from './centres/status.mjs';
+import { checkCentre, compareDigests, DIGEST_FILES, JOBS_SQL, LEDGER_SQL, observeDatabase, ONLINE_SQL, referenceFromStack, repoMigrations, stateRecordFrom } from './centres/status.mjs';
 import { DIGEST_NAMES, stateDifferences, writeState } from './centres/lib/state.mjs';
 import { factsSql } from './centres/proof.mjs';
 import { KNOWN_LINES } from './centres/lib/known-differences.mjs';
@@ -135,7 +135,7 @@ try {
   assert.ok(ro.sent.every(f => f === 'read'), 'every read went through the read-only form');
   const reads = {
     ...Object.fromEntries(DIGEST_NAMES.map(n => [`digest ${n}`, readFileSync(DIGEST_FILES[n], 'utf8')])),
-    MARK_SQL, LEDGER_SQL, JOBS_SQL,
+    MARK_SQL, LEDGER_SQL, JOBS_SQL, ONLINE_SQL,
     mark: "set transaction read only;\nselect coalesce((select json_build_object('centre_key', centre_key, 'state', state, 'sheet_sha256', sheet_sha256, 'steps', steps)::text from centre_security.deployment), 'null');",
     ledgerRows: "set transaction read only;\nselect coalesce(json_agg(version || ':' || coalesce(name, '') || ':' || case when array_length(statements, 1) = 1 then md5(statements[1]) else 'parts' end order by version), '[]'::json)::text from supabase_migrations.schema_migrations;",
     accounts: 'set transaction read only;\nselect count(*) from auth.users;',
@@ -251,8 +251,12 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
   try {
   const reference = referenceFromStack(`local:${id}`, { env });
   assert.ok(Array.isArray(reference.digests.triggers.entries) && reference.digests.triggers.entries.length === reference.digests.triggers.count, 'the clean build\'s digests file holds the trigger entries');
-  const HOME = { key: 'home', kind: 'home', state: 'live' }, CLIENT = { key: 'c03', kind: 'client', state: 'live' }, DEMO = { key: 'demo', kind: 'demo', state: 'live' };
-  const UNKNOWN = { key: 'x01', kind: 'partner', state: 'live' };
+  const HOME = { key: 'home', kind: 'home', state: 'live', online: true }, CLIENT = { key: 'c03', kind: 'client', state: 'live', online: false }, DEMO = { key: 'demo', kind: 'demo', state: 'live', online: false };
+  const UNKNOWN = { key: 'x01', kind: 'partner', state: 'live', online: true };
+  // Plan CRF-r2: a centre without the add-on has its two online programmes retired and its « online »
+  // switch off; this one stack plays each centre in turn, with the add-on as its register line says.
+  const addOn = on => admin(`update public.programmes set active = ${on} where system_line = 'online';
+    update public.center_modules set available = ${on}, enabled = ${on} where module_key = 'online';`);
   const digestDrift = async (centre, state) => (await checkCentre(centre, { db: local, reference, expectedCeiling: reference.ceiling, state })).drift.filter(d => !/^the mark /.test(d));
   assert.deepEqual(await digestDrift(HOME), [], 'the clean build equals itself');
   // The wrapper's two blocks, as the wrapper renders them, in one transaction always rolled back.
@@ -269,10 +273,12 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
     assert.deepEqual(KNOWN_LINES.filter(l => observed.digests.triggers.entries.includes(l)), KNOWN_LINES, 'the three, created as 077 does, are exactly the rule\'s entries');
     assert.deepEqual(compareDigests(observed.digests, reference.digests, { allowKnown: true }), { drift: [], known: true });
     for (const centre of [HOME, CLIENT, DEMO]) {
+      addOn(centre.online);
       const r = await checkCentre(centre, { db: local, reference, expectedCeiling: reference.ceiling, state: undefined });
       assert.deepEqual(r.drift.filter(d => !/^the mark /.test(d)), [], `${centre.kind}: the three accepted`);
       assert.equal(r.known.length, 1, `${centre.kind}: on its own line`);
     }
+    addOn(true);
     const unknown = await digestDrift(UNKNOWN);
     assert.equal(unknown.length, 1);
     assert.match(unknown[0], /accepted only for a centre of a known kind \(home, demo, client\)$/);
