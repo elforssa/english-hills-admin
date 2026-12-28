@@ -1,7 +1,13 @@
 import Image from 'next/image';
 import GuideEyebrow from '@/lib/centre/GuideEyebrow';
+import {
+  AgeRule, AnyOn, DatesRule, GlossaryProgrammes, GroupNameExample, GuideNotice, HomePage, IfIndividual, IndividualBracket,
+  IndividualGroupName, LevelChangeExample, Off, On, PartLabel, ReceiptNumber, RulesCount, SharedLabel, ShortProgrammes,
+} from './GuideCentre';
 
-// Static French guide for the reception team, served at /helpdesk.
+// French guide for the reception team, served at /helpdesk. What depends on the centre (its module
+// switches, programmes, levels and receipt prefix) comes from GuideCentre.jsx: <On>/<Off> follow a
+// switch, the named components say a rule with the centre's own values (guideFacts.mjs).
 // Source of truth for the content: this file. Screenshots live in public/helpdesk (synthetic data only).
 // Keep button and menu names exactly as they appear on screen; scripts/test-helpdesk-content.mjs checks anchors and images.
 // The screenshots in public/helpdesk are public static files (no login needed to fetch them): they must contain synthetic data only.
@@ -11,18 +17,20 @@ export default function GuideContent() {
 <header className="hero">
 <GuideEyebrow />
 <h1>Guide Accueil</h1>
-<p className="lead">Tout ce qu’il faut savoir pour travailler dans votre espace de la plateforme&nbsp;: suivre les prospects jusqu’à l’inscription, puis gérer au quotidien les apprenants, les paiements, les groupes, les présences et les enseignants.</p>
+<p className="lead">Tout ce qu’il faut savoir pour travailler dans votre espace de la plateforme&nbsp;: <On m="crm">suivre les prospects jusqu’à l’inscription, puis </On>gérer au quotidien les apprenants, les paiements, les groupes, les présences et les enseignants.</p>
 <ul className="chips">
 <li>Version 2.9</li>
 <li>30 novembre 2026</li>
 <li>Heures de Casablanca</li>
 <li>Captures sur données fictives</li>
 </ul>
+<GuideNotice />
 <div className="callout info" style={{ marginTop: '22px' }}>
-<strong>Comment lire ce guide</strong><p>Le guide a <b>deux parties</b>, comme votre travail. Les noms de boutons et de menus sont écrits comme à l’écran, dans un cadre&nbsp;: <span className="ui">Enregistrer</span>. Chaque scénario part d’une situation réelle et indique le chemin, étape par étape. Les parties «&nbsp;Référence&nbsp;» servent à retrouver un écran ou un mot précis.</p>
+<strong>Comment lire ce guide</strong><p><On m="crm">Le guide a <b>deux parties</b>, comme votre travail. </On>Les noms de boutons et de menus sont écrits comme à l’écran, dans un cadre&nbsp;: <span className="ui">Enregistrer</span>. Chaque scénario part d’une situation réelle et indique le chemin, étape par étape. Les parties «&nbsp;Référence&nbsp;» servent à retrouver un écran ou un mot précis.</p>
 <p>Ce guide décrit votre espace uniquement. Si un écran ne ressemble plus à une capture, la plateforme a évolué&nbsp;: signalez-le à la direction.</p>
 </div>
 <div className="cols" style={{ marginTop: '18px' }}>
+<On m="crm">
 <div className="card">
 <h4>Partie 1 · Prospects (CRM)</h4>
 <p>Vous passez ici l’essentiel de votre temps&nbsp;: de la première demande à l’inscription payée.</p>
@@ -31,8 +39,9 @@ export default function GuideContent() {
 <li><a href="#c4">C4</a> Rendez-vous et test · <a href="#c5">C5</a> Changer · <a href="#c6">C6</a> Inscrire · <a href="#c7">C7</a> Clôturer</li>
 </ul>
 </div>
+</On>
 <div className="card">
-<h4>Partie 2 · Au quotidien</h4>
+<h4><PartLabel /></h4>
 <p>Dès que la personne est inscrite, ou se présente au guichet&nbsp;: dossiers, paiements, groupes, présences, enseignants.</p>
 <ul className="tight">
 <li><a href="#q1">Q1–Q2</a> Apprenants et dossiers · <a href="#q3">Q3–Q7</a> Paiements, reçus, inscriptions</li>
@@ -49,7 +58,7 @@ export default function GuideContent() {
 <ol className="steps">
 <li><p>Ouvrez l’adresse de la plateforme, puis remplissez <span className="ui">Adresse email</span> et <span className="ui">Mot de passe</span>.</p>
 </li>
-<li><p>Cliquez sur <span className="ui">Se connecter</span>. Vous arrivez sur la page <b>Opportunités</b>, votre page d’accueil.</p>
+<li><p>Cliquez sur <span className="ui">Se connecter</span>. Vous arrivez sur la page <b><HomePage /></b>, votre page d’accueil.</p>
 </li>
 </ol>
 <ul className="tight">
@@ -75,6 +84,7 @@ export default function GuideContent() {
 <strong>Un paiement était en cours&nbsp;?</strong><p>Si l’écran est apparu juste après un clic sur <span className="ui">Enregistrer et générer le reçu</span>, ne ressaisissez pas le paiement&nbsp;: une fois reconnectée, ouvrez d’abord les reçus de l’apprenant (<a href="#q6">Q6</a>).</p>
 </div>
 <h3 id="menu">Votre page d’accueil et votre menu</h3>
+<On m="crm">
 <figure className="fig">
 <Image src="/helpdesk/s01-board.jpg" width={1700} height={1075} alt="Page Opportunités avec le menu de gauche, les quatre onglets, le bouton Ajouter un prospect et cinq colonnes de prospects portant le nom du responsable" unoptimized tabIndex={0} role="button" /><figcaption>La page d’accueil&nbsp;: le tableau des prospects, par étape.</figcaption>
 <ol className="legend">
@@ -84,6 +94,7 @@ export default function GuideContent() {
 <li>Les colonnes sont les <b>étapes</b> du prospect, de gauche à droite.</li>
 </ol>
 </figure>
+</On>
 <div className="scroll">
 <table>
 <thead>
@@ -94,15 +105,17 @@ export default function GuideContent() {
 </tr>
 </thead>
 <tbody>
+<On m="crm">
 <tr>
 <td><b>CRM</b></td>
 <td><span className="menu">Opportunités</span><br /><span className="menu">Tâches</span> (page «&nbsp;Tâches · Mon travail&nbsp;»)</td>
 <td>Suivre les prospects et vos actions du jour.</td>
 </tr>
+</On>
 <tr>
 <td><b>Admissions</b></td>
 <td><span className="menu">Tests de niveau</span><br /><span className="menu">Calendrier</span> (page «&nbsp;Calendrier admissions&nbsp;»)</td>
-<td>Organiser les tests et les visites.</td>
+<td>Organiser les tests<On m="crm"> et les visites</On>.</td>
 </tr>
 <tr>
 <td><b>Apprenants</b></td>
@@ -111,8 +124,8 @@ export default function GuideContent() {
 </tr>
 <tr>
 <td><b>Académique</b></td>
-<td><span className="menu">Groupes &amp; niveaux</span><br /><span className="menu">Présences</span><br /><span className="menu">Emploi du temps</span><br /><span className="menu">Notes &amp; bulletins</span></td>
-<td>Créer et modifier les groupes, prendre les présences, consulter les horaires, saisir les notes et imprimer les bulletins.</td>
+<td><span className="menu">Groupes &amp; niveaux</span><br /><span className="menu">Présences</span><br /><span className="menu">Emploi du temps</span><On m="assessments"><br /><span className="menu">Notes &amp; bulletins</span></On></td>
+<td>Créer et modifier les groupes, prendre les présences<On m="assessments">,</On><Off m="assessments"> et</Off> consulter les horaires<On m="assessments">, saisir les notes et imprimer les bulletins</On>.</td>
 </tr>
 <tr>
 <td><b>Finance</b></td>
@@ -133,8 +146,11 @@ export default function GuideContent() {
 </table>
 </div>
 <p>Certains titres de page diffèrent du nom dans le menu, comme indiqué ci-dessus. C’est normal.</p>
+<On m="crm">
 <p><b>Les deux parties se répondent.</b> Un prospect payé devient un apprenant&nbsp;: la partie 1 s’arrête au paiement (<a href="#c6">C6</a>), la partie 2 continue avec le groupe, les présences et le suivi des paiements. Les menus <span className="menu">CRM</span>, <span className="menu">Tests de niveau</span> et <span className="menu">Calendrier</span> relèvent de la partie 1&nbsp;; <span className="menu">Apprenants</span>, <span className="menu">Inscriptions</span>, <span className="menu">Académique</span>, <span className="menu">Finance</span> et <span className="menu">Enseignants</span> de la partie 2.</p>
+</On>
 <h3 id="jeveux">Je veux… où dois-je aller&nbsp;?</h3>
+<On m="crm">
 <h4>Prospects (partie 1)</h4>
 <div className="scroll">
 <table>
@@ -184,7 +200,8 @@ export default function GuideContent() {
 </tbody>
 </table>
 </div>
-<h4>Au quotidien (partie 2)</h4>
+</On>
+<h4>Au quotidien<On m="crm"> (partie 2)</On></h4>
 <div className="scroll">
 <table>
 <thead>
@@ -274,15 +291,17 @@ export default function GuideContent() {
 </table>
 </div>
 <h3 id="invisible">Ce que vous ne verrez pas</h3>
-<p>Votre espace est limité aux opérations du quotidien. Ces éléments existent dans la plateforme mais ne sont pas pour vous&nbsp;: l’analyse marketing, le suivi Meta, le tableau de bord financier et les chiffres d’encaissement, les conversations entre la direction et les enseignants ou entre les familles et les enseignants, la gestion des utilisateurs et les paramètres du centre. Dans «&nbsp;Messages &amp; Annonces&nbsp;», vous voyez les messages entre le bureau et les familles, et ceux que vous avez envoyés ou reçus.</p>
+<p>Votre espace est limité aux opérations du quotidien. Ces éléments existent dans la plateforme mais ne sont pas pour vous&nbsp;: <On m="crm">l’analyse marketing, le suivi Meta, </On>le tableau de bord financier et les chiffres d’encaissement, <On m="messages">les conversations entre la direction et les enseignants ou entre les familles et les enseignants, </On>la gestion des utilisateurs et les paramètres du centre.<On m="messages"> Dans «&nbsp;Messages &amp; Annonces&nbsp;», vous voyez les messages entre le bureau et les familles, et ceux que vous avez envoyés ou reçus.</On></p>
 <div className="callout info">
-<strong>Une page vous ramène à «&nbsp;Opportunités&nbsp;» sans rien dire&nbsp;?</strong><p>C’est normal. Quand vous ouvrez une adresse qui ne fait pas partie de votre espace (un ancien lien, une page de la direction), la plateforme vous renvoie à votre page d’accueil sans message d’erreur.</p>
+<strong>Une page vous ramène à «&nbsp;<HomePage />&nbsp;» sans rien dire&nbsp;?</strong><p>C’est normal. Quand vous ouvrez une adresse qui ne fait pas partie de votre espace (un ancien lien, une page de la direction), la plateforme vous renvoie à votre page d’accueil sans message d’erreur.</p>
 </div>
-<h3 id="reflexes">Les six réflexes</h3>
+<h3 id="reflexes">Les <RulesCount crm={2} always={4} /> réflexes</h3>
 <ul className="rules">
+<On m="crm">
 <li><b>Copier un numéro n’enregistre rien.</b><p>Après chaque appel ou conversation, notez-le&nbsp;: <span className="ui">Pas de réponse</span> en un clic, sinon <span className="ui">Noter un échange</span>. C’est ce qui fait avancer le prospect et planifie la suite.</p>
 </li>
-<li><b>Chercher avant de créer.</b><p>Avant d’ajouter un prospect ou un apprenant, cherchez-le. La plateforme ne bloque jamais un doublon sur «&nbsp;Ajouter un apprenant&nbsp;».</p>
+</On>
+<li><b>Chercher avant de créer.</b><p>Avant d’ajouter un <On m="crm">prospect ou un </On>apprenant, cherchez-le. La plateforme ne bloque jamais un doublon sur «&nbsp;Ajouter un apprenant&nbsp;».</p>
 </li>
 <li><b>Un reçu ne se modifie pas.</b><p>En cas d’erreur de montant, de personne ou de prix, la direction annule le paiement. Vous le ressaisissez ensuite.</p>
 </li>
@@ -290,8 +309,10 @@ export default function GuideContent() {
 </li>
 <li><b>Après un clic sur Enregistrer, ne recommencez pas.</b><p>Si un message dit «&nbsp;Impossible de confirmer l’enregistrement&nbsp;», relancez <span className="ui">Enregistrer</span> sans rien modifier. Pour un paiement, vérifiez d’abord les reçus de l’apprenant.</p>
 </li>
+<On m="crm">
 <li><b>Chaque prospect a une seule prochaine action.</b><p>Jamais zéro, jamais deux&nbsp;: <span className="ui">Noter un échange</span> ou <span className="ui">Changer</span> la remplacent. Pour arrêter le suivi, il faut clôturer le prospect.</p>
 </li>
+</On>
 </ul>
 </section>
 <section className="part" id="journee">
@@ -299,6 +320,7 @@ export default function GuideContent() {
 <h2>Une journée type</h2>
 <p>Une routine simple pour ne rien laisser passer. Pour la rentrée et la fin de mois, voir <a href="#q14">Q14</a>.</p>
 </header>
+<On m="crm">
 <figure className="fig">
 <Image src="/helpdesk/s04-tasks.jpg" width={1700} height={1075} alt="Page Tâches avec les trois onglets Mes prospects, À prendre et Toute l’équipe, les échéances En retard, Aujourd’hui, Demain, À venir, En attente, un appel et un rendez-vous au centre" unoptimized tabIndex={0} role="button" /><figcaption>La page <span className="menu">Tâches</span>&nbsp;: votre point de départ chaque matin. Une ligne par contact, avec sa prochaine action&nbsp;: une mère et ses deux enfants tiennent sur une seule ligne.</figcaption>
 <ol className="legend">
@@ -308,27 +330,34 @@ export default function GuideContent() {
 <li>Un rendez-vous au centre&nbsp;: ses quatre résultats s’activent à l’heure du rendez-vous.</li>
 </ol>
 </figure>
+</On>
 <div className="cols">
 <div className="card">
 <h4>Le matin</h4>
 <ol className="steps">
+<On m="crm">
 <li><p>Ouvrez <span className="menu">Tâches</span>. Traitez d’abord <b>En retard</b>, puis <b>Aujourd’hui</b>.</p>
 </li>
 <li><p>L’onglet <span className="ui">Mes prospects</span> montre vos suivis. Regardez aussi <span className="ui">À prendre</span>&nbsp;: les prospects que personne n’a encore pris (par exemple une demande de formulaire). Touchez <span className="ui">Je m’en occupe</span> avant d’appeler&nbsp;: le prospect devient le vôtre et passe dans <span className="ui">Mes prospects</span>.</p>
 </li>
 <li><p>Commencez par l’onglet <b>En retard</b>, dans <span className="ui">Mes prospects</span> puis dans <span className="ui">À prendre</span>&nbsp;: ce sont les prospects qui risquent d’être oubliés.</p>
 </li>
-<li><p>Ouvrez <span className="menu">Admissions</span> › <span className="menu">Calendrier</span> en vue <span className="ui">Jour</span>&nbsp;: les rendez-vous au centre du jour, avec ou sans test de niveau.</p>
+</On>
+<li><p>Ouvrez <span className="menu">Admissions</span> › <span className="menu">Calendrier</span> en vue <span className="ui">Jour</span>&nbsp;: <On m="crm">les rendez-vous au centre du jour, avec ou sans test de niveau</On><Off m="crm">les tests de niveau du jour</Off>.</p>
 </li>
+<On m="crm">
 <li><p>En bas de <span className="menu">Tâches</span>, la section <b>À vérifier</b> apparaît s’il y a des demandes ambiguës à examiner (<a href="#c1">scénario C1</a>).</p>
 </li>
+</On>
 </ol>
 </div>
 <div className="card">
 <h4>Pendant la journée</h4>
 <ul className="tight">
+<On m="crm">
 <li>Notez chaque échange juste après&nbsp;: <span className="ui">Pas de réponse</span> en un clic, sinon <span className="ui">Noter un échange</span> (<a href="#c2">C2</a>, <a href="#c3">C3</a>).</li>
 <li>À l’heure d’un rendez-vous, notez s’il est venu (<a href="#c4">C4</a>).</li>
+</On>
 <li>Une personne se présente&nbsp;: <a href="#q3">scénario Q3</a>.</li>
 <li>Chaque paiement donne un reçu à imprimer.</li>
 <li>Chaque nouvelle inscription payée attend un groupe&nbsp;: <a href="#q9">scénario Q9</a>.</li>
@@ -338,14 +367,17 @@ export default function GuideContent() {
 <div className="card">
 <h4>Avant de partir</h4>
 <ul className="tight">
+<On m="crm">
 <li><b>En retard</b> est à 0, ou chaque action a été notée ou changée (<a href="#c5">C5</a>).</li>
 <li>Les rendez-vous du jour ont leur résultat.</li>
+</On>
 <li>Dans <span className="menu">Liste des apprenants</span>, le filtre <span className="ui">Groupe à affecter</span> ne renvoie plus personne.</li>
 <li>Les présences des groupes du jour sont enregistrées.</li>
 </ul>
 </div>
 </div>
 </section>
+<On m="crm">
 <section className="part" id="crm">
 <header>
 <h2>Partie 1 · Prospects (CRM)</h2>
@@ -821,9 +853,10 @@ export default function GuideContent() {
 </ul></div>
 </article>
 </section>
+</On>
 <section className="part" id="quotidien">
 <header>
-<h2>Partie 2 · Au quotidien</h2>
+<h2><PartLabel /></h2>
 <p>Les personnes inscrites, ou qui se présentent au guichet&nbsp;: leur dossier, leurs paiements, leur groupe, leurs présences, et les enseignants. Ces scénarios s’utilisent chaque jour, dans n’importe quel ordre.</p>
 </header>
 <article className="scn" id="q1">
@@ -883,7 +916,7 @@ export default function GuideContent() {
 <Image src="/helpdesk/q02-modifier-apprenant.jpg" width={1700} height={1075} alt="Formulaire Modifier l’apprenant avec la photo, le nom complet, les emails et le bouton Enregistrer" unoptimized tabIndex={0} role="button" /><ol className="legend">
 <li><span className="ui">Photo</span>&nbsp;: JPEG ou PNG.</li>
 <li><span className="ui">Nom complet</span>&nbsp;: le seul champ obligatoire.</li>
-<li><span className="ui">Email apprenant</span> et <span className="ui">Email parent</span>&nbsp;: modifiables tant qu’aucun compte famille (actif ou invitation en attente) n’utilise l’ancienne adresse&nbsp;; sinon la plateforme refuse et la direction s’en charge. Chaque changement d’adresse est noté dans l’historique.</li>
+<li><span className="ui">Email apprenant</span> et <span className="ui">Email parent</span>&nbsp;: modifiables<On m="family_portal"> tant qu’aucun compte famille (actif ou invitation en attente) n’utilise l’ancienne adresse&nbsp;; sinon la plateforme refuse et la direction s’en charge</On>. Chaque changement d’adresse est noté dans l’historique.</li>
 <li><span className="ui">Enregistrer</span>.</li>
 </ol>
 </figure>
@@ -903,7 +936,7 @@ export default function GuideContent() {
 <header className="scn-head">
 <p className="kicker">Scénario Q3</p>
 <h3>Un visiteur se présente au guichet</h3>
-<p className="when">Une personne arrive sans avoir été contactée par les formulaires. Pas besoin de créer un faux prospect.</p>
+<p className="when"><On m="crm">Une personne arrive sans avoir été contactée par les formulaires. Pas besoin de créer un faux prospect.</On><Off m="crm">Une personne se présente au guichet pour s’inscrire, payer ou ouvrir un dossier.</Off></p>
 </header>
 <div className="scroll">
 <table>
@@ -914,17 +947,19 @@ export default function GuideContent() {
 </tr>
 </thead>
 <tbody>
+<On m="crm">
 <tr>
 <td>Elle demande des informations, sans s’inscrire aujourd’hui</td>
 <td><span className="menu">Opportunités</span> › <span className="ui">Ajouter un prospect</span>, <span className="ui">Origine</span> «&nbsp;Visite au centre&nbsp;». Elle suit ensuite le parcours normal.</td>
 </tr>
+</On>
 <tr>
 <td>Elle s’inscrit et paie aujourd’hui</td>
 <td><span className="menu">Finance</span> › <span className="menu">Nouveau reçu</span> › <span className="ui">Nouvel apprenant</span>. Détail ci-dessous.</td>
 </tr>
 <tr>
 <td>Elle veut réserver sans rien payer aujourd’hui</td>
-<td>Une inscription n’existe qu’une fois payée&nbsp;: tout montant supérieur à zéro suffit. Sinon, enregistrez-la comme prospect (<span className="menu">Opportunités</span> › <span className="ui">Ajouter un prospect</span>) et inscrivez-la le jour du paiement. Rien ne réserve une place sans paiement.</td>
+<td>Une inscription n’existe qu’une fois payée&nbsp;: tout montant supérieur à zéro suffit.<On m="crm"> Sinon, enregistrez-la comme prospect (<span className="menu">Opportunités</span> › <span className="ui">Ajouter un prospect</span>) et inscrivez-la le jour du paiement.</On><Off m="crm"> Sinon, inscrivez-la le jour du paiement.</Off> Rien ne réserve une place sans paiement.</td>
 </tr>
 <tr>
 <td>L’apprenant est déjà connu (ancien élève, frère ou sœur)</td>
@@ -968,7 +1003,7 @@ export default function GuideContent() {
 <strong>Imprimer</strong><p>Le reçu est au format A5. Dans le lecteur PDF qui s’ouvre, choisissez A5 et l’échelle réelle (100 %).</p>
 </div>
 <h4 id="regles-paiement">Remise, date et acompte&nbsp;: les règles</h4>
-<p>Elles valent pour tout paiement&nbsp;: <span className="menu">Nouveau reçu</span>, <span className="ui">Encaisser</span> depuis la fiche de l’apprenant, ou paiement d’une inscription venue du CRM (<a href="#c6">C6</a>).</p>
+<p>Elles valent pour tout paiement&nbsp;: <span className="menu">Nouveau reçu</span><On m="crm">,</On><Off m="crm"> ou</Off> <span className="ui">Encaisser</span> depuis la fiche de l’apprenant<On m="crm">, ou paiement d’une inscription venue du CRM (<a href="#c6">C6</a>)</On>.</p>
 <div className="scroll">
 <table>
 <thead>
@@ -1031,7 +1066,7 @@ export default function GuideContent() {
 </figure>
 <ol className="steps">
 <li><p>Ouvrez la fiche de l’apprenant, puis cliquez sur <span className="ui">Encaisser</span> à côté de l’engagement. Ou&nbsp;: <span className="menu">Nouveau reçu</span> › <span className="ui">Rechercher un apprenant</span>&nbsp;: le formulaire s’ouvre sur le plus ancien solde ouvert, déjà sélectionné. Pour un autre engagement, cliquez sur <span className="ui">Encaisser sur cet engagement</span> sur sa ligne&nbsp;; pour un nouvel engagement, sur <span className="ui">Nouvelle inscription</span>.</p>
-<p>Un engagement «&nbsp;Réservé pour un prospect&nbsp;» ne s’encaisse pas ici&nbsp;: <span className="ui">Ouvrir le prospect</span>, puis <span className="ui">Inscrire et encaisser</span>, pour que le paiement confirme l’inscription du prospect.</p>
+<On m="crm"><p>Un engagement «&nbsp;Réservé pour un prospect&nbsp;» ne s’encaisse pas ici&nbsp;: <span className="ui">Ouvrir le prospect</span>, puis <span className="ui">Inscrire et encaisser</span>, pour que le paiement confirme l’inscription du prospect.</p></On>
 </li>
 <li><p>Les conditions de l’engagement sont verrouillées. Vous voyez <b>Prix net</b>, <b>Déjà payé</b> et <b>Solde</b>.</p>
 </li>
@@ -1084,7 +1119,7 @@ export default function GuideContent() {
 <ol className="steps">
 <li><p>Ouvrez <span className="menu">Finance</span> › <span className="menu">Tous les reçus</span>. Les reçus sont classés du plus récent au plus ancien.</p>
 </li>
-<li><p>Cherchez par <b>nom d’apprenant</b> ou par <b>numéro de reçu</b> (de la forme EH-2026-…).</p>
+<li><p>Cherchez par <b>nom d’apprenant</b> ou par <b>numéro de reçu</b> <ReceiptNumber />.</p>
 </li>
 <li><p>Cliquez sur le numéro du reçu pour l’ouvrir. En haut, <span className="ui">PDF A5</span> le télécharge et <span className="ui">Imprimer A5</span> l’imprime. Si l’envoi par email avait échoué, <span className="ui">Réessayer l’email</span> apparaît.</p>
 </li>
@@ -1137,7 +1172,7 @@ export default function GuideContent() {
 </ol>
 </figure>
 <div className="callout warn">
-<strong>Pas de paiement, pas d’inscription</strong><p>Avec 0 payé (et sans remise totale), seul l’engagement est enregistré&nbsp;: pas d’inscription, pas de groupe. Pour une personne qui hésite, créez plutôt un prospect (<a href="#c1">C1</a>). Les anciennes inscriptions «&nbsp;en attente&nbsp;» d’avant ce changement ont été retirées&nbsp;: elles restent lisibles dans l’historique de la fiche, terminées avec leur motif.</p>
+<strong>Pas de paiement, pas d’inscription</strong><p>Avec 0 payé (et sans remise totale), seul l’engagement est enregistré&nbsp;: pas d’inscription, pas de groupe.<On m="crm"> Pour une personne qui hésite, créez plutôt un prospect (<a href="#c1">C1</a>).</On> Les anciennes inscriptions «&nbsp;en attente&nbsp;» d’avant ce changement ont été retirées&nbsp;: elles restent lisibles dans l’historique de la fiche, terminées avec leur motif.</p>
 </div>
 </article>
 <article className="scn" id="q8">
@@ -1150,7 +1185,7 @@ export default function GuideContent() {
 <ol className="steps">
 <li><p>Ouvrez <span className="menu">Académique</span> › <span className="menu">Groupes &amp; niveaux</span>, puis cliquez sur <span className="ui">Nouveau groupe</span>.</p>
 </li>
-<li><p>Saisissez le <span className="ui">Nom du groupe</span> (obligatoire). Suivez l’usage de l’équipe, par exemple «&nbsp;Child 2 · Samedi après-midi&nbsp;». <b>Un nom de groupe ne contient jamais le nom d’un apprenant</b>&nbsp;: pour un cours individuel (One-to-One), la plateforme propose «&nbsp;Cours individuel · niveau · date de début&nbsp;».</p>
+<li><p>Saisissez le <span className="ui">Nom du groupe</span> (obligatoire). Suivez l’usage de l’équipe<GroupNameExample />. <b>Un nom de groupe ne contient jamais le nom d’un apprenant</b><IfIndividual>&nbsp;: pour un cours individuel<IndividualBracket />, la plateforme propose «&nbsp;<IndividualGroupName />&nbsp;»</IfIndividual>.</p>
 </li>
 <li><p>Choisissez la <span className="ui">Session</span> puis le <span className="ui">Niveau</span> (la liste des niveaux dépend de la session) et la <span className="ui">Catégorie</span>.</p>
 </li>
@@ -1160,7 +1195,7 @@ export default function GuideContent() {
 </li>
 <li><p>Vérifiez l’<span className="ui">Année scolaire</span>&nbsp;: elle est obligatoire et proposée automatiquement (l’année en cours, du 1<sup>er</sup> septembre au 31 août). Pour un groupe de la rentrée suivante, changez-la. Format&nbsp;: deux années qui se suivent, avec une barre, par exemple <b>2026/2027</b>.</p>
 </li>
-<li><p>Renseignez la <span className="ui">Date de début</span> et la <span className="ui">Date de fin</span> du cours. Elles sont <b>obligatoires pour Mise à niveau, Adults, Summer Camp et One-to-One</b>, facultatives pour Yearly et Communication. Un cours en ligne n’en a pas ici&nbsp;: ses dates se modifient sur sa page Cours en ligne. Les dates restent dans l’année scolaire du groupe, du 1<sup>er</sup> juin au 31 août suivant (pour 2026/2027&nbsp;: du 1<sup>er</sup> juin 2026 au 31 août 2027). Un cours individuel (One-to-One) a une capacité de 1.</p>
+<li><p>Renseignez la <span className="ui">Date de début</span> et la <span className="ui">Date de fin</span> du cours. Elles sont <DatesRule />. Un cours en ligne n’en a pas ici&nbsp;: ses dates se modifient sur sa page Cours en ligne. Les dates restent dans l’année scolaire du groupe, du 1<sup>er</sup> juin au 31 août suivant (pour 2026/2027&nbsp;: du 1<sup>er</sup> juin 2026 au 31 août 2027).<IfIndividual> Un cours individuel<IndividualBracket /> a une capacité de 1.</IfIndividual></p>
 </li>
 <li><p>Cliquez sur <span className="ui">Enregistrer</span>&nbsp;: le message «&nbsp;Groupe créé&nbsp;» s’affiche.</p>
 </li>
@@ -1177,10 +1212,10 @@ export default function GuideContent() {
 </figure>
 <div className="callout warn">
 <strong>Les messages sur les dates</strong><ul className="tight">
-<li>«&nbsp;Renseignez les dates du cours&nbsp;: date de début et date de fin.&nbsp;»&nbsp;: un programme court (Mise à niveau, Adults, Summer Camp, One-to-One) a besoin des deux dates.</li>
+<li>«&nbsp;Renseignez les dates du cours&nbsp;: date de début et date de fin.&nbsp;»&nbsp;: un programme court<ShortProgrammes /> a besoin des deux dates.</li>
 <li>«&nbsp;Les dates du cours doivent être comprises dans l’année scolaire du groupe (du 1er juin 2026 au 31 août 2027).&nbsp;»&nbsp;: corrigez la date ou l’année scolaire.</li>
 <li>«&nbsp;La date de fin doit suivre la date de début.&nbsp;»</li>
-<li>«&nbsp;Un cours individuel (One-to-One) a une capacité de 1.&nbsp;»</li>
+<IfIndividual><li>«&nbsp;Un cours individuel (One-to-One) a une capacité de 1.&nbsp;»</li></IfIndividual>
 </ul>
 </div>
 <h4>Modifier un groupe, changer d’enseignant</h4>
@@ -1270,7 +1305,7 @@ export default function GuideContent() {
 <li><span className="ui">Enregistrer</span>.</li>
 </ol>
 </figure>
-<p><b>Changement de niveau</b> (par exemple de Child&nbsp;3 à Child&nbsp;5)&nbsp;: dans la même fenêtre, changez d’abord <span className="ui">Niveau de cette inscription</span>, puis choisissez le groupe du nouveau niveau et cliquez sur <span className="ui">Enregistrer</span>. Ne passez pas par <span className="ui">Retirer</span>&nbsp;: changer le niveau sur la fiche de l’apprenant ne change pas celui de son inscription.</p>
+<p><b>Changement de niveau</b><LevelChangeExample />&nbsp;: dans la même fenêtre, changez d’abord <span className="ui">Niveau de cette inscription</span>, puis choisissez le groupe du nouveau niveau et cliquez sur <span className="ui">Enregistrer</span>. Ne passez pas par <span className="ui">Retirer</span>&nbsp;: changer le niveau sur la fiche de l’apprenant ne change pas celui de son inscription.</p>
 <p>Le groupe voulu n’apparaît pas, ou l’enregistrement répond «&nbsp;L’année scolaire de l’inscription (…) ne correspond pas à celle du groupe (…).&nbsp;»&nbsp;: le groupe est d’une autre année. Choisissez un groupe de l’année de l’inscription, ou créez-le (<a href="#q8">Q8</a>)&nbsp;; si c’est l’année de l’inscription qui est fausse, demandez à la direction. Détail en <a href="#q9">Q9</a>.</p>
 <h4>Le retirer d’un groupe</h4>
 <p>Ouvrez la page du groupe (<span className="menu">Groupes &amp; niveaux</span>, clic sur le nom) et cliquez sur <span className="ui">Retirer</span> à droite de l’apprenant. Une inscription validée redevient «&nbsp;Inscrit — groupe à affecter&nbsp;» (<a href="#q9">Q9</a>).</p>
@@ -1355,22 +1390,22 @@ export default function GuideContent() {
 </figure>
 <figure className="fig narrow">
 <Image src="/helpdesk/q12b-enseignant-modifier.jpg" width={1700} height={1075} alt="Formulaire Modifier le profil enseignant avec l’email, les certifications et les niveaux autorisés" unoptimized tabIndex={0} role="button" /><ol className="legend">
-<li><span className="ui">Email</span>&nbsp;: modifiable tant que l’enseignant n’a ni compte ni invitation en attente. Sinon l’enregistrement répond «&nbsp;Un compte ou une invitation utilise cet e-mail&nbsp;: la direction le modifie.&nbsp;»</li>
+<li><span className="ui">Email</span>&nbsp;: modifiable<On m="teacher_portal"> tant que l’enseignant n’a ni compte ni invitation en attente. Sinon l’enregistrement répond «&nbsp;Un compte ou une invitation utilise cet e-mail&nbsp;: la direction le modifie.&nbsp;»</On><Off m="teacher_portal">.</Off></li>
 <li><span className="ui">Certifications</span>&nbsp;: un clic active ou désactive.</li>
 <li><span className="ui">Niveaux autorisés</span>&nbsp;: les niveaux en bleu sont ceux que l’enseignant peut donner.</li>
 <li><span className="ui">Enregistrer</span>.</li>
 </ol>
 </figure>
 <div className="callout warn">
-<strong>Ajouter un enseignant</strong><p><span className="menu">Enseignants</span> › <span className="ui">Ajouter</span>&nbsp;: nom, téléphone, e-mail (obligatoire), niveaux, certifications et notes. Le type de contrat est complété par la direction&nbsp;; la liste affiche «&nbsp;Contrat à compléter&nbsp;» en attendant. L’enseignant apparaît ensuite dans la liste <span className="ui">Enseignant</span> d’un groupe, et vous pouvez le <b>lier à un groupe</b> comme dans <a href="#q8">Q8</a>. Son e-mail se modifie tant qu’aucun compte enseignant ni invitation ne l’utilise.</p>
+<strong>Ajouter un enseignant</strong><p><span className="menu">Enseignants</span> › <span className="ui">Ajouter</span>&nbsp;: nom, téléphone, e-mail (obligatoire), niveaux, certifications et notes. Le type de contrat est complété par la direction&nbsp;; la liste affiche «&nbsp;Contrat à compléter&nbsp;» en attendant. L’enseignant apparaît ensuite dans la liste <span className="ui">Enseignant</span> d’un groupe, et vous pouvez le <b>lier à un groupe</b> comme dans <a href="#q8">Q8</a>.<On m="teacher_portal"> Son e-mail se modifie tant qu’aucun compte enseignant ni invitation ne l’utilise.</On></p>
 </div>
 <p>Pour voir les groupes d’un enseignant, ouvrez l’<span className="menu">Emploi du temps</span> (<a href="#q13">Q13</a>)&nbsp;: chaque groupe porte le nom de son enseignant.</p>
 </article>
 <article className="scn" id="q13">
 <header className="scn-head">
 <p className="kicker">Scénario Q13</p>
-<h3>Consulter l’emploi du temps et les notes</h3>
-<p className="when">Un parent demande quand et où a lieu le cours, ou vous cherchez les résultats d’une évaluation.</p>
+<h3>Consulter l’emploi du temps<On m="assessments"> et les notes</On></h3>
+<p className="when">Un parent demande quand et où a lieu le cours<On m="assessments">, ou vous cherchez les résultats d’une évaluation</On>.</p>
 </header>
 <ol className="steps">
 <li><p>Ouvrez <span className="menu">Académique</span> › <span className="menu">Emploi du temps</span>. La grille va du lundi au dimanche&nbsp;; chaque case est un groupe, avec son horaire, son enseignant et sa salle.</p>
@@ -1389,7 +1424,7 @@ export default function GuideContent() {
 <div className="callout info">
 <strong>En lecture seule</strong><p>L’emploi du temps ne se modifie pas ici. Un groupe apparaît les jours cochés dans ses <span className="ui">Jours de cours</span>&nbsp;; pour changer un horaire, modifiez le groupe (<a href="#q8">Q8</a>). Un groupe sans jours n’apparaît pas dans la grille.</p>
 </div>
-<p><span className="menu">Notes &amp; bulletins</span>&nbsp;: vous saisissez et corrigez les notes (apprenant, terme, oral, écrit, finale). La suppression d’une note et l’export CSV restent à la direction. Portfolios&nbsp;: vous les créez, sans les supprimer. Les certificats sont en lecture seule.</p>
+<AnyOn ms={['assessments', 'portfolios', 'certificates']}><p><On m="assessments"><span className="menu">Notes &amp; bulletins</span>&nbsp;: vous saisissez et corrigez les notes (apprenant, terme, oral, écrit, finale). La suppression d’une note et l’export CSV restent à la direction. </On><On m="portfolios">Portfolios&nbsp;: vous les créez, sans les supprimer. </On><On m="certificates">Les certificats sont en lecture seule.</On></p></AnyOn>
 </article>
 <article className="scn" id="q14">
 <header className="scn-head">
@@ -1420,7 +1455,7 @@ export default function GuideContent() {
 <ul className="tight">
 <li>Impayés&nbsp;: <span className="ui">Reste à payer (tous)</span> (<a href="#q5">Q5</a>).</li>
 <li>Inscrits sans groupe&nbsp;: filtre «&nbsp;Groupe à affecter&nbsp;» (<a href="#q9">Q9</a>).</li>
-<li>Prospects sans prochaine action (<a href="#journee">journée type</a>).</li>
+<On m="crm"><li>Prospects sans prochaine action (<a href="#journee">journée type</a>).</li></On>
 </ul>
 </div>
 <div className="card">
@@ -1437,11 +1472,11 @@ export default function GuideContent() {
 </section>
 <section className="part" id="partout">
 <header>
-<h2>Dans les deux parties</h2>
+<h2><SharedLabel /></h2>
 </header>
 <article className="scn" id="err">
 <header className="scn-head">
-<p className="kicker">Dans les deux parties</p>
+<p className="kicker"><SharedLabel /></p>
 <h3>J’ai fait une erreur</h3>
 <p className="when">Selon l’erreur, vous corrigez seule ou vous demandez à la direction.</p>
 </header>
@@ -1455,6 +1490,7 @@ export default function GuideContent() {
 </tr>
 </thead>
 <tbody>
+<On m="crm">
 <tr>
 <td>Prospect attribué à la mauvaise personne</td>
 <td>Vous</td>
@@ -1475,6 +1511,7 @@ export default function GuideContent() {
 <td>Vous</td>
 <td><span className="ui">Changer</span>, nouvelle date, puis <span className="ui">Remplace le rendez-vous</span> (<a href="#c5">C5</a>).</td>
 </tr>
+</On>
 <tr>
 <td>Faute dans le nom, le téléphone ou les notes d’un apprenant</td>
 <td>Vous</td>
@@ -1512,8 +1549,8 @@ export default function GuideContent() {
 </tr>
 <tr>
 <td>Email d’un apprenant ou d’un parent à changer</td>
-<td>Vous, sauf compte famille</td>
-<td>Fiche › <span className="ui">Modifier</span> (<a href="#q2">Q2</a>). Si un compte famille (actif ou invitation en attente) utilise l’ancienne adresse, la plateforme refuse&nbsp;: <b>la direction</b> s’en charge.</td>
+<td>Vous<On m="family_portal">, sauf compte famille</On></td>
+<td>Fiche › <span className="ui">Modifier</span> (<a href="#q2">Q2</a>).<On m="family_portal"> Si un compte famille (actif ou invitation en attente) utilise l’ancienne adresse, la plateforme refuse&nbsp;: <b>la direction</b> s’en charge.</On></td>
 </tr>
 <tr>
 <td>Supprimer ou archiver un apprenant, supprimer un groupe, importer ou exporter les apprenants</td>
@@ -1526,7 +1563,7 @@ export default function GuideContent() {
 <td><span className="menu">Enseignants</span> › <span className="ui">Ajouter</span> (<a href="#q12">Q12</a>)&nbsp;; la direction complète le type de contrat.</td>
 </tr>
 <tr>
-<td>Archiver un enseignant, ou changer l’email d’un enseignant qui a un compte</td>
+<td>Archiver un enseignant<On m="teacher_portal">, ou changer l’email d’un enseignant qui a un compte</On></td>
 <td><b>La direction</b></td>
 <td>Réservé aux responsables (<a href="#q12">Q12</a>).</td>
 </tr>
@@ -1546,8 +1583,9 @@ export default function GuideContent() {
 <h2>Écran par écran</h2>
 <p>Chaque écran de votre menu, en quelques lignes&nbsp;: à quoi il sert, les boutons qui comptent et les pièges.</p>
 </header>
-<h3>Partie 1 · Prospects (CRM)</h3>
+<h3><On m="crm">Partie 1 · Prospects (CRM)</On><Off m="crm">Admissions</Off></h3>
 <div className="cols">
+<On m="crm">
 <div className="card">
 <h4>Opportunités</h4>
 <p>Page «&nbsp;Opportunités&nbsp;». Vue <span className="ui">Tableau</span> (colonnes) ou <span className="ui">Liste</span>. Quatre onglets&nbsp;: <b>Tous, Mes prospects, À prendre, Clôturés</b>. Dans <span className="ui">Filtres</span> › <span className="ui">Vue</span>&nbsp;: <b>Arrivés aujourd’hui, Tests de niveau, Sans réponse</b>. Sous «&nbsp;À prendre&nbsp;», la liste se lit étape par étape (Nouveau, Contact en cours, En discussion, Qualifié).</p>
@@ -1569,25 +1607,26 @@ export default function GuideContent() {
 <li>«&nbsp;Hors des nouveaux horaires&nbsp;»&nbsp;: après un changement d’horaires, les rendez-vous et rappels convenus qui tombent en dehors des nouveaux horaires sont listés en haut de la page. Leur heure est gardée&nbsp;; appelez le contact et utilisez <span className="ui">Changer</span> si besoin.</li>
 </ul>
 </div>
+</On>
 <div className="card">
 <h4>Tests de niveau</h4>
-<p>Liste de tous les tests&nbsp;: apprenant, date, heure, examinateur, score, niveau, statut (<b>Planifié, Passé, Résultat saisi, Affecté</b>, et <b>Annulé</b> ou <b>Absent</b> pour un rendez-vous annulé ou manqué&nbsp;; un test de prospect qui a quitté «&nbsp;Planifié&nbsp;» (annulé, absent ou passé) n’y revient jamais&nbsp;: fixez un nouveau rendez-vous). Les tests liés à un prospect portent l’étiquette «&nbsp;Prospect CRM&nbsp;».</p>
+<p>Liste de tous les tests&nbsp;: apprenant, date, heure, examinateur, score, niveau, statut (<b>Planifié, Passé, Résultat saisi, Affecté</b>, et <b>Annulé</b> ou <b>Absent</b> pour un rendez-vous annulé ou manqué<On m="crm">&nbsp;; un test de prospect qui a quitté «&nbsp;Planifié&nbsp;» (annulé, absent ou passé) n’y revient jamais&nbsp;: fixez un nouveau rendez-vous</On>).<On m="crm"> Les tests liés à un prospect portent l’étiquette «&nbsp;Prospect CRM&nbsp;».</On></p>
 <ul className="tight">
 <li>Pas de suppression pour vous.</li>
-<li><span className="ui">Planifier un test</span>&nbsp;: choisissez la personne. Un apprenant a un seul test «&nbsp;Planifié&nbsp;» à la fois, sans niveau d’avance. Un prospect est renvoyé à sa fiche (son test se réserve avec son rendez-vous).</li>
+<li><span className="ui">Planifier un test</span>&nbsp;: choisissez la personne. Un apprenant a un seul test «&nbsp;Planifié&nbsp;» à la fois, sans niveau d’avance.<On m="crm"> Un prospect est renvoyé à sa fiche (son test se réserve avec son rendez-vous).</On></li>
 <li>Le test d’un apprenant&nbsp;: <span className="ui">Déplacer</span> avant l’heure, <span className="ui">Annuler le test</span> avec un motif, puis, une fois l’heure passée, <span className="ui">Résultat</span> (niveaux de son programme et de son âge) ou <span className="ui">Absent</span>.</li>
 </ul>
 </div>
 <div className="card">
 <h4>Calendrier</h4>
-<p>Rendez-vous au centre ouverts et tests «&nbsp;Planifié&nbsp;», jour par jour&nbsp;; un rendez-vous avec test n’apparaît qu’une fois. Le résultat d’un rendez-vous se note depuis sa ligne. Pas de glisser-déposer, pas de création depuis le calendrier.</p>
+<p><On m="crm">Rendez-vous au centre ouverts et tests «&nbsp;Planifié&nbsp;», jour par jour&nbsp;; un rendez-vous avec test n’apparaît qu’une fois. Le résultat d’un rendez-vous se note depuis sa ligne.</On><Off m="crm">Tests «&nbsp;Planifié&nbsp;», jour par jour.</Off> Pas de glisser-déposer, pas de création depuis le calendrier.</p>
 </div>
 </div>
-<h3>Partie 2 · Au quotidien</h3>
+<h3><PartLabel /></h3>
 <div className="cols">
 <div className="card">
 <h4>Inscriptions</h4>
-<p>Voir <a href="#q7">Q7</a>. Il n’y a plus de page d’inscriptions à part&nbsp;: on inscrit depuis la fiche de l’apprenant ou depuis un prospect, toujours avec un paiement.</p>
+<p>Voir <a href="#q7">Q7</a>. Il n’y a plus de page d’inscriptions à part&nbsp;: on inscrit depuis la fiche de l’apprenant<On m="crm"> ou depuis un prospect</On>, toujours avec un paiement.</p>
 <ul className="tight">
 <li>Fiche › <span className="ui">Inscrire et encaisser</span>&nbsp;: inscription et paiement en une fois.</li>
 <li>Les inscriptions payées sans groupe&nbsp;: Apprenants, filtre «&nbsp;Groupe à affecter&nbsp;».</li>
@@ -1603,7 +1642,7 @@ export default function GuideContent() {
 <ul className="tight">
 <li>Colonne <b>Groupe</b>&nbsp;: le groupe, ou le lien <span className="ui">Groupe à affecter</span> pour une inscription payée sans groupe. «&nbsp;—&nbsp;» pour un dossier Sans inscription, un Ancien apprenant ou un Inactif sans inscription en cours&nbsp;: pour l’inscrire, fiche › <span className="ui">Inscrire et encaisser</span>.</li>
 <li>La recherche trouve le nom, l’email et le téléphone, dans tous les formats.</li>
-<li>La catégorie d’âge se change dans la fiche (<span className="ui">Modifier</span>)&nbsp;: elle doit correspondre au programme (pas de catégorie Adultes dans un programme pour enfants).</li>
+<li>La catégorie d’âge se change dans la fiche (<span className="ui">Modifier</span>)&nbsp;: elle doit correspondre au programme<AgeRule />.</li>
 <li>Pas d’import, d’export ni d’archivage.</li>
 </ul>
 </div>
@@ -1617,9 +1656,9 @@ export default function GuideContent() {
 </div>
 <div className="card">
 <h4>Fiche apprenant</h4>
-<p>Niveau, taux de présence, solde actuel, situation des paiements, informations, inscriptions et groupes (avec <span className="ui">Ajouter un document</span>, 10 Mo, JPEG, PNG ou PDF), adultes autorisés au retrait, paiements historiques, notes.</p>
+<p>Niveau, taux de présence, solde actuel, situation des paiements, informations, inscriptions et groupes (avec <span className="ui">Ajouter un document</span>, 10 Mo, JPEG, PNG ou PDF), <On m="dismissal">adultes autorisés au retrait, </On>paiements historiques<On m="assessments">, notes</On>.</p>
 <ul className="tight">
-<li>Les emails de l’apprenant et du parent se modifient tant qu’aucun compte famille ne les utilise (<a href="#q2">Q2</a>)&nbsp;; chaque changement est noté dans l’historique.</li>
+<li>Les emails de l’apprenant et du parent se modifient<On m="family_portal"> tant qu’aucun compte famille ne les utilise</On> (<a href="#q2">Q2</a>)&nbsp;; chaque changement est noté dans l’historique.</li>
 <li>Pas de bouton Archiver. «&nbsp;Ancien apprenant&nbsp;» termine un parcours avec un motif&nbsp;; «&nbsp;Rouvrir l’inscription&nbsp;» annule une fin par erreur.</li>
 <li>Une inscription <b>Terminée</b> affiche son motif, sa date et son ancien groupe. Elle ne se modifie plus&nbsp;: pour un retour, <span className="ui">Inscrire et encaisser</span>.</li>
 </ul>
@@ -1639,13 +1678,15 @@ export default function GuideContent() {
 <h4>Emploi du temps</h4>
 <p>Voir <a href="#q13">Q13</a>. Grille de la semaine, en lecture seule. Un groupe apparaît les jours écrits dans son champ «&nbsp;Jours&nbsp;» (Lun, Mar, Mer…). Pour changer un horaire, modifiez le groupe.</p>
 </div>
+<On m="assessments">
 <div className="card">
 <h4>Notes &amp; bulletins</h4>
 <p>Tableau des évaluations&nbsp;: apprenant, terme, oral, écrit, finale. <span className="ui">Nouvelle note</span> pour saisir, l’icône de modification pour corriger, <span className="ui">Bulletin</span> pour imprimer le bulletin d’un terme. La suppression d’une note et l’export CSV restent à la direction.</p>
 </div>
+</On>
 <div className="card">
 <h4>Nouveau reçu</h4>
-<p>Page «&nbsp;Encaisser un paiement&nbsp;» en trois étapes&nbsp;: apprenant, solde existant ou nouvelle session, paiement. Voir les <a href="#c6">scénarios C6</a>, <a href="#q3">Q3</a> et <a href="#q4">Q4</a>.</p>
+<p>Page «&nbsp;Encaisser un paiement&nbsp;» en trois étapes&nbsp;: apprenant, solde existant ou nouvelle session, paiement. Voir les <On m="crm"><a href="#c6">scénarios C6</a>, <a href="#q3">Q3</a></On><Off m="crm">scénarios <a href="#q3">Q3</a></Off> et <a href="#q4">Q4</a>.</p>
 </div>
 <div className="card">
 <h4>Tous les reçus</h4>
@@ -1660,7 +1701,7 @@ export default function GuideContent() {
 </div>
 <div className="card">
 <h4>Enseignants</h4>
-<p>Liste, profil, ajout (<span className="ui">Ajouter</span>) et modification&nbsp;: nom, téléphone, email (sauf si l’enseignant a un compte ou une invitation en attente), niveaux autorisés, certifications, notes et photo. Jamais le type de contrat (<a href="#q12">Q12</a>).</p>
+<p>Liste, profil, ajout (<span className="ui">Ajouter</span>) et modification&nbsp;: nom, téléphone, email<On m="teacher_portal"> (sauf si l’enseignant a un compte ou une invitation en attente)</On>, niveaux autorisés, certifications, notes et photo. Jamais le type de contrat (<a href="#q12">Q12</a>).</p>
 </div>
 <div className="card">
 <h4>Mon compte</h4>
@@ -1674,6 +1715,7 @@ export default function GuideContent() {
 <header>
 <h2>Comprendre les statuts et les mots</h2>
 </header>
+<On m="crm">
 <h3>Prospect, étape, prochaine action, historique</h3>
 <div className="scroll">
 <table>
@@ -1740,6 +1782,7 @@ export default function GuideContent() {
 </tbody>
 </table>
 </div>
+</On>
 <h3>Le chemin d’une inscription</h3>
 <ol className="flow">
 <li><b>Inscrire et encaisser</b><small>inscription et paiement, en une fois</small></li>
@@ -1824,18 +1867,7 @@ export default function GuideContent() {
 <td>Enrolled · Prospect · Inactive · Alumni</td>
 <td>Inscrit · Prospect · Inactif · Ancien apprenant</td>
 </tr>
-<tr>
-<td>Yearly</td>
-<td>Programme annuel</td>
-</tr>
-<tr>
-<td>Adults, Summer Camp, Communication Junior / Adult, One-to-One, Mise à niveau, Other</td>
-<td>Adultes, Stage d’été, Communication junior / adultes, Cours individuel, Mise à niveau, Autre</td>
-</tr>
-<tr>
-<td>Pre-Child, Child 1–6, Junior 1–6, Beginning / Intermediate / Advanced</td>
-<td>Noms des niveaux&nbsp;: ils restent tels quels</td>
-</tr>
+<GlossaryProgrammes />
 </tbody>
 </table>
 </div>
@@ -1854,14 +1886,17 @@ export default function GuideContent() {
 </tr>
 </thead>
 <tbody>
+<On m="crm">
 <tr>
 <td>«&nbsp;Ce prospect a été modifié, rechargez.&nbsp;» ou «&nbsp;Ce prospect a changé depuis son ouverture…&nbsp;»</td>
 <td>Quelqu’un d’autre a modifié la fiche. Votre saisie est gardée&nbsp;: <span className="ui">Recharger</span>, vérifiez la nouvelle action, puis refaites votre enregistrement.</td>
 </tr>
+</On>
 <tr>
 <td>«&nbsp;Impossible de confirmer l’enregistrement. Réessayez sans modifier les champs pour éviter un doublon.&nbsp;»</td>
 <td>La connexion a coupé. Cliquez à nouveau sur <span className="ui">Enregistrer</span> sans rien changer.</td>
 </tr>
+<On m="crm">
 <tr>
 <td>«&nbsp;Cette heure est hors des horaires d’appel.&nbsp;» ou «&nbsp;…hors des horaires d’ouverture du centre.&nbsp;»</td>
 <td>Choisissez un créneau proposé dans la liste <span className="ui">Heure</span>, avec le contact.</td>
@@ -1890,12 +1925,13 @@ export default function GuideContent() {
 <td>«&nbsp;Un test est déjà prévu. Ouvrez-le pour le reprogrammer.&nbsp;»</td>
 <td><span className="ui">Changer</span> › <span className="ui">Remplace le rendez-vous</span> (<a href="#c5">C5</a>), ou fiche › Test de niveau › <span className="ui">Reprogrammer</span>.</td>
 </tr>
+</On>
 <tr>
 <td>«&nbsp;Le paiement dépasse le solde de … MAD.&nbsp;»</td>
 <td>Saisissez un montant égal ou inférieur au solde.</td>
 </tr>
 <tr>
-<td>«&nbsp;Choisissez une inscription existante ou créez-en une distincte.&nbsp;» ou «&nbsp;Sélectionnez l’inscription CRM existante…&nbsp;»</td>
+<td>«&nbsp;Choisissez une inscription existante ou créez-en une distincte.&nbsp;»<On m="crm"> ou «&nbsp;Sélectionnez l’inscription CRM existante…&nbsp;»</On></td>
 <td>Dans <span className="ui">Inscription à rattacher</span>, choisissez l’inscription déjà créée pour cette session et cette année.</td>
 </tr>
 <tr>
@@ -1939,8 +1975,8 @@ export default function GuideContent() {
 <td>Le paiement et l’inscription sont enregistrés&nbsp;; seul le groupe manque (complet, par exemple). Affectez-en un autre (<a href="#q9">Q9</a>).</td>
 </tr>
 <tr>
-<td>«&nbsp;L’année scolaire de l’inscription (…) ne correspond pas à celle du groupe (…).&nbsp;» ou, dans le CRM, «&nbsp;L’année scolaire de l’inscription doit être celle du groupe…&nbsp;»</td>
-<td>Choisissez un groupe de la même année scolaire que l’inscription, ou créez-le (<a href="#q9">Q9</a>, <a href="#c6">C6</a>).</td>
+<td>«&nbsp;L’année scolaire de l’inscription (…) ne correspond pas à celle du groupe (…).&nbsp;»<On m="crm"> ou, dans le CRM, «&nbsp;L’année scolaire de l’inscription doit être celle du groupe…&nbsp;»</On></td>
+<td>Choisissez un groupe de la même année scolaire que l’inscription, ou créez-le (<a href="#q9">Q9</a><On m="crm">, <a href="#c6">C6</a></On>).</td>
 </tr>
 <tr>
 <td>«&nbsp;Réaffectez les apprenants avant de changer l’année scolaire du groupe.&nbsp;»</td>
@@ -1970,45 +2006,57 @@ export default function GuideContent() {
 </table>
 </div>
 <h3>Questions fréquentes</h3>
+<On m="crm">
 <details className="faq">
 <summary>Ma page Tâches est vide, mais je sais qu’il y a du travail</summary>
 <p>Par défaut, <span className="menu">Tâches</span> s’ouvre sur <span className="ui">Mes prospects</span>&nbsp;: vos suivis seulement. Regardez <span className="ui">À prendre</span> (personne ne l’a encore pris) ou <span className="ui">Toute l’équipe</span> (il est peut-être chez une collègue), et vérifiez l’onglet <b>En attente</b>.</p>
 </details>
+</On>
 <details className="faq">
 <summary>Je ne trouve pas un apprenant avec son numéro de téléphone</summary>
-<p>Dans <span className="menu">Liste des apprenants</span>, la recherche trouve aussi le téléphone, comme celle de <span className="menu">Nouveau reçu</span> (nom, téléphone, email de l’apprenant ou du parent). Dans <span className="menu">Opportunités</span>, la recherche accepte le téléphone des prospects.</p>
+<p>Dans <span className="menu">Liste des apprenants</span>, la recherche trouve aussi le téléphone, comme celle de <span className="menu">Nouveau reçu</span> (nom, téléphone, email de l’apprenant ou du parent).<On m="crm"> Dans <span className="menu">Opportunités</span>, la recherche accepte le téléphone des prospects.</On></p>
 </details>
 <details className="faq">
 <summary>Un apprenant que je viens de créer n’apparaît pas dans la liste</summary>
 <p>La liste affiche par défaut les «&nbsp;Dossiers actifs&nbsp;». Un apprenant reste «&nbsp;Prospect&nbsp;», donc masqué, tant qu’aucune inscription n’est payée, par exemple après un paiement à 0&nbsp;: choisissez <span className="ui">Tous les statuts</span>.</p>
 </details>
+<On m="crm">
 <details className="faq">
 <summary>Le prospect est resté «&nbsp;Qualifié&nbsp;» alors que j’ai encaissé son inscription</summary>
 <p>Avec <span className="ui">Inscrire et encaisser</span> depuis sa fiche CRM, il passe aussitôt en «&nbsp;Inscription confirmée&nbsp;» (<a href="#c6">scénario C6</a>). Si vous avez encaissé depuis <span className="menu">Nouveau reçu</span> sans passer par le prospect, l’inscription n’est pas rattachée&nbsp;: ouvrez le prospect, <span className="ui">Inscrire et encaisser</span>, choisissez son apprenant et son inscription payée, puis <span className="ui">Rattacher cette inscription payée</span>.</p>
 </details>
+</On>
+<On m="crm">
 <details className="faq">
 <summary>Le bouton «&nbsp;Inscrire et encaisser&nbsp;» n’apparaît pas dans la fiche du prospect</summary>
 <p>Il n’existe que pour un prospect «&nbsp;Qualifié&nbsp;» sans inscription. La fiche indique la raison en dessous&nbsp;: «&nbsp;Qualifiez le projet avant de commencer une inscription&nbsp;», ou «&nbsp;Rouvrez le prospect…&nbsp;» s’il est clôturé.</p>
 </details>
+</On>
+<On m="crm">
 <details className="faq">
 <summary>Une carte déposée dans une autre colonne revient à sa place</summary>
 <p>Déposer une carte n’enregistre rien&nbsp;: cela ouvre la fenêtre correspondante. L’étape ne change que si vous enregistrez un résultat. Certains déplacements (retour en arrière, vers «&nbsp;Inscription confirmée&nbsp;» sans inscription) ne sont pas pris en charge.</p>
 </details>
+</On>
+<On m="crm">
 <details className="faq">
 <summary>Je ne trouve pas l’heure que le contact demande</summary>
 <p>Les listes <span className="ui">Heure</span> ne proposent que les créneaux des horaires du centre, fixés par la direction&nbsp;: horaires d’appel pour un rappel, horaires d’ouverture pour un rendez-vous, sans la pause de midi ni les jours de fermeture. Proposez au contact un créneau de la liste. «&nbsp;Aucun créneau ce jour-là&nbsp;»&nbsp;: le centre est fermé ce jour-là, choisissez une autre date.</p>
 </details>
+</On>
+<On m="family_portal">
 <details className="faq">
 <summary>Je ne peux pas modifier l’email d’un apprenant</summary>
 <p>La plateforme refuse quand un compte famille (actif ou invitation en attente) utilise l’ancienne adresse&nbsp;: «&nbsp;Un compte famille utilise cet e-mail&nbsp;: la direction le modifie.&nbsp;» Cette adresse sert à la connexion de la famille&nbsp;: demandez à la direction. Sans compte famille, modifiez-la depuis la fiche › <span className="ui">Modifier</span> (<a href="#q2">Q2</a>).</p>
 </details>
+</On>
 <details className="faq">
-<summary>Un lien ou une page m’a renvoyée à «&nbsp;Opportunités&nbsp;»</summary>
+<summary>Un lien ou une page m’a renvoyée à «&nbsp;<HomePage />&nbsp;»</summary>
 <p>La page n’est pas dans votre espace. Voir «&nbsp;Ce que vous ne verrez pas&nbsp;» plus haut.</p>
 </details>
 <details className="faq">
-<summary>J’ai encaissé, mais l’apprenant n’est pas «&nbsp;Inscrit&nbsp;» et le prospect reste «&nbsp;Qualifié&nbsp;»</summary>
-<p>Le paiement était probablement de 0 (engagement seul, sans inscription), ou il a été encaissé depuis <span className="menu">Nouveau reçu</span> sans passer par le prospect. Dans le premier cas, encaissez un montant supérieur à zéro. Dans le second, ouvrez le prospect › <span className="ui">Inscrire et encaisser</span> et rattachez son inscription payée (<a href="#c6">C6</a>).</p>
+<summary>J’ai encaissé, mais l’apprenant n’est pas «&nbsp;Inscrit&nbsp;»<On m="crm"> et le prospect reste «&nbsp;Qualifié&nbsp;»</On></summary>
+<On m="crm"><p>Le paiement était probablement de 0 (engagement seul, sans inscription), ou il a été encaissé depuis <span className="menu">Nouveau reçu</span> sans passer par le prospect. Dans le premier cas, encaissez un montant supérieur à zéro. Dans le second, ouvrez le prospect › <span className="ui">Inscrire et encaisser</span> et rattachez son inscription payée (<a href="#c6">C6</a>).</p></On><Off m="crm"><p>Le paiement était probablement de 0 (engagement seul, sans inscription)&nbsp;: encaissez un montant supérieur à zéro.</p></Off>
 </details>
 <details className="faq">
 <summary>Je ne trouve pas le bon groupe dans «&nbsp;Affecter un groupe&nbsp;»</summary>
@@ -2039,24 +2087,26 @@ export default function GuideContent() {
 </tr>
 <tr>
 <td>Inscriptions</td>
-<td>Confirmer, valider, refuser ou supprimer une inscription. Changer le lien entre un prospect et un apprenant.</td>
+<td>Confirmer, valider, refuser ou supprimer une inscription.<On m="crm"> Changer le lien entre un prospect et un apprenant.</On></td>
 </tr>
 <tr>
 <td>Apprenants</td>
-<td>Archiver, importer, exporter. Changer un email qu’un compte famille utilise.</td>
+<td>Archiver, importer, exporter.<On m="family_portal"> Changer un email qu’un compte famille utilise.</On></td>
 </tr>
 <tr>
 <td>Académique</td>
-<td>Supprimer un groupe, clôturer un cours terminé ou le rouvrir, clôturer l’année scolaire, supprimer une note, exporter les notes (CSV).</td>
+<td>Supprimer un groupe, clôturer un cours terminé ou le rouvrir, clôturer l’année scolaire<On m="assessments">, supprimer une note, exporter les notes (CSV)</On>.</td>
 </tr>
 <tr>
 <td>Enseignants</td>
-<td>Contrats, archivage d’un enseignant, email d’un enseignant qui a un compte ou une invitation en attente.</td>
+<td>Contrats<On m="teacher_portal">,</On><Off m="teacher_portal"> et</Off> archivage d’un enseignant<On m="teacher_portal">, email d’un enseignant qui a un compte ou une invitation en attente</On>.</td>
 </tr>
+<On m="crm">
 <tr>
 <td>Prospects</td>
 <td>Horaires du centre (<span className="menu">Paramètres</span> › <span className="ui">Horaires du centre</span>&nbsp;: plages d’appel et jours de fermeture), responsable par défaut des nouveaux prospects (Meta, site), analyse marketing, suivi Meta.</td>
 </tr>
+</On>
 <tr>
 <td>Comptes</td>
 <td>Création des utilisateurs et rôles, paramètres du centre.</td>
@@ -2071,6 +2121,7 @@ export default function GuideContent() {
 <p>L’essentiel sur une page.</p>
 </header>
 <div className="cols">
+<On m="crm">
 <div className="card mini">
 <h4>Un prospect</h4>
 <ul className="tight">
@@ -2090,11 +2141,12 @@ export default function GuideContent() {
 <li>Déplacer ou annuler&nbsp;: <span className="ui">Changer</span>.</li>
 </ul>
 </div>
+</On>
 <div className="card mini">
 <h4>Inscrire</h4>
 <ul className="tight">
 <li><span className="ui">Inscrire et encaisser</span>&nbsp;: apprenant, inscription, paiement en une fois.</li>
-<li>Tout paiement supérieur à zéro confirme&nbsp;; le prospect est converti aussitôt.</li>
+<li>Tout paiement supérieur à zéro confirme<On m="crm">&nbsp;; le prospect est converti aussitôt</On>.</li>
 <li>Remise de 100&nbsp;% avec motif&nbsp;: inscription gratuite, sans reçu.</li>
 <li>Ensuite&nbsp;: <span className="ui">Groupe à affecter</span>.</li>
 </ul>
@@ -2113,7 +2165,7 @@ export default function GuideContent() {
 <h4>Un apprenant</h4>
 <ul className="tight">
 <li>Chercher dans la <span className="menu">Liste des apprenants</span>, même par téléphone.</li>
-<li>Compléter&nbsp;: fiche › <span className="ui">Modifier</span>, emails compris (sauf compte famille&nbsp;: direction).</li>
+<li>Compléter&nbsp;: fiche › <span className="ui">Modifier</span>, emails compris<On m="family_portal"> (sauf compte famille&nbsp;: direction)</On>.</li>
 <li>Changer de groupe&nbsp;: <span className="ui">Modifier l’inscription</span>.</li>
 </ul>
 </div>
