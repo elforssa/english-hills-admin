@@ -41,8 +41,8 @@ import { readState, stateDir, writeState } from './lib/state.mjs';
 import { assertMark, assertPinnedCli, assertRegisterState, assertTokenReach, confirmKey, parseTarget, resolveLocal } from './lib/target.mjs';
 import { databaseTransport, gitHead, hostingTokenName, hostingTransport, webTransport } from './lib/transport.mjs';
 import { loadWrapper, renderWrapper } from './make-wrapper.mjs';
-import { knownAllowed } from './lib/known-differences.mjs';
-import { digestDifferences, loadReference as loadDigests, MIGRATIONS_DIR, observeDatabase, repoMigrations, stateRecordFrom } from './status.mjs';
+import { knownAllowed, knownLine } from './lib/known-differences.mjs';
+import { compareDigests, loadReference as loadDigests, MIGRATIONS_DIR, observeDatabase, repoMigrations, stateRecordFrom } from './status.mjs';
 import { assertFunctionSource, functionSource, stdinIo } from './update.mjs';
 import { accountCount, build, chain, isTrue, readLedgerRows, readMark, referenceDigests, runSecretSql, stepNames } from './steps/database.mjs';
 import { checkHosting, technicalAddress, waitServed } from './steps/hosting.mjs';
@@ -474,7 +474,11 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
     if (mark.centre_key !== centre.key) refuse('mark-other-key', 'the mark is setup with another key');
     const before = observeDatabase(t.db);
     if (before.ceiling === post.ceiling) refuse('catch-up-at-ceiling', `the centre is already at ${post.ceiling}`);
-    if (before.ceiling !== pre.ceiling || digestDifferences(before.digests, pre.digests, { allowKnown: knownAllowed(centre) }).length) refuse('catch-up-pre', `the centre is not the clean build at ${pre.ceiling}`);
+    // The form of the trigger digest before (lib/known-differences.mjs) must be the form after: a catch-up
+    // that adds, removes or changes the known guards is refused, as in centres update.
+    const preCmp = compareDigests(before.digests, pre.digests, { allowKnown: knownAllowed(centre) });
+    if (before.ceiling !== pre.ceiling || preCmp.drift.length) refuse('catch-up-pre', `the centre is not the clean build at ${pre.ceiling}`);
+    if (preCmp.known) ctx.io.log(`KNOWN ${centre.key}: ${knownLine()}; it must be there, unchanged, after the catch-up`);
     const dry = t.db.run(renderWrapper(wrapper.dryrun, centre.key));
     if (!new RegExp(`DRYRUN_OK all ${wrapper.version} guards passed; centre=${centre.key}(\\b|$)`).test(`${dry.stdout}\n${dry.stderr}`)) refuse('dry-run', `catch-up: the dry run did not pass (${stopName(dry.stderr)}); nothing was written`);
     ctx.io.log(`DRY   ${centre.key}: DRYRUN_OK all ${wrapper.version} guards passed`);
@@ -482,7 +486,8 @@ select (select count(*) from auth.users) || ':' || (select count(*) from public.
     const apply = t.db.run(renderWrapper(wrapper.apply, centre.key));
     if (apply.status !== 0) refuse('step-failed', `catch-up: the apply failed (${stopName(apply.stderr)})`);
     const after = observeDatabase(t.db);
-    if (after.ceiling !== post.ceiling || digestDifferences(after.digests, post.digests, { allowKnown: knownAllowed(centre) }).length) refuse('catch-up-post', 'after the apply the centre is not the clean build at the new ceiling (report it)');
+    const postCmp = compareDigests(after.digests, post.digests, { allowKnown: knownAllowed(centre) });
+    if (after.ceiling !== post.ceiling || postCmp.drift.length || postCmp.known !== preCmp.known) refuse('catch-up-post', 'after the apply the centre is not the clean build at the new ceiling (report it)');
     ctx.io.log(`DONE  ${centre.key}: caught up to ${post.ceiling}; nine digests equal the clean build; the set-up continues`);
     return 0;
   },

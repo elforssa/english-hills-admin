@@ -33,7 +33,7 @@ import { main as newMain, defaultNewTransports, fleetCeiling, LOCAL_STEPS, newCe
 import { BUSINESS_TABLES, NOT_BUSINESS_TABLES, runCancelled, factsSql } from './centres/proof.mjs';
 import { main as repairMain } from './centres/repair.mjs';
 import { functionSource } from './centres/update.mjs';
-import { digestSelects, MIGRATIONS_DIR, observeDatabase, referenceFromStack, stateRecordFrom } from './centres/status.mjs';
+import { checkCentre, digestSelects, MIGRATIONS_DIR, observeDatabase, referenceFromStack, stateRecordFrom } from './centres/status.mjs';
 import { build, chain, readMark, referenceDigests, runSecretSql, stepNames } from './centres/steps/database.mjs';
 import { checkHosting, technicalAddress } from './centres/steps/hosting.mjs';
 import { authSettingsBody, localFunctionUrl, newPlatformTransport, platformTargetCheck, siteUrl } from './centres/steps/platform.mjs';
@@ -1223,6 +1223,116 @@ await test('hosting-expectations-parity: reference-settings.json and status.mjs 
   assert.ok(text.includes(`t !== '${reference.hosting.environment}'`), 'settings for Production only');
   assert.deepEqual(strings(list('CRM_SCHEDULERS')), reference.proof.crm_schedulers, 'the CRM scheduler addresses');
 });
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Flow E — a client on a platform that grants TRUNCATE on three storage tables (2026-12-27)
+// ═════════════════════════════════════════════════════════════════════════════
+// 077 then creates the three storage guards in the centre (lib/known-differences.mjs, any kind). The clean
+// build here holds them only if the reference stack's own platform grants it too (GitHub Verify's image
+// does, a local image of 2026-12-27 does not): either way the build, its resumption before and after 077,
+// the catch-up, the proof and the seal pass, the seal's state record holds the digest as read, and a
+// guard lost after it is a drift. The grants are given on the subject before the build, as such a platform
+// would; the subject is reset at the end.
+{
+  const GRANTED = ['buckets', 'buckets_analytics', 'objects'];
+  // The storage tables belong to the platform's storage role: a grant by postgres on one it may not grant
+  // on is a warning, not an error, so the platform's form is given as supabase_admin and then read back.
+  const subPort = String(resolveLocal(parseTarget(SUB), { env }).dbPort);
+  const superuser = sql => {
+    const r = spawnSync('psql', ['-X', '-qAt', '-h', '127.0.0.1', '-p', subPort, '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8', env: { ...process.env, PGPASSWORD: 'postgres', PGOPTIONS: '' } });
+    assert.equal(r.status, 0, r.stderr);
+    return String(r.stdout).trim();
+  };
+  const grantStorage = () => {
+    superuser(GRANTED.map(t => `grant truncate on storage.${t} to authenticated;`).join('\n'));
+    assert.equal(superuser(`select count(*) from unnest(array['buckets', 'buckets_analytics', 'objects']) t where has_table_privilege('authenticated', format('storage.%I', t), 'TRUNCATE')`), '3', 'the three grants are held');
+  };
+  const isGuard = k => /^storage\.[a-z_]+\.receptionist_no_truncate$/.test(k);
+  const guardKeys = () => observeDatabase(sub).digests.triggers.keys.filter(isGuard);
+  const refHolds = pre.digests.triggers.keys.some(isGuard);
+  const I077 = FILES.findIndex(f => f.version === '077');
+  assert.ok(I077 > 0, 'migration 077 is in the chain');
+  const killAfter = async count => {
+    let n = 0;
+    const killer = { ...sub, read: sub.read, run(text) { if (++n > count) throw new Error('KILLED'); return sub.run(text); } };
+    await assert.rejects(build({ db: killer, files: FILES, ...QUIET, referenceAt: refAt, ceiling: CEILING, allowKnown: true }), /KILLED/);
+    assert.equal(observeDatabase(sub).ledger.length, count);
+  };
+  const knownLog = r => r.logs.some(l => /^KNOWN c03: digest triggers holds the three storage TRUNCATE guards of migration 077/.test(l));
+  console.log(`Flow E: the clean build ${refHolds ? 'holds' : 'does not hold'} the three storage guards (its platform's form)`);
+  setRegister([line()]); dropState('c03');
+  await test('granting-build-before-077: stopped before 077 (no guard on either side), resumed; from 077 the three are there, accepted on its own line', async () => {
+    blank(); grantStorage();
+    await killAfter(I077);
+    assert.deepEqual(guardKeys(), [], 'no guard before 077');
+    const r = await run(['build', '--reference', REF]);
+    ok(r);
+    assert.match(r.logs.join('\n'), new RegExp(`resumes after ${FILES[I077 - 1].version}`));
+    assert.equal(guardKeys().length, 3, 'the three guards, created by 077');
+    assert.equal(knownLog(r), !refHolds, 'the KNOWN line exactly when the clean build lacks them');
+  });
+  await test('granting-build-after-077: stopped after 077 with the three, resumed (the comparison at that ceiling takes the rule); two of three refused', async () => {
+    blank(); grantStorage();
+    await killAfter(I077 + 3);
+    assert.equal(guardKeys().length, 3);
+    superuser('drop trigger receptionist_no_truncate on storage.objects;');
+    await refusedBy(() => build({ db: sub, files: FILES, ...QUIET, referenceAt: refAt, ceiling: CEILING, allowKnown: true }), 'blank-resume-digests');
+    assert.equal(observeDatabase(sub).ledger.length, I077 + 3, 'nothing applied');
+    superuser('create trigger receptionist_no_truncate before truncate on storage.objects for each statement execute function role_security.block_receptionist_truncate();');
+    const r = await run(['build', '--reference', REF]);
+    ok(r);
+    assert.match(r.logs.join('\n'), new RegExp(`resumes after ${FILES[I077 + 2].version}`));
+    assert.equal(knownLog(r), !refHolds);
+    assert.equal(guardKeys().length, 3);
+  });
+  await test('granting-catch-up: open, operator, the catch-up to the synthetic release with the three kept, the set-up continues', async () => {
+    ok(await run(['open', ...sheetArg()]));
+    ok(await run(['operator', ...sheetArg()]));
+    phase.fleet = NEXT;
+    setFleet(NEXT);
+    const cu = await run(['catch-up', '--approval', catchUpApproval()], C);
+    ok(cu);
+    assert.equal(knownLog(cu), !refHolds, 'the catch-up names the known difference when it is one');
+    assert.equal(observeDatabase(sub).ceiling, NEXT);
+    assert.equal(guardKeys().length, 3, 'kept by the catch-up');
+    ok(await run(['function', ...sheetArg()], C));
+  });
+  phase.fleet = undefined;
+  setFleet();
+  // The proof compares the ledger with the repository file by file: it runs on a centre at the repository's
+  // own ceiling, built again on the granting platform.
+  await test('granting-proof-seal: built again, the steps, the proof and the seal; the record holds the three; a guard disabled after it is a drift', async () => {
+    blank(); grantStorage();
+    ok(await run(['build', '--reference', REF]));
+    assert.equal(guardKeys().length, 3);
+    for (const cmd of ['open', 'operator', 'function']) ok(await run([cmd, ...sheetArg()]));
+    addAccount('directeur');
+    for (const cmd of ['account', 'handover']) ok(await run([cmd, ...sheetArg()]));
+    const proof = await run(['proof', ...sheetArg()]);
+    ok(proof);
+    assert.equal(proof.logs.some(l => /nine digests equal a clean build at \d+, apart from the known difference: digest triggers holds the three storage TRUNCATE guards/.test(l)), !refHolds, proof.logs.join(' / '));
+    ok(await run(['seal', ...sheetArg()]));
+    assert.deepEqual(markSteps(), LOCAL_STEPS);
+    const record = readState(STATE, 'c03');
+    assert.equal(record.step, 'new:N13');
+    const read = observeDatabase(sub).digests.triggers;
+    assert.deepEqual([record.digests.triggers.count, record.digests.triggers.md5], [read.count, read.md5], 'the state record holds the digest as read');
+    assert.equal(record.digests.triggers.count, pre.digests.triggers.count + (refHolds ? 0 : 3), 'with the three');
+    const centre = { ...line(), state: 'live' };
+    const r0 = await checkCentre(centre, { db: sub, reference: pre, expectedCeiling: CEILING, state: record });
+    assert.deepEqual(r0.drift, [], r0.drift.join(' / '));
+    assert.equal(r0.known.length, refHolds ? 0 : 1);
+    superuser('alter table storage.objects disable trigger receptionist_no_truncate;');
+    try {
+      const r1 = await checkCentre(centre, { db: sub, reference: pre, expectedCeiling: CEILING, state: record });
+      assert.ok(r1.drift.includes('digest triggers differs from the state record'), r1.drift.join(' / '));
+      assert.ok(r1.drift.some(d => /^authenticated holds TRUNCATE on storage\.objects and no enabled receptionist_no_truncate trigger guards it/.test(d)), r1.drift.join(' / '));
+    } finally { superuser('alter table storage.objects enable trigger receptionist_no_truncate;'); }
+  });
+  dropState('c03');
+  setRegister([line()]);
+  blank();
+}
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 rmSync(PRIV, { recursive: true, force: true });

@@ -12,8 +12,8 @@
 //   hosting    with the centre's hosting token: Ready on the commit, Production only, no preview
 // Not proven, and said so: the two e-mail keys and the delivery of the access e-mail (risk 7).
 import { CentresRefusal, refuse } from './lib/register.mjs';
-import { knownAllowed } from './lib/known-differences.mjs';
-import { digestDifferences, ledgerDifferences, observeDatabase, repoMigrations } from './status.mjs';
+import { knownAllowed, knownLine } from './lib/known-differences.mjs';
+import { compareDigests, ledgerDifferences, observeDatabase, repoMigrations } from './status.mjs';
 import { checkHosting, showsName, wholeDomainCookies } from './steps/hosting.mjs';
 import { authSettingsBody } from './steps/platform.mjs';
 import { homeSeed } from './steps/sheet.mjs';
@@ -213,8 +213,9 @@ export async function runProof({ centre, t, sheet, sheetSha256, reference, ceili
   const ld = ledgerDifferences(o.ledger, ceiling);
   const whole = new Set(repoMigrations().map(m => `${m.version}:${m.md5}`));
   line(ld.length === 0 && o.ledger.every(r => whole.has(`${r.version}:${r.md5}`)), `ledger 001–${ceiling} equals the repository file by file${ld.length ? ` (${ld[0]})` : ''}`);
-  const dd = digestDifferences(o.digests, digests, { allowKnown: knownAllowed(centre) });
-  line(dd.length === 0, `nine digests equal a clean build at ${ceiling}${dd.length ? ` (${dd[0]})` : ''}`);
+  const cd = compareDigests(o.digests, digests, { allowKnown: knownAllowed(centre) });
+  const dd = cd.drift;
+  line(dd.length === 0, `nine digests equal a clean build at ${ceiling}${dd.length ? ` (${dd[0]})` : cd.known ? `, apart from the known difference: ${knownLine()}` : ''}`);
   // Database: facts
   const local = !t.platform;
   // The facts decrypt two vault entries: the one read the read-only form cannot serve (transport.mjs).

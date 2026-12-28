@@ -20,7 +20,7 @@
 //      interface's typed form (the column type as psql describes it: a boolean, a number, a json object);
 //      the tools' reads and `centres new check` give the same decisions as through psql
 //   R6 the known trigger difference (lib/known-differences.mjs) on a real catalogue: the three storage
-//      guards created exactly as 077 does are recognised for home only; the wrapper's R2_PRE_DIGEST and
+//      guards created exactly as 077 does are recognised on home, client and demo, refused for an unknown kind; the wrapper's R2_PRE_DIGEST and
 //      R2_POST_DIGEST accept them and refuse a release that drops, disables or adds them, or two of three;
 //      a loss after the state record is a drift; a table where authenticated holds TRUNCATE unguarded too
 //
@@ -234,7 +234,7 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
   // ── R6 ──
   // A fresh stack's platform may or may not grant TRUNCATE on storage tables to authenticated (CI's image does,
   // and 077 then creates the three guards in the clean build; a local image of 2026-12-27 does not). The case
-  // tested is the home centre's: a clean build without them. Drop them here if present; put back at the end.
+  // tested is a clean build without them, the three then added as on a granting platform. Drop them here if present; put back at the end.
   const GUARDS = ['buckets', 'buckets_analytics', 'objects'];
   const create = t => `create trigger receptionist_no_truncate before truncate on storage.${t} for each statement execute function role_security.block_receptionist_truncate();`;
   const drop = t => `drop trigger receptionist_no_truncate on storage.${t};`;
@@ -251,7 +251,8 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
   try {
   const reference = referenceFromStack(`local:${id}`, { env });
   assert.ok(Array.isArray(reference.digests.triggers.entries) && reference.digests.triggers.entries.length === reference.digests.triggers.count, 'the clean build\'s digests file holds the trigger entries');
-  const HOME = { key: 'home', kind: 'home', state: 'live' }, CLIENT = { key: 'c03', kind: 'client', state: 'live' };
+  const HOME = { key: 'home', kind: 'home', state: 'live' }, CLIENT = { key: 'c03', kind: 'client', state: 'live' }, DEMO = { key: 'demo', kind: 'demo', state: 'live' };
+  const UNKNOWN = { key: 'x01', kind: 'partner', state: 'live' };
   const digestDrift = async (centre, state) => (await checkCentre(centre, { db: local, reference, expectedCeiling: reference.ceiling, state })).drift.filter(d => !/^the mark /.test(d));
   assert.deepEqual(await digestDrift(HOME), [], 'the clean build equals itself');
   // The wrapper's two blocks, as the wrapper renders them, in one transaction always rolled back.
@@ -267,24 +268,30 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
     const observed = observeDatabase(local);
     assert.deepEqual(KNOWN_LINES.filter(l => observed.digests.triggers.entries.includes(l)), KNOWN_LINES, 'the three, created as 077 does, are exactly the rule\'s entries');
     assert.deepEqual(compareDigests(observed.digests, reference.digests, { allowKnown: true }), { drift: [], known: true });
-    assert.deepEqual(await digestDrift(HOME), []);
-    const client = await digestDrift(CLIENT);
-    assert.equal(client.length, 1);
-    assert.match(client[0], /accepted only for the home centre$/);
+    for (const centre of [HOME, CLIENT, DEMO]) {
+      const r = await checkCentre(centre, { db: local, reference, expectedCeiling: reference.ceiling, state: undefined });
+      assert.deepEqual(r.drift.filter(d => !/^the mark /.test(d)), [], `${centre.kind}: the three accepted`);
+      assert.equal(r.known.length, 1, `${centre.kind}: on its own line`);
+    }
+    const unknown = await digestDrift(UNKNOWN);
+    assert.equal(unknown.length, 1);
+    assert.match(unknown[0], /accepted only for a centre of a known kind \(home, demo, client\)$/);
     passes(tx(block('R2_PRE_DIGEST'), block('R2_POST_DIGEST')));
     stops(tx(block('R2_PRE_DIGEST'), drop('objects'), block('R2_POST_DIGEST')), 'R2_POST_DIGEST');
     stops(tx(block('R2_PRE_DIGEST'), GUARDS.map(drop).join('\n'), block('R2_POST_DIGEST')), 'R2_POST_DIGEST', 'the known difference is not in the form it had before');
     stops(tx(block('R2_PRE_DIGEST'), 'alter table storage.objects disable trigger receptionist_no_truncate;', block('R2_POST_DIGEST')), 'R2_POST_DIGEST');
     stops(tx(block('R2_PRE_DIGEST'), 'create trigger centres_extra before truncate on public.app_config for each statement execute function role_security.block_receptionist_truncate();', block('R2_POST_DIGEST')), 'R2_POST_DIGEST');
     stops(tx(drop('buckets'), block('R2_PRE_DIGEST')), 'R2_PRE_DIGEST');
-    // A state record taken with the three, then one lost: a drift against the record.
+    // A state record taken with the three, then one lost: a drift against the record, on every kind.
     const record = stateRecordFrom(HOME, observed, 'baseline', 'a'.repeat(40));
     assert.deepEqual(stateDifferences(record, observeDatabase(local)), []);
     admin(drop('buckets_analytics'));
-    const partial = await digestDrift(HOME, record);
-    assert.equal(partial.length, 2);
-    assert.match(partial[0], /^digest triggers differs from the clean build: .* 2 of the three storage TRUNCATE guards present, 2 exact/);
-    assert.equal(partial[1], 'digest triggers differs from the state record');
+    for (const centre of [HOME, CLIENT, DEMO]) {
+      const partial = await digestDrift(centre, stateRecordFrom(centre, observed, 'baseline', 'a'.repeat(40)));
+      assert.equal(partial.length, 2, centre.kind);
+      assert.match(partial[0], /^digest triggers differs from the clean build: .* 2 of the three storage TRUNCATE guards present, 2 exact/);
+      assert.equal(partial[1], 'digest triggers differs from the state record');
+    }
     admin(create('buckets_analytics'));
     // authenticated holding TRUNCATE on a storage table: guarded (no difference), unguarded (a difference).
     admin('grant truncate on storage.objects to authenticated; grant truncate on storage.migrations to authenticated;'); // none held here (revoked above)
@@ -300,6 +307,6 @@ select json_build_object('counter', (select last_value from public.receipt_numbe
   }
   assert.deepEqual(observeDatabase(local).digests, viaLocal.digests, 'the platform\'s form is back');
   console.log(`PASS R6 (this stack's platform: ${platformForm.guards.length} storage guards, ${platformForm.grants.length} storage TRUNCATE grants to authenticated; the case is tested without them)`);
-  console.log('PASS R6 the known trigger difference on a real catalogue: home only; the wrapper refuses a release that drops, disables or adds the guards, or two of three; a loss after the record and an unguarded table are drifts');
+  console.log('PASS R6 the known trigger difference on a real catalogue: home, client and demo, an unknown kind refused; the wrapper refuses a release that drops, disables or adds the guards, or two of three; a loss after the record and an unguarded table are drifts');
   console.log('test-centres-read-role-local: all passed');
 } finally { stop(); }

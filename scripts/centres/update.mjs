@@ -348,6 +348,8 @@ async function fleetCheck(loaded, { dir, makeTransports, io, reference, expected
     for (const line of r.drift) io.log(`DRIFT ${centre.key}: ${line}`);
     if (r.drift.length) drifted++;
     else io.log(`OK    ${centre.key}: ${label}`);
+    // The known difference is never silent (lib/known-differences.mjs): its own line, as status prints it.
+    if (!r.drift.length) for (const line of r.known) io.log(`KNOWN ${centre.key}: ${line}`);
   }
   for (const key of loaded.setupAside) io.log(`ASIDE ${key}: being set up; left aside by this release (it catches up before its handover)`);
   return drifted;

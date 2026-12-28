@@ -141,32 +141,45 @@ reading.
 
 ### The known difference (2026-12-27)
 
-The owner, 2026-12-27: « Accept exactly these three rules as a known difference, and still stop for anything
-else. » Migration 077 creates `receptionist_no_truncate` on every table of `public` and `storage` on which
-`authenticated` holds TRUNCATE. The home centre's platform granted that on three storage tables when it
-received 077. Whether a fresh local stack's platform grants it depends on its image: the operator's local
-image of 2026-12-27 grants it on none (a clean build has no trigger on `storage`), Verify's fresh stack of the
-same day grants it, and there 077 creates the three in the clean build. Against a clean build that holds them,
-the home centre simply equals it (no `KNOWN` line), and a client built there gets them too.
+Two decisions of 2026-12-27 (OWNER_DECISIONS, item 4 and its follow-up). First, asked by the coordinator to
+accept exactly these three rules as a known difference on the home centre and still stop for anything else,
+the owner answered « Yes, start it ». Then, asked « Accept the three storage rules on new centres too, and
+start that fix? », the owner answered « Yes, start it ». Migration 077 creates `receptionist_no_truncate` on
+every table of `public` and `storage` on which `authenticated` holds TRUNCATE. Whether a platform grants that
+on storage depends on the platform: the hosted platform did when the home centre received 077, the
+operator's local image of 2026-12-27 grants it on none (a clean build has no trigger on `storage`), Verify's
+fresh stack of the same day grants it on three tables, and there 077 creates the three in the clean build. A
+centre built on a granting platform therefore holds the three from 077 on, whatever its kind. Against a
+clean build that holds them, such a centre simply equals it (no `KNOWN` line).
 `lib/known-differences.mjs` holds the one rule, and every comparison with a clean build takes it from there:
 
-- accepted only for the centre of kind `home`, and only whole: the trigger digest holds exactly the three
-  entries `storage.buckets`, `storage.buckets_analytics` and `storage.objects` . `receptionist_no_truncate`,
-  each `BEFORE TRUNCATE … FOR EACH STATEMENT EXECUTE FUNCTION role_security.block_receptionist_truncate()`,
-  enabled, and the rest of that digest equals the clean build;
-- reported on its own line (`KNOWN home: …`), never silently;
-- anything else stays a difference: another trigger, one of the three disabled or altered, only one or two
-  of them, a difference in another digest, the three on a client or the demonstration centre;
+- accepted for a centre of any kind the register knows (`home`, `demo`, `client`; a missing or unknown kind
+  is refused), and only whole: the trigger digest holds exactly the three entries `storage.buckets`,
+  `storage.buckets_analytics` and `storage.objects` . `receptionist_no_truncate`, each
+  `BEFORE TRUNCATE … FOR EACH STATEMENT EXECUTE FUNCTION role_security.block_receptionist_truncate()`,
+  enabled, and the rest of that digest equals the clean build; a centre without them equals the clean build;
+- reported on its own line (`KNOWN <key>: …`), never silently: `status`, `baseline`, `centres update` U0,
+  U4 and U7, the build of `centres new` (at the ceiling and at a resumption), its catch-up and its proof;
+- anything else stays a difference, on every kind: another trigger, a fourth table, one of the three
+  disabled or altered, only one or two of them, a difference in another digest;
 - a release keeps the form a centre had before it: the wrapper records it in R2_PRE_DIGEST and R2_POST_DIGEST
-  refuses another; update compares the same way before and after the apply;
-- after a state record exists, it holds the three: losing one is a drift against the record;
+  refuses another; `centres update` compares the same way before and after the apply, and `centres new`'s
+  catch-up refuses a form after that is not the form before;
+- in a build, the three appear only from 077: a build stopped before 077 is compared without them on both
+  sides, one stopped after 077 takes the rule;
+- after a state record exists (baseline, seal, update), it holds the digest as read: losing, disabling or
+  changing one of the three is a drift against the record, on every kind;
 - a table of `public` or `storage` on which `authenticated` holds TRUNCATE with no enabled guard is a drift
   (« authenticated holds TRUNCATE on … »), on every centre.
 
+The rule accepts these three tables only. A hosted platform that granted TRUNCATE on another storage table
+would get a fourth guard from 077, and every comparison would then stop: that case is reported, never
+accepted by widening the rule.
+
 The trigger digest prints its entries since 2026-12-27 (count, MD5 and identities unchanged): a digests file
-taken earlier still serves `status`, `baseline`, the wrapper and the build; only the completion of a home
-centre's apply that stopped before its state record needs a pre-image file taken since (`reference-entries`
-otherwise).
+taken earlier still serves `status`, `baseline`, the wrapper and the build; only the completion of an apply
+that stopped before its state record, on a centre holding the three, needs a pre-image file taken since
+(`reference-entries` otherwise).
 
 ### What the nine digests cover
 
@@ -333,7 +346,7 @@ Every read of the tools through the hosted read path, run as `supabase_read_only
 `postgres` (the nine digests, the mark, the ledger, the jobs and the rest), also under an empty search path;
 the proof's facts are refused loudly by that role and equal through the vault form; a role that would hide
 rows is stopped before any read; typed answers backed by the stack give the same decisions (R5); the three
-guards created as 077 does are recognised for home only, and the wrapper's digest blocks refuse a release that
+guards created as 077 does are recognised on home, client and demo (refused for an unknown kind), and the wrapper's digest blocks refuse a release that
 drops, disables or adds them (R6). About half a minute.
 
 ```bash
