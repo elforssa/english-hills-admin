@@ -112,7 +112,7 @@ try {
 
   // Plan CRF-r2: no add-on, so the « online » switch is off: no « Cours en ligne » in the menu, and the
   // page sends the director back to the dashboard.
-  assert.equal(sql("select available || ':' || enabled from public.center_modules where module_key = 'online';"), 'f:f', 'the « online » switch is off');
+  assert.equal(sql("select available || ':' || enabled from public.center_modules where module_key = 'online';"), 'false:false', 'the « online » switch is off');
   assert.ok(!(await page.locator('nav').allInnerTexts()).join('\n').includes('Cours en ligne'), 'no « Cours en ligne » in the menu');
   await page.goto(`${app}/online`);
   await page.waitForURL(url => url.pathname === '/dashboard');
