@@ -86,7 +86,8 @@ export function guideFacts({ modules, lists, receipt } = {}) {
 }
 
 /** Before any source is read: every module closed, no list, no prefix. */
-export const LOADING_FACTS = guideFacts({ modules: null, lists: { status: 'loading' }, receipt: { status: 'loading' } });
+const loadingLists = Object.freeze({ status: 'loading' });
+export const LOADING_FACTS = guideFacts({ modules: null, lists: loadingLists, receipt: { status: 'loading' } });
 
 // ── Sentences ───────────────────────────────────────────────────────────────
 
