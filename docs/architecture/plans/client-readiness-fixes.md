@@ -1,4 +1,4 @@
-> **Status: PROPOSED, ARCHITECTURE ONLY — not approved, not implemented.** Revision **CRF-r2** (2026-12-28): CRF-r1 at head `9abcf21df296a44ce871718c2fe6905d6ed97593` was independently reviewed CHANGES REQUIRED with no blocking finding (I1, I2, N1, N2, one test gap); this revision applies them ([what changed](#what-changed-in-crf-r2)). No decision or recommendation moved. Owner: Maroine. Risk tier: **3** (page access for every role, a migration on Production and on every centre, a uniqueness rule on a table that the teacher sign-in link relies on, release tooling). Baseline: `origin/main` `ddf875820b9907db10f9507fb9561d872370a04c` (PR #277), latest migration **150** on `main`; next free number **151** (re-verify at implementation). Architecture only: no application file, no migration file, no script and no Production or hosted access were made for this plan. Planned, implemented, merged, deployed and Production-verified are distinct states.
+> **Status: APPROVED, ARCHITECTURE ONLY — not implemented** (Maroine, 2026-12-28, at head `92ff89569a0f344e8c610f2e7b4b5572c96b3cb2`, in the owner's words « Approve as recommended », D1–D5 = A; see the [approval record](#approval-record)). *(Not approved: the backup, the release of migration 151 and any merge.)* Revision **CRF-r2** (2026-12-28): CRF-r1 at head `9abcf21df296a44ce871718c2fe6905d6ed97593` was independently reviewed CHANGES REQUIRED with no blocking finding (I1, I2, N1, N2, one test gap); this revision applies them ([what changed](#what-changed-in-crf-r2)). No decision or recommendation moved. It was re-reviewed READY FOR FINAL REVIEW with four notes, written in as [clarifications](#clarifications-bound-at-approval). Owner: Maroine. Risk tier: **3** (page access for every role, a migration on Production and on every centre, a uniqueness rule on a table that the teacher sign-in link relies on, release tooling). Baseline: `origin/main` `ddf875820b9907db10f9507fb9561d872370a04c` (PR #277), latest migration **150** on `main`; next free number **151** (re-verify at implementation). Architecture only: no application file, no migration file, no script and no Production or hosted access were made for this plan. Planned, implemented, merged, deployed and Production-verified are distinct states.
 
 # Owner summary
 
@@ -199,14 +199,14 @@ File `supabase/migrations/151_online_switch_teacher_email.sql` (number and name 
 **It stops before any change (SQLSTATE `55000`) unless all of these hold:**
 
 1. `center_modules` holds exactly the eight known names, none is `online`, and its check has the expected definition.
-2. Exactly two programmes carry the system role `online`, and they are both offered or both retired.
+2. Exactly two programmes carry the system role `online`, and they are both offered or both retired. **« Offered » means `programmes.active` is true and « retired » that it is false, here and everywhere in this plan** (the column the « new center » script writes for R12). Never `crm_selectable` (« Proposé aux prospects »), which the director can change on an online line.
 3. `teachers_email_key` is the unique rule on `teachers(email)`; `teachers_active_email_normalized` exists; no object is named `teachers_email_reserved`.
 4. No real address (lower case, without outer spaces, not empty) is carried by more than one teacher record, archived ones included.
 
 **Changes, in order:**
 
 1. `center_modules_module_key_check` is dropped and re-created under the same name with nine names (the eight, and `online`).
-2. One row is inserted: `online`, with `available` and `enabled` both true when the two online programmes are offered, both false when they are retired; `updated_by` empty.
+2. One row is inserted: `online`, with `available` and `enabled` both true when the two online programmes are offered (`programmes.active`), both false when they are retired; `updated_by` empty.
 3. `teachers_email_key` is dropped. A unique index `teachers_email_reserved` is created on `lower(btrim(email))` for rows where the address is not empty, archived rows included, with a comment naming this plan.
 
 **Unchanged:** every function (`get_module_switches`, `set_module_switch` and `module_security.is_on` handle any row), every rule, every trigger, every permission, `teachers_active_email_normalized`, the `not null` on the column, the check `teachers_email_normalized`, every existing row. **Privileges:** none granted, none revoked; the new index and the re-created check inherit their table's.
@@ -221,6 +221,7 @@ All in shared files; the list is closed ([manifest](#module-manifest)).
 
 - **Registry (`src/lib/modules.mjs`):** a ninth entry, last in the list: key `online`, label « Cours en ligne », description « La page Cours en ligne, les cours en ligne des espaces enseignant, parent et élève, et la salle de cours. Les cours, les séances et leurs données sont conservés. », routes `/online`, `/teacher-portal/online`, `/parent-portal/online`, `/student-portal/online`, no role of its own.
 - **A path may now belong to two modules.** `/teacher-portal/online` belongs to teacher accounts and to online. `isPathClosed` becomes « **any** module that owns the path is off ». `moduleForPath` keeps returning the first owner, so `/teacher-portal/online` still answers teacher accounts; but `/online` and `/online/room/<id>`, which belong to no module today, now answer `online`, and the test that says otherwise changes ([expected values](#test-strategy)). This is the only change of logic.
+- **Two more callers of `isPathClosed`,** which follow the new rule through the import with no edit of their own: `loginDestination` in `src/lib/roleAccess.mjs` (a requested online page becomes the role's home at sign-in when the switch is off; the file itself is not edited and its pinned online entries keep their values), and the quick links of the dashboard (`src/app/(admin)/dashboard/page.jsx`; none points to an online page today).
 - **Menu, server gate, browser gate:** no change expected; they already ask `isPathClosed`. A closed path goes to the person's home page (`/dashboard`, `/crm/leads`, the portal), as for the other modules. The lesson room `/online/room/<id>` is under `/online` and closes with it for every role.
 - **Links in shared pages:** the « Cours en ligne » / « Mes cours en ligne » link of the three portal home pages, and the two links to `/online/<id>` on the groups page, are drawn only when the switch is on, through the same check the portals already use for their tabs.
 - **Settings card:** no code change; it draws the ninth line from the registry (D1 = A). Under D1 = B the registry entry carries a mark and the card leaves that line out.
@@ -230,7 +231,7 @@ All in shared files; the list is closed ([manifest](#module-manifest)).
 
 ## Application — the teacher form
 
-- **Message.** For a save refused as a duplicate (`23505`) on the teachers table, both paths of the form (direction and reception) show: « Cette adresse e-mail est déjà utilisée par un autre enseignant (actif ou archivé). Vérifiez l’adresse ou laissez le champ vide. » Reception's sentence ends at « Vérifiez l’adresse. », since reception must give one. The direction path today shows the wrapper's raw message; the wrapper's `create` and `update` gain an optional « quiet » argument, used by this form only, that skips the wrapper's own toast (it still logs and throws). Every other caller is unchanged.
+- **Message.** Only for a save refused as a duplicate (`23505`) whose error names `teachers_email_reserved` or `teachers_active_email_normalized`, both paths of the form (direction and reception) show: « Cette adresse e-mail est déjà utilisée par un autre enseignant (actif ou archivé). Vérifiez l’adresse ou laissez le champ vide. » Reception's sentence ends at « Vérifiez l’adresse. », since reception must give one. The direction path today shows the wrapper's raw message; the wrapper's `create` and `update` gain an optional « quiet » argument, used by this form only, that skips the wrapper's own toast (it still logs and throws). Every other caller is unchanged. Any other `23505` on the table (for example the record's own identifier, or reception's « already created » answer, which keeps its present handling) shows the general « Enregistrement impossible. Réessayez. », never the address sentence.
 - **The archived case.** The director cannot see archived teachers, so the message says « actif ou archivé ». There is no « un-archive » today; reusing an archived teacher's address needs D2 = B or a later item.
 - **Hint.** Under the e-mail field, for the direction only: « Facultatif. Sans adresse, pas d’invitation ni d’e-mail. »
 
@@ -255,7 +256,7 @@ All in shared files; the list is closed ([manifest](#module-manifest)).
 | `reference-settings.json` | `modules` gains `online` (nine names). `modules_never_on` stays `["crm"]`. `forbidden_prefixes` and `online_programmes` unchanged |
 | `steps/sql.mjs` (N4) | The switch that is turned on is « the sheet's modules, plus `online` when the sheet's `online` is true »; the refusal `NEW_N4_MODULES` compares with the nine names |
 | `proof.mjs` (R1) | The expected value of `online` is the sheet's `online` field; wording « the nine switches » |
-| `status.mjs` | One more read, for a centre whose mark is `live`, with two comparisons against the register line's `online`. **(a) At any ceiling:** the centre's two online programmes are both offered when the register says `online`, both retired otherwise. **(b) Only when the centre's ledger holds 151:** the `available` value of the `online` row equals the register's `online`. A difference is drift. At 150 comparison (b) is not made, so the release's own first step passes; comparison (a) is what stops, before any write, a centre whose programmes and register disagree |
+| `status.mjs` | One more read, for a centre whose mark is `live`, with two comparisons against the register line's `online`. **(a) At any ceiling:** the centre's two online programmes are both offered (`programmes.active` true) when the register says `online`, both retired (`active` false) otherwise. **(b) Only when the centre's ledger holds 151:** the `available` value of the `online` row equals the register's `online`. A difference is drift. At 150 comparison (b) is not made, so the release's own first step passes; comparison (a) is what stops, before any write, a centre whose programmes and register disagree |
 | `README.md` | Wording |
 | **Unchanged** | The sheet's form and its validator (the field `online` exists; the list `modules` does not gain `online`, so the add-on has one place only and **every existing sheet keeps its fingerprint**); the register; `update.mjs`, `repair.mjs`, the wrapper generator, the nine digest queries |
 
@@ -285,7 +286,7 @@ Binding, from [item 4's release rule](new-centre-scripts.md#the-release-rule-for
 | --- | --- | --- | --- |
 | P1 | Ledger ceiling; rows for 151 | 150; 0 | Stop |
 | P2 | Rows in `center_modules`; rows named `online`; the check equals its expected definition (yes / no) | 8; 0; yes | Stop |
-| P3 | Programmes with the system role `online`: total; offered | 2; 0 or 2 | Another total, or 1 offered: stop. The pre-check cannot see the register; the comparison « offered where the register says `online`, retired elsewhere » is made by `centres status` at U0, just before, in `check` and again in `apply` |
+| P3 | Programmes with the system role `online`: total; offered (`active` true) | 2; 0 or 2 | Another total, or 1 offered: stop. The pre-check cannot see the register; the comparison « offered where the register says `online`, retired elsewhere » is made by `centres status` at U0, just before, in `check` and again in `apply` |
 | P4 | Teachers: total; archived; without address and active; without address and archived; with an address made of spaces only | Any (information). The last one tells whether a record exists that reception cannot edit (invariant 6) | — |
 | P5 | Real addresses carried by more than one teacher record, archived included (number of such addresses) | 0 | Stop; owner decision |
 | P6 | Real addresses not stored in normalised form; whether `teachers_email_normalized` is validated (yes / no) | Information | — |
@@ -302,7 +303,7 @@ No name, address or record content is selected.
 | C1 | (same) | Implementation on one pull request; CI with the 150 → 151 rehearsal; independent review launched by the owner. Not merged |
 | C2 | « Approve the pre-checks » | `centres update check`, run from the reviewed commit of the pull request: U0 (each centre at 150, equal to the clean build, its online programmes agreeing with its register line) and P1–P8 on every `live` centre. Reads only |
 | C3 | « Approve the backup » (if D5 = A) | Proved dump of each centre that holds real data |
-| C4 | One approval naming release 151, the migration's fingerprint, the window and the centres by key | `centres update`: local rehearsal (U3); then per centre in the script's order: dry run (`DRYRUN_OK`), apply, post-checks. `apply` runs U0 again first. Post-checks in the wrapper (the same text for every centre): ledger 001–151; nine rows; the `online` row is on exactly when the centre's two online programmes are offered; the eight other rows unchanged; `teachers_email_key` absent, `teachers_email_reserved` present and valid, `teachers_active_email_normalized` unchanged; the digests of every other object unchanged; the anonymous role's picture unchanged. Then U7, where `centres status` compares each centre's `online` row with its register line |
+| C4 | One approval naming release 151, the migration's fingerprint, the window and the centres by key | `centres update`: local rehearsal (U3); then per centre in the script's order: dry run (`DRYRUN_OK`), apply, post-checks. `apply` runs U0 again first. Post-checks in the wrapper (the same text for every centre): ledger 001–151; nine rows; the `online` row is on exactly when the centre's two online programmes are offered (`programmes.active`); the eight other rows unchanged; `teachers_email_key` absent, `teachers_email_reserved` present and valid, `teachers_active_email_normalized` unchanged; the digests of every other object unchanged; the anonymous role's picture unchanged. Then U7, where `centres status` compares each centre's `online` row with its register line |
 | C5 | Same approval as C4 | Merge, **after** U7; deployment Ready per centre (U8) |
 | C6 | — (owner's own look) | English Hills: « Cours en ligne » in every menu as before; the ninth line in the Modules card, on. A centre without the add-on: no entry; `/online` returns to the home page. Any centre: two teachers without address saved |
 | C7 | — | Closeout record in the next pull request that goes to an independent review |
@@ -345,10 +346,11 @@ No step runs during an online lesson or an online test window.
 - `scripts/test-client-fixes-151-upgrade.mjs`: 150 → 151 on the usual fixture and on an empty database; each of the four stops; second apply refused; digests of untouched objects equal; the restore script, including its stop when two teachers without address exist.
 - Registry unit cases: a path with two owners is closed when either is off; look-alike paths (`/onlinex`, `/online-x`, `/teacher-portal/onlinex`).
 - Middleware and browser-gate cases: for each of the six roles, with online off, each online path redirects to the role's home and nothing else changes; with teacher or family accounts off and online on, today's behaviour.
+- `loginDestination`: for each role, with online off, a requested online page (`/online`, the room, the portal's online page) answers the role's home; with online on, today's answers.
 - Menu cases: per role, with online off, no « Cours en ligne »; all on equals today's pinned menu.
 - `centres update check` **with the new tools on centres at 150** (no `online` row anywhere): passes U0 and U1 on the home centre (programmes offered, register `online`) and on a centre without the add-on (programmes retired); stops at U0, nothing written, on a `live` centre whose programmes are offered while its register line says no add-on, and on the reverse; a centre in set-up with its programmes still offered is not reported.
 - `centres`: a new centre has the ninth row off and passes R1; a sheet with `online: true` is still refused; at 151, `centres status` reports drift when the row's `available` differs from the register; a centre one migration behind, with retired programmes, ends with the row off.
-- Browser, on synthetic data: in the new-centre walk-through, no « Cours en ligne » and `/online` returns to the dashboard; as director, two teachers without address saved, and the French message on a taken address.
+- Browser, on synthetic data: in the new-centre walk-through, no « Cours en ligne » and `/online` returns to the dashboard; as director, two teachers without address saved, and the French message on a taken address. Form unit case: the address sentence for a `23505` naming either address index, the general sentence for any other `23505`.
 
 **Existing expected values that must change (each listed in the implementation record):**
 
@@ -412,20 +414,36 @@ The migration deletes and rewrites no row. It replaces two rules, and your writt
 
 # Approval record
 
-Not approved. To be filled at approval: approver and date, the exact reviewed head, the answers D1–D5, and the owner's words.
+**APPROVED, ARCHITECTURE ONLY.** Written by the plan's author on the coordinator's instruction; the owner's words and the review verdict are as the coordinator recorded and relayed them.
+
+- **Approver and date:** Maroine (owner), 2026-12-28.
+- **Revision and exact head:** CRF-r2 at `92ff89569a0f344e8c610f2e7b4b5572c96b3cb2` (Verify run 52287884493 green).
+- **Independent review:** READY FOR FINAL REVIEW on that head, launched by the owner, notes only; after one CHANGES REQUIRED round on CRF-r1 at `9abcf21df296a44ce871718c2fe6905d6ed97593` ([what changed](#what-changed-in-crf-r2)). The four notes are written in as [clarifications](#clarifications-bound-at-approval).
+- **Owner's words:** « Approve as recommended », in answer to « Approve the plan with its five recommended choices? ».
+- **Answers: D1–D5 = A**, each the recommended option: **D1** « Cours en ligne » appears in the Modules card like the eight others; **D2** an archived teacher's address stays reserved; **D3** one migration, one release; **D4** reception still must give an address; **D5** a proved dump before migration 151 of each centre that holds real data.
+- **Scope of the approval:** architecture, the implementation from this plan, and the changes to existing expected test values that the plan [lists](#test-strategy). **Not approved:** the backup (step C3), the release of migration 151 (C2, C4), and any merge, of this pull request or of the implementation; each needs the owner's own explicit yes.
 
 ## IMPLEMENTATION CONTRACT
 
-Written for D1–D5 = A. It is valid only after the owner's approval is recorded above and this pull request is merged; any other answer changes the lines marked with that decision.
+Written for D1–D5 = A, the answers of the [approval record](#approval-record). Implementation starts only after this pull request is merged.
 
 ### Scope
 
 One pull request, Tier 3: migration 151 and its restore script; the registry entry and the « any owner off » rule; the five links; the teacher form's message, hint and the wrapper's « quiet » argument; the `scripts/centres` changes; tests; documentation.
 
+### Clarifications bound at approval
+
+The four notes of the re-review of `92ff8956…` (READY FOR FINAL REVIEW), each checked against the code and binding on the implementation. None changes a decision, a barrier or the release order.
+
+1. **The pull request's title and body** named CRF-r1; corrected to CRF-r2, approved for architecture only, not implemented.
+2. **« Offered / retired » is the column `programmes.active`,** never `crm_selectable`: in guard 2 of the migration, the seed, P3, the wrapper's post-check and comparison (a) of `centres status`.
+3. **`isPathClosed` has five callers:** the middleware, `ProtectedRoute`, the menu, `loginDestination` in `src/lib/roleAccess.mjs` and the dashboard quick links. The last two follow the new rule through the import; `roleAccess.mjs` stays forbidden to edit. A `loginDestination` case with online off is in the tests.
+4. **The address sentence of the teacher form** shows only for a `23505` that names `teachers_email_reserved` or `teachers_active_email_normalized`.
+
 ### Prerequisites
 
 1. `origin/main` freshly fetched; latest migration is 150, none unreleased, 151 free.
-2. The approval record names D1–D5.
+2. The approval record names D1–D5 (done: all A).
 3. On a clean private local database at 150: repeat the catalogue search for readers of the teacher's address and for the names `teachers_email_key`, `teachers_active_email_normalized`, `center_modules_module_key_check`; compare with this plan; record differences.
 4. `export HILLS_LOCAL_STACK=<project_id>` before any database suite; synthetic data only; external e-mail disabled; never the shared stack for a reset.
 
