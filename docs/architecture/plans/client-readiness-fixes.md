@@ -1,4 +1,4 @@
-> **Status: PROPOSED, ARCHITECTURE ONLY — not approved, not implemented.** Revision **CRF-r1** (2026-12-28). Owner: Maroine. Risk tier: **3** (page access for every role, a migration on Production and on every centre, a uniqueness rule on a table that the teacher sign-in link relies on, release tooling). Baseline: `origin/main` `ddf875820b9907db10f9507fb9561d872370a04c` (PR #277), latest migration **150** on `main`; next free number **151** (re-verify at implementation). Architecture only: no application file, no migration file, no script and no Production or hosted access were made for this plan. Planned, implemented, merged, deployed and Production-verified are distinct states.
+> **Status: PROPOSED, ARCHITECTURE ONLY — not approved, not implemented.** Revision **CRF-r2** (2026-12-28): CRF-r1 at head `9abcf21df296a44ce871718c2fe6905d6ed97593` was independently reviewed CHANGES REQUIRED with no blocking finding (I1, I2, N1, N2, one test gap); this revision applies them ([what changed](#what-changed-in-crf-r2)). No decision or recommendation moved. Owner: Maroine. Risk tier: **3** (page access for every role, a migration on Production and on every centre, a uniqueness rule on a table that the teacher sign-in link relies on, release tooling). Baseline: `origin/main` `ddf875820b9907db10f9507fb9561d872370a04c` (PR #277), latest migration **150** on `main`; next free number **151** (re-verify at implementation). Architecture only: no application file, no migration file, no script and no Production or hosted access were made for this plan. Planned, implemented, merged, deployed and Production-verified are distinct states.
 
 # Owner summary
 
@@ -66,6 +66,26 @@
 
 - **Outcome 1.** [Item 3(a)](module-switches.md#owner-decisions-required) decided D8 = A: « no switch for online in this step … To be settled before the first client centre ». [Item 4](new-centre-scripts.md#owner-decisions-required) decided D15 = A (2026-12-23): « a small separate item before the first client … a switch that only hides the menu entry and closes the pages, written in the shared menu and route files, with no change to any online file. The « new center » script then sets it off like the eight others (one more line in R1) ». This plan is that item. On 2026-12-28 the owner answered « yes start the fixes », as the coordinator relayed, after being told that only the menu entry and access to the page would change and that the online classroom and English Hills' online classes stay as they are. His standing rule « Do not touch the online module » stays in force for everything else.
 - **Outcome 2.** New, found on the invented centre. The owner was told that a needed database change would first come to him as a plan. This is that plan.
+
+# What changed in CRF-r2
+
+The independent review of CRF-r1 (launched by the owner, relayed by the coordinator) returned CHANGES REQUIRED. Each point was checked against the code before the text was changed; all four were right.
+
+| Point | Checked against | Answer | Where |
+| --- | --- | --- | --- |
+| **I1** — the new `centres status` comparison would stop release 151 at its own first step | `update.mjs`: `check` and `apply` both run `checkCentre` on every centre with the reference of the ceiling **before** the release. At 150 the `online` row cannot exist, so every centre would have reported drift | Accepted. The comparison of the row applies only to a centre whose ledger holds 151 | [`scripts/centres`](#scriptscentres), steps C2 and C4, tests |
+| **I2** — pre-check P3 cannot compare with the register | `update.mjs`, `runPrechecks`: one read-only file for every centre, the answer is `{"ok", "counts"}`; the register is never in it | Accepted. The comparison moves to `centres status`, on a fact that exists **before** the release: the centre's two online programmes against its register line. It runs at U0, in `check` and again at the start of `apply`, so a disagreement stops before any write, with nothing for the operator to compare by eye. `update.mjs` stays unchanged. Reason for this choice over a named operator step or a change to the pre-check's form: it fails before the write, needs no new mechanism and no human comparison, and sits in the one tools file this plan already changes | Same sections; P3 |
+| **N1** — « existing expectations stand » for `moduleForPath` | `scripts/test-module-parity.mjs`, the list of paths that belong to no module, holds `/online` and `/online/room/x` | Accepted. Sentence corrected; both listed among the expected values that change | [Application](#application---cours-en-ligne-), [tests](#test-strategy) |
+| **N2** — invariant 6 holds only for an empty text | Migration 133: the reception command trims the value it receives and compares it with the stored one, so a teacher stored with spaces only is refused on edit by reception | Accepted. Invariant narrowed; the case is counted in P4 and pinned by a test. It exists today and 151 does not change it | [Invariants](#invariants), P4, tests |
+| **Test gap** — no `centres update check` on a centre at 150 with the new tools | — | Added, with its negative case | [Tests](#test-strategy) |
+
+**The same kind of mistake, searched in the whole plan** (a release step that relies on something that exists only after the release; an existing expected value that would change):
+
+- **Post-check of C4.** It said « the `online` row equals the register line ». The wrapper's probes are one text for every centre and cannot read the register either. Corrected: the probe compares the row with the centre's own programmes; the register comparison is `centres status` at U7.
+- **Acceptance line 4.** It asked that « the previous build's module suites pass against 151 ». The previous build's SQL suite expects eight rows and would fail by design. Corrected to what must be shown: the previous **application** works on 151.
+- **Existing centres tests.** The new status comparison reads the online programmes of every `live` test centre. The stacks of `scripts/test-centres-update-local.mjs` are registered without the add-on (all but `home`) and built clean, with the programmes offered. They would report drift. Added to the expected values that change, with every other centres suite that calls the status check.
+- **A centre in set-up.** Its programmes are still offered until N4. The new comparison therefore applies to a centre whose mark is `live` only. Stated.
+- **The « new center » tools around the release.** Checked, no change needed: the tools on `main` before the merge (eight names) refuse N4 and fail R1 on a database already at 151, and the new tools refuse every step on a centre still at 150 (« not at the fleet's ceiling »). Both are refusals, never a wrong write. Stated under [`scripts/centres`](#scriptscentres).
 
 # Verified current state
 
@@ -200,7 +220,7 @@ File `supabase/migrations/151_online_switch_teacher_email.sql` (number and name 
 All in shared files; the list is closed ([manifest](#module-manifest)).
 
 - **Registry (`src/lib/modules.mjs`):** a ninth entry, last in the list: key `online`, label « Cours en ligne », description « La page Cours en ligne, les cours en ligne des espaces enseignant, parent et élève, et la salle de cours. Les cours, les séances et leurs données sont conservés. », routes `/online`, `/teacher-portal/online`, `/parent-portal/online`, `/student-portal/online`, no role of its own.
-- **A path may now belong to two modules.** `/teacher-portal/online` belongs to teacher accounts and to online. `isPathClosed` becomes « **any** module that owns the path is off ». `moduleForPath` keeps returning the first owner, so its existing expectations stand. This is the only change of logic.
+- **A path may now belong to two modules.** `/teacher-portal/online` belongs to teacher accounts and to online. `isPathClosed` becomes « **any** module that owns the path is off ». `moduleForPath` keeps returning the first owner, so `/teacher-portal/online` still answers teacher accounts; but `/online` and `/online/room/<id>`, which belong to no module today, now answer `online`, and the test that says otherwise changes ([expected values](#test-strategy)). This is the only change of logic.
 - **Menu, server gate, browser gate:** no change expected; they already ask `isPathClosed`. A closed path goes to the person's home page (`/dashboard`, `/crm/leads`, the portal), as for the other modules. The lesson room `/online/room/<id>` is under `/online` and closes with it for every role.
 - **Links in shared pages:** the « Cours en ligne » / « Mes cours en ligne » link of the three portal home pages, and the two links to `/online/<id>` on the groups page, are drawn only when the switch is on, through the same check the portals already use for their tabs.
 - **Settings card:** no code change; it draws the ninth line from the registry (D1 = A). Under D1 = B the registry entry carries a mark and the card leaves that line out.
@@ -235,11 +255,13 @@ All in shared files; the list is closed ([manifest](#module-manifest)).
 | `reference-settings.json` | `modules` gains `online` (nine names). `modules_never_on` stays `["crm"]`. `forbidden_prefixes` and `online_programmes` unchanged |
 | `steps/sql.mjs` (N4) | The switch that is turned on is « the sheet's modules, plus `online` when the sheet's `online` is true »; the refusal `NEW_N4_MODULES` compares with the nine names |
 | `proof.mjs` (R1) | The expected value of `online` is the sheet's `online` field; wording « the nine switches » |
-| `status.mjs` | One more read for a `live` centre: the `available` value of the `online` row must equal the register line's `online`; a difference is drift |
+| `status.mjs` | One more read, for a centre whose mark is `live`, with two comparisons against the register line's `online`. **(a) At any ceiling:** the centre's two online programmes are both offered when the register says `online`, both retired otherwise. **(b) Only when the centre's ledger holds 151:** the `available` value of the `online` row equals the register's `online`. A difference is drift. At 150 comparison (b) is not made, so the release's own first step passes; comparison (a) is what stops, before any write, a centre whose programmes and register disagree |
 | `README.md` | Wording |
 | **Unchanged** | The sheet's form and its validator (the field `online` exists; the list `modules` does not gain `online`, so the add-on has one place only and **every existing sheet keeps its fingerprint**); the register; `update.mjs`, `repair.mjs`, the wrapper generator, the nine digest queries |
 
-**A centre created before this release** needs no step of its own: its two online programmes were retired by the script, so migration 151 inserts its ninth row off; the release's post-check reads it, and `centres status` compares it with the register from then on. **A centre still in set-up** catches up through the release's wrapper, as item 4 describes; if its N4 has not run yet, N4 sets the ninth row with the others. **The demonstration centre and English Hills:** the row is on only where the online programmes are offered, which per the register is English Hills.
+**A centre created before this release** needs no step of its own: its two online programmes were retired by the script, which `centres status` confirms against the register at U0, before the apply; migration 151 then inserts its ninth row off, and `centres status` compares the row with the register from U7 on. **A centre still in set-up** catches up through the release's wrapper, as item 4 describes; if its N4 has not run yet, N4 sets the ninth row with the others. **The demonstration centre and English Hills:** the row is on only where the online programmes are offered, which per the register is English Hills.
+
+**The « new center » tools around the release.** Between a centre's apply and the merge, the tools on `main` still name eight switches: on a database at 151 their N4 refuses and their R1 fails, until the merge. After the merge, the new tools refuse every step on a centre still at 150. Both are refusals; neither writes a wrong value.
 
 # Release
 
@@ -263,8 +285,8 @@ Binding, from [item 4's release rule](new-centre-scripts.md#the-release-rule-for
 | --- | --- | --- | --- |
 | P1 | Ledger ceiling; rows for 151 | 150; 0 | Stop |
 | P2 | Rows in `center_modules`; rows named `online`; the check equals its expected definition (yes / no) | 8; 0; yes | Stop |
-| P3 | Programmes with the system role `online`: total; offered | 2; 2 where the register says `online`, 0 elsewhere | 1 offered, or a disagreement with the register: stop |
-| P4 | Teachers: total; archived; without address and active; without address and archived | Any (information) | — |
+| P3 | Programmes with the system role `online`: total; offered | 2; 0 or 2 | Another total, or 1 offered: stop. The pre-check cannot see the register; the comparison « offered where the register says `online`, retired elsewhere » is made by `centres status` at U0, just before, in `check` and again in `apply` |
+| P4 | Teachers: total; archived; without address and active; without address and archived; with an address made of spaces only | Any (information). The last one tells whether a record exists that reception cannot edit (invariant 6) | — |
 | P5 | Real addresses carried by more than one teacher record, archived included (number of such addresses) | 0 | Stop; owner decision |
 | P6 | Real addresses not stored in normalised form; whether `teachers_email_normalized` is validated (yes / no) | Information | — |
 | P7 | Teacher accounts linked to an archived teacher record | Information, for D2 | — |
@@ -278,9 +300,9 @@ No name, address or record content is selected.
 | --- | --- | --- |
 | C0 | Approval of this plan with D1–D5 answered | — |
 | C1 | (same) | Implementation on one pull request; CI with the 150 → 151 rehearsal; independent review launched by the owner. Not merged |
-| C2 | « Approve the pre-checks » | `centres update check`: U0 and P1–P8 on every `live` centre. Reads only |
+| C2 | « Approve the pre-checks » | `centres update check`, run from the reviewed commit of the pull request: U0 (each centre at 150, equal to the clean build, its online programmes agreeing with its register line) and P1–P8 on every `live` centre. Reads only |
 | C3 | « Approve the backup » (if D5 = A) | Proved dump of each centre that holds real data |
-| C4 | One approval naming release 151, the migration's fingerprint, the window and the centres by key | `centres update`: local rehearsal (U3); then per centre in the script's order: dry run (`DRYRUN_OK`), apply, post-checks. Post-checks: ledger 001–151; nine rows; the `online` row equals the register line; the eight other rows unchanged; `teachers_email_key` absent, `teachers_email_reserved` present and valid, `teachers_active_email_normalized` unchanged; the digests of every other object unchanged; the anonymous role's picture unchanged. Then U7 |
+| C4 | One approval naming release 151, the migration's fingerprint, the window and the centres by key | `centres update`: local rehearsal (U3); then per centre in the script's order: dry run (`DRYRUN_OK`), apply, post-checks. `apply` runs U0 again first. Post-checks in the wrapper (the same text for every centre): ledger 001–151; nine rows; the `online` row is on exactly when the centre's two online programmes are offered; the eight other rows unchanged; `teachers_email_key` absent, `teachers_email_reserved` present and valid, `teachers_active_email_normalized` unchanged; the digests of every other object unchanged; the anonymous role's picture unchanged. Then U7, where `centres status` compares each centre's `online` row with its register line |
 | C5 | Same approval as C4 | Merge, **after** U7; deployment Ready per centre (U8) |
 | C6 | — (owner's own look) | English Hills: « Cours en ligne » in every menu as before; the ninth line in the Modules card, on. A centre without the add-on: no entry; `/online` returns to the home page. Any centre: two teachers without address saved |
 | C7 | — | Closeout record in the next pull request that goes to an independent review |
@@ -311,20 +333,21 @@ No step runs during an online lesson or an online test window.
 3. A switch never widens what a role can reach.
 4. No online file and no online database object changes; the pinned online test passes unchanged.
 5. A real teacher address is carried by at most one teacher record, archived included, compared in lower case without outer spaces.
-6. Any number of teachers may have no address; such a teacher can be edited and archived by direction and reception, and cannot be invited.
+6. Any number of teachers may have no address. Such a teacher cannot be invited, and can be edited and archived by the direction. Reception can edit one whose address is stored as an empty text, which is what both forms save; a record whose address is made of spaces only (possible only by a write outside the forms) is refused on edit by reception, today and after 151.
 7. Migration 151 changes no function, rule, trigger, permission or existing row; the digests of every object other than the two replaced rules and the new row are equal before and after.
-8. Every centre's ninth row equals its register line's `online`.
+8. In every `live` centre at 151, the ninth row's `available` equals the register line's `online`.
 
 # Test strategy
 
 **New:**
 
-- `scripts/test-client-fixes-151.sql`: the nine rows and the check; the seed in three databases (programmes offered → on; retired → off; one of each → the migration's own stop, in the upgrade test); `set_module_switch('online', …)` by the director, refused for others and when not available. Teachers: two and three without address (direct write as director, and edit through the reception command); the same real address refused active/active, active/archived, and in capitals or with spaces; reception's creation without address still refused; invitation of a teacher without address refused (`teacher_mismatch`); an archived teacher's address still refused as a family address.
+- `scripts/test-client-fixes-151.sql`: the nine rows and the check; the seed in three databases (programmes offered → on; retired → off; one of each → the migration's own stop, in the upgrade test); `set_module_switch('online', …)` by the director, refused for others and when not available. Teachers: two and three without address (direct write as director, and edit through the reception command); the same real address refused active/active, active/archived, and in capitals or with spaces; a teacher stored with spaces only is refused on edit by the reception command and accepted for the direction (the existing limit of invariant 6, pinned); reception's creation without address still refused; invitation of a teacher without address refused (`teacher_mismatch`); an archived teacher's address still refused as a family address.
 - `scripts/test-client-fixes-151-upgrade.mjs`: 150 → 151 on the usual fixture and on an empty database; each of the four stops; second apply refused; digests of untouched objects equal; the restore script, including its stop when two teachers without address exist.
 - Registry unit cases: a path with two owners is closed when either is off; look-alike paths (`/onlinex`, `/online-x`, `/teacher-portal/onlinex`).
 - Middleware and browser-gate cases: for each of the six roles, with online off, each online path redirects to the role's home and nothing else changes; with teacher or family accounts off and online on, today's behaviour.
 - Menu cases: per role, with online off, no « Cours en ligne »; all on equals today's pinned menu.
-- `centres`: a new centre has the ninth row off and passes R1; a sheet with `online: true` is still refused; `centres status` reports drift when the row's `available` differs from the register; a centre one migration behind, with retired programmes, ends with the row off.
+- `centres update check` **with the new tools on centres at 150** (no `online` row anywhere): passes U0 and U1 on the home centre (programmes offered, register `online`) and on a centre without the add-on (programmes retired); stops at U0, nothing written, on a `live` centre whose programmes are offered while its register line says no add-on, and on the reverse; a centre in set-up with its programmes still offered is not reported.
+- `centres`: a new centre has the ninth row off and passes R1; a sheet with `online: true` is still refused; at 151, `centres status` reports drift when the row's `available` differs from the register; a centre one migration behind, with retired programmes, ends with the row off.
 - Browser, on synthetic data: in the new-centre walk-through, no « Cours en ligne » and `/online` returns to the dashboard; as director, two teachers without address saved, and the French message on a taken address.
 
 **Existing expected values that must change (each listed in the implementation record):**
@@ -332,10 +355,12 @@ No step runs during an online lesson or an online test window.
 | File | Today | After |
 | --- | --- | --- |
 | `scripts/test-module-parity.mjs` | Reads the check and seed of 146 only; `MODULE_KEYS.length` 8; the eight-name list; `!MODULE_KEYS.includes('online')` (« D8 = A: no online switch »); `isModuleOn(ALL_ON, 'online')` false as « unknown key » | Reads 146 and 151; 9; nine names; `online` is present (D15 = A); another name is used for the unknown key |
+| `scripts/test-module-parity.mjs` | `/online` and `/online/room/x` are in the list of paths that belong to **no** module | Both answer `online`; they leave that list and join the owned paths |
 | `scripts/test-module-switches.sql` | 8 rows and the eight-name array, in four places | 9 |
 | `scripts/test-navigation-components.mjs` | `MODULES.length === 8` | 9 |
 | `scripts/test-email-links.mjs`, `scripts/test-ui-foundation-browser.mjs`, and every other test that answers `get_module_switches` itself | Eight rows | Nine rows, `online` on (otherwise the test's menu would lose « Cours en ligne »). No expectation removed |
 | `scripts/test-centres-new-local.mjs`, `scripts/test-centres-tools.mjs` | « eight switches » | Nine; the `online` row from the sheet's field |
+| `scripts/test-centres-update-local.mjs` and every other centres suite that runs the status check (`test-centres-tools`, `test-centres-known`, `test-centres-read-role-local`, `test-centres-new-local`) | Stacks registered without the add-on are clean builds, with the online programmes offered; fake databases answer the reads of today | Those stacks have their two online programmes retired, as a real centre without the add-on has; the fakes answer the new read. No expectation removed |
 | Upgrade tests that would now also apply 151 | Run to the newest migration | Bounded at their own ceiling, as the 145 test was for 146. No assertion removed |
 
 **Must pass unchanged:** `scripts/test-receptionist-online-pinned.mjs`; the function-classification fixture, the rule manifest and the anonymous-privileges ratchet (151 adds no function, rule or table); `scripts/test-portal-readiness-upgrade.mjs` (it stops at 123; its comment about the old rule is history).
@@ -422,7 +447,7 @@ The eight [invariants](#invariants), each with a test.
 1. Every test of the test strategy passes in CI on the exact head.
 2. Every changed assertion of an existing test is listed with its old and new value and the statement that it does not check less.
 3. The 150 → 151 rehearsal, the four stops and the restore script (with its own stop) pass.
-4. The proof that today's application works on 151: the digests of every object it uses are unchanged apart from the two replaced rules, and the previous build's module and teacher suites pass against a database at 151.
+4. The proof that today's application works on 151: the digests of every object it uses are unchanged apart from the two replaced rules; the previous commit's registry, given nine rows, returns its eight values unchanged; and the previous commit's application build, run against a database at 151 with synthetic data, signs in, draws today's menu and its eight-line Modules card, and saves a teacher. (The previous commit's SQL suite expects eight rows and is not part of this proof.)
 5. The two browser walk-throughs are recorded with synthetic data.
 6. The pre-check file (P1–P8) and the post-check probes are in the pull request, as reads that select counts and yes/no values only.
 
