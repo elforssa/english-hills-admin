@@ -3,6 +3,7 @@
 // Pure rules plus source checks of the screens; the middleware runs unmodified with its Auth
 // dependency replaced, as in scripts/test-middleware-security.mjs. Invented names only; no
 // database, no network.
+import { shellDrift } from './lib/online-room-harness.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { NextRequest, NextResponse } from 'next/server.js';
@@ -206,9 +207,15 @@ const NOW = new Date('2026-12-30T10:00:00Z');
 
   const notice = read('src/components/layout/ModuleOffNotice.jsx');
   assert.match(notice, /isModuleOffQuery\(window\.location\.search\)/);
-  assert.match(notice, /<p>\{MODULE_OFF_MESSAGE\}<\/p>/, 'a fixed sentence');
-  assert.doesNotMatch(notice, /\{[^}]*(search|location\.(href|hash))[^}]*\}\s*</, 'nothing from the address is rendered');
-  assert.match(read('src/app/(admin)/layout.jsx'), /<ModuleOffNotice \/>/);
+  assert.match(notice, /toast\.info\(MODULE_OFF_MESSAGE, \{ id: MODULE_OFF_TOAST_ID,/, 'a fixed sentence, shown once');
+  assert.equal((notice.match(/toast\./g) || []).length, 1, 'one toast, nothing else from the address');
+  assert.doesNotMatch(notice, /toast\.[a-z]+\([^)]*(search|location\.(href|hash))/, 'nothing from the address is displayed');
+  assert.match(notice, /return null;/, 'no box in the page');
+  assert.match(notice, /history\.replaceState\(window\.history\.state, '', window\.location\.pathname\)/, 'the marker is removed');
+  // The admin layout and the boxes around the online room stay as they are (room harness).
+  assert.doesNotMatch(read('src/app/(admin)/layout.jsx'), /ModuleOffNotice/);
+  assert.match(read('src/app/providers.jsx'), /<Toaster[\s\S]*\/>\s*\{\/\*[^*]*\*\/\}\s*<ModuleOffNotice \/>/, 'mounted after the Toaster');
+  assert.deepEqual(shellDrift(), [], 'the room harness still copies the app\'s boxes');
   const guard = read('src/components/ProtectedRoute.jsx');
   assert.doesNotMatch(guard, /MODULE_OFF|module=inactif/, 'the client guard is unchanged');
   console.log('PASS modules off: same home, a fixed marker on the middleware redirect only, a fixed French message, nothing echoed');

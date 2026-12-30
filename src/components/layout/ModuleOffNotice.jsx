@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { X } from 'lucide-react';
+import { toast } from 'sonner';
 import { MODULE_OFF_MESSAGE, isModuleOffQuery } from '@/lib/modules.mjs';
 
 // Walk-through finding 17: after the middleware sent the person from a page of a module that is off
@@ -10,21 +10,22 @@ import { MODULE_OFF_MESSAGE, isModuleOffQuery } from '@/lib/modules.mjs';
 // ProtectedRoute adds no marker, so an in-app navigation to such a page shows no message.
 // Only the exact marker counts; nothing from the address is displayed. The marker is then
 // removed from the address so a reload or a shared link does not repeat the message.
+// The sentence is a toast (mounted in providers.jsx beside the Toaster): it draws no box in
+// the pages, so the admin layout and the boxes around the online room stay as they are.
+export const MODULE_OFF_TOAST_ID = 'module-off';
+
 export default function ModuleOffNotice() {
   const pathname = usePathname();
-  const [shown, setShown] = useState(false);
 
   useEffect(() => {
-    if (!isModuleOffQuery(window.location.search)) return;
-    setShown(true);
+    if (!isModuleOffQuery(window.location.search)) return undefined;
     window.history.replaceState(window.history.state, '', window.location.pathname);
+    // Next tick: the Toaster beside this component subscribes in its own effect.
+    const timer = window.setTimeout(() => {
+      toast.info(MODULE_OFF_MESSAGE, { id: MODULE_OFF_TOAST_ID, duration: 12000, closeButton: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [pathname]);
 
-  if (!shown) return null;
-  return (
-    <div role="status" data-testid="module-off-notice" className="mx-4 mt-4 flex items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 lg:mx-8">
-      <p>{MODULE_OFF_MESSAGE}</p>
-      <button type="button" aria-label="Fermer le message" className="shrink-0 rounded p-1 hover:bg-amber-100" onClick={() => setShown(false)}><X size={14} /></button>
-    </div>
-  );
+  return null;
 }
