@@ -293,6 +293,8 @@ function StudentDetail() {
             ['Date de naissance', student.date_naissance],
             ['Téléphone', student.telephone ? formatPhoneFr(student.telephone) : null],
             ['Email', student.email],
+            // Finding 9: the parent's e-mail entered on the form, already in the row this page reads.
+            ['Email parent', student.parent_email],
             ['Catégorie', ageCategoryLabel(student.age_category, lists)],
             ['Programme du dossier', <ProgrammePill key="programme" sessionType={student.session_type} />],
             ['Origine', originLabel(studentOriginCode(student))],

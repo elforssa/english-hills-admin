@@ -9,7 +9,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 import { receptionistCanAccess, isDirectorAnalyticsPath, isDirectorLifecyclePath, ROLE_HOME, isOnlineRoomPath, familyCanAccess, homeFor } from './lib/roleAccess.mjs';
-import { effectiveModules, isRoleClosed, isPathClosed, NOT_ACTIVATED_PATH, NOT_ACTIVATED_QUERY } from './lib/modules.mjs';
+import { effectiveModules, isRoleClosed, isPathClosed, MODULE_OFF_QUERY, NOT_ACTIVATED_PATH, NOT_ACTIVATED_QUERY } from './lib/modules.mjs';
 
 // Paths that are reachable without a session.
 const PUBLIC_PATHS = new Set([
@@ -167,17 +167,18 @@ export async function middleware(request) {
     return redirect(url);
   }
 
-  const goHome = () => {
+  const goHome = (search = '') => {
     const url = request.nextUrl.clone();
     url.pathname = home;
-    url.search = '';
+    url.search = search;
     return redirect(url);
   };
 
   if (role !== 'director' && (isDirectorAnalyticsPath(pathname) || isDirectorLifecyclePath(pathname))) return goHome();
 
   // After the role rules, a path owned by a module that is off goes home. Only ever closes.
-  const open = () => (isPathClosed(pathname, modules) ? goHome() : response);
+  // The same home, with a fixed marker so it can say why (finding 17); never the old query.
+  const open = () => (isPathClosed(pathname, modules) ? goHome(MODULE_OFF_QUERY) : response);
 
   if (role === 'receptionist') {
     if (receptionistCanAccess(pathname) &&

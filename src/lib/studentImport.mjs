@@ -4,7 +4,8 @@
 // rows that already went in are replays. Any edit to the file changes every id.
 // Pure: the import page holds the state, the node tests exercise these rules.
 import { STUDENT_MESSAGES, categoryFits } from './academic/learnerRules.mjs';
-import { defaultProgramme } from './lists/centreLists.mjs';
+import { ageBandLabel, defaultProgramme } from './lists/centreLists.mjs';
+import { DOSSIER_LABELS } from './ui/presentation.mjs';
 export const IMPORT_NAMESPACE = 'english-hills/student-import/v1';
 export const IDENTICAL_FILE_WARNING = 'Seul un fichier identique est reconnu : si le fichier est modifié, même d’un caractère, les lignes déjà importées seront créées une seconde fois.';
 export const IMPORT_FINISHED = 'Import terminé';
@@ -102,4 +103,64 @@ export function importSampleCsv(lists) {
   return 'full_name,email,parent_email,telephone,session_type,niveau_cefr,age_category,status\n'
     + `Amal El Idrissi,amal@example.com,parent@example.com,+212612345670,${def},${first[Math.min(9, first.length - 1)] || ''},${band(def, false)},Enrolled\n`
     + `Yassine Bennani,,parent2@example.com,+212612345671,${adult},${second[Math.min(1, second.length - 1)] || ''},${band(adult, true)},Trial\n`;
+}
+
+// Walk-through finding 18 (2026-12-28): the screen names the columns and the statuses in French.
+// The file headers already accepted stay accepted (the page's header map); these are the names shown.
+export const IMPORT_COLUMNS = Object.freeze([
+  { field: 'full_name', label: 'Nom complet', headers: ['full_name', 'Nom'], required: true },
+  { field: 'email', label: 'Email apprenant', headers: ['email'] },
+  { field: 'parent_email', label: 'Email parent', headers: ['parent_email', 'Email parent'] },
+  { field: 'telephone', label: 'Téléphone', headers: ['telephone', 'Téléphone'] },
+  { field: 'date_naissance', label: 'Date de naissance (AAAA-MM-JJ)', headers: ['date_naissance', 'Date de naissance'] },
+  { field: 'session_type', label: 'Programme', headers: ['session_type', 'Programme'] },
+  { field: 'niveau_cefr', label: 'Niveau (selon le programme)', headers: ['niveau_cefr', 'Niveau'] },
+  { field: 'age_category', label: 'Catégorie d’âge', headers: ['age_category', 'Catégorie d’âge'] },
+  { field: 'status', label: 'Statut', headers: ['status', 'Statut'] },
+  { field: 'notes', label: 'Notes', headers: ['notes'] },
+]);
+
+// Accepted header spellings (keys normalised: lowercase, no accents, letters and digits only), so a
+// spreadsheet works without renaming its columns. The French names shown on screen are accepted too.
+export const IMPORT_HEADER_MAP = Object.freeze({
+  nom: 'full_name', name: 'full_name', fullname: 'full_name', nomprenom: 'full_name', nomcomplet: 'full_name',
+  email: 'email', emailapprenant: 'email',
+  parentemail: 'parent_email', emailparent: 'parent_email',
+  telephone: 'telephone', phone: 'telephone', tel: 'telephone',
+  datenaissance: 'date_naissance', birthdate: 'date_naissance', datedenaissance: 'date_naissance',
+  niveau: 'niveau_cefr', level: 'niveau_cefr', cefr: 'niveau_cefr',
+  niveaucefr: 'niveau_cefr', // the template's own header (« niveau_cefr »)
+  categorie: 'age_category', category: 'age_category', agecategorie: 'age_category',
+  agecategory: 'age_category', // the template's own header (« age_category »)
+  categoriedage: 'age_category',
+  session: 'session_type', sessiontype: 'session_type', programme: 'session_type',
+  statut: 'status', status: 'status',
+  notes: 'notes',
+});
+
+export function normaliseImportHeader(header) {
+  return String(header ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+/** The learner field a file header names, or undefined (the column is ignored and listed). */
+export function importHeaderField(header) {
+  return IMPORT_HEADER_MAP[normaliseImportHeader(header)];
+}
+
+// A status in the file is its stored value or its French name (case and accents ignored), as the
+// programme and age band columns already are; any other value is kept as written and refused by the
+// row check. `statuses` is the page's list of accepted stored values. Which status a learner really
+// gets is unchanged (importedStudentStatus decides it after this).
+export function importStatusValue(value, statuses) {
+  const text = String(value ?? '').trim();
+  if (!text) return text;
+  const named = (statuses || []).find((code) => fold(code) === fold(text) || fold(DOSSIER_LABELS[code]) === fold(text));
+  return named || text;
+}
+
+// An age band on the accepted-values line: its name, with the code the file may also use when the
+// code differs from the name (« Petits (4-10) » once, never « Petits (4-10) (Petits (4-10)) »).
+export function importBandText(code, lists) {
+  const label = ageBandLabel(lists, code);
+  return !label || fold(label) === fold(code) ? String(code) : `${code} (${label})`;
 }

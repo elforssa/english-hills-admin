@@ -12,13 +12,14 @@ import CentreIdentityCard from '@/components/settings/CentreIdentityCard';
 import ReceiptSettingsCard from '@/components/settings/ReceiptSettingsCard';
 import { isRoleClosed } from '@/lib/modules.mjs';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { entities, users } from '@/lib/entities';
 import { Users, UserPlus, Edit2, Check, X, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { getTeacherDirectory } from '@/lib/teacher-directory';
 import { portalErrorMessage, previewFamilyInvitation } from '@/lib/portal';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
+import { INVITATIONS_UNAVAILABLE, INVITATION_STATUS_LABELS, PENDING_ACCOUNT_LABEL, invitationDate, invitationState, pendingAccountDetail, roleLabel, sortInvitations } from '@/lib/invitations.mjs';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const inputReadOnly = "w-full border border-border rounded-md px-3 py-2 text-sm bg-muted text-muted-foreground focus:outline-none";
@@ -33,11 +34,32 @@ const ROLE_CONFIG = [
   { value: 'student', label: 'Apprenant', color: '#059669' },
 ];
 
+// An account still waiting for its first sign-in reads « En attente d’activation » (finding 16).
 function getRoleLabel(role) {
-  return ROLE_CONFIG.find(r => r.value === role)?.label || role;
+  if (role === 'pending') return PENDING_ACCOUNT_LABEL;
+  return ROLE_CONFIG.find(r => r.value === role)?.label || roleLabel(role);
 }
 function getRoleColor(role) {
+  if (role === 'pending') return '#b45309';
   return ROLE_CONFIG.find(r => r.value === role)?.color || '#888';
+}
+
+// Invitations still waiting (public.pending_roles), read with the caller's own session under the
+// existing rule (admin and director only). Display only: a failed read shows a French line.
+function usePendingInvitations(enabled) {
+  const [state, setState] = useState({ rows: [], error: false, loading: Boolean(enabled) });
+  const reload = useCallback(async () => {
+    if (!enabled) return;
+    setState(current => ({ ...current, loading: true }));
+    try {
+      const rows = await entities.PendingRole.listAll('-created_at');
+      setState({ rows, error: false, loading: false });
+    } catch {
+      setState({ rows: [], error: true, loading: false });
+    }
+  }, [enabled]);
+  useEffect(() => { reload(); }, [reload]);
+  return { ...state, reload };
 }
 
 function UserManagement({ currentUser }) {
@@ -48,6 +70,7 @@ function UserManagement({ currentUser }) {
 
   const isDirector = currentUser?.role === 'director';
   const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'director';
+  const invitations = usePendingInvitations(isAdmin);
 
   const load = async () => {
     setLoading(true);
@@ -106,6 +129,11 @@ function UserManagement({ currentUser }) {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium truncate">{u.full_name || u.email}</p>
                   <p className="text-xs text-muted-foreground truncate">{u.email}</p>
+                  {u.role === 'pending' && (
+                    <p className="text-xs text-amber-800 truncate" data-testid="pending-account-detail">
+                      {invitations.loading ? 'Lecture de l’invitation…' : invitations.error ? INVITATIONS_UNAVAILABLE : pendingAccountDetail(u, invitations.rows)}
+                    </p>
+                  )}
                 </div>
                 {editingId === u.id ? (
                   <div className="flex items-center gap-2">
@@ -164,6 +192,7 @@ function InviteUserForm({ currentUser }) {
   const isDirector = currentUser?.role === 'director';
   const isAdmin = currentUser?.role === 'admin' || isDirector;
   const familyRole = role === 'parent' || role === 'student';
+  const invitations = usePendingInvitations(isAdmin);
 
   const { modules } = useAuth();
   const ROLES = (isDirector
@@ -243,6 +272,7 @@ function InviteUserForm({ currentUser }) {
         teacherId: role === 'teacher' ? teacherId : undefined,
       });
       setInvited(prev => [...prev, { email: trimmedEmail, role }]);
+      invitations.reload();
       if (result?.alreadyRegistered) {
         toast.success(`${trimmedEmail} : invitation traitée. Un rôle en attente sera appliqué à la prochaine connexion ; un rôle actif n'est pas modifié par une invitation.`);
       } else {
@@ -374,21 +404,46 @@ function InviteUserForm({ currentUser }) {
         </button>
       </form>
 
-      {invited.length > 0 && (
-        <div className="mt-5 border-t border-border pt-4">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Invitations envoyées cette session</p>
-          <div className="space-y-1.5">
-            {invited.map((inv, i) => (
-              <div key={i} className="flex items-center justify-between text-sm">
-                <span className="text-foreground">{inv.email}</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-medium">
-                  {ROLES.find(r => r.value === inv.role)?.label}
-                </span>
+      <div className="mt-5 border-t border-border pt-4" data-testid="pending-invitations">
+        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Invitations en attente</p>
+        <p className="text-xs text-muted-foreground mb-2">Une invitation reste en attente jusqu’à la première connexion de la personne. Pour la renvoyer, invitez à nouveau la même adresse.</p>
+        {invitations.loading ? (
+          <p className="text-sm text-muted-foreground">Chargement…</p>
+        ) : invitations.error ? (
+          <>
+            <p role="alert" className="text-sm text-amber-800">{INVITATIONS_UNAVAILABLE}</p>
+            {invited.length > 0 && (
+              <div className="mt-2 space-y-1.5">
+                <p className="text-xs text-muted-foreground">Envoyées depuis l’ouverture de cette page :</p>
+                {invited.map((inv, i) => (
+                  <div key={i} className="flex items-center justify-between text-sm">
+                    <span className="text-foreground">{inv.email}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-medium">{roleLabel(inv.role)}</span>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
+          </>
+        ) : invitations.rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Aucune invitation en attente.</p>
+        ) : (
+          <div className="space-y-1.5">
+            {sortInvitations(invitations.rows).map(inv => {
+              const state = invitationState(inv);
+              return (
+                <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="min-w-0 truncate text-foreground">{inv.email}</span>
+                  <span className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-medium">{roleLabel(inv.role)}</span>
+                    <span className={`px-2 py-0.5 rounded-full font-medium ${state === 'expired' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'}`}>{INVITATION_STATUS_LABELS[state]}</span>
+                    {invitationDate(inv.created_at) && <span className="text-muted-foreground">envoyée le {invitationDate(inv.created_at)}</span>}
+                  </span>
+                </div>
+              );
+            })}
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

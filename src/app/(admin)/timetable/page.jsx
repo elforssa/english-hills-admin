@@ -11,6 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 import { termNames } from '@/lib/lists/centreLists.mjs';
+import { roomLabel, sortByHoraire } from '@/lib/academic/timetable.mjs';
 
 const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const COLORS = [
@@ -74,7 +75,8 @@ export default function Timetable() {
   const filtered = visibleGroups.filter(g => !filterTerme || g.terme === filterTerme);
 
   const groupsByDay = DAYS.reduce((acc, day) => {
-    acc[day] = filtered.filter(g => g.jours?.toLowerCase().includes(day.toLowerCase().slice(0, 3)));
+    // Finding 19: a day's classes in time order (the hours parser of the booking warning).
+    acc[day] = sortByHoraire(filtered.filter(g => g.jours?.toLowerCase().includes(day.toLowerCase().slice(0, 3))));
     return acc;
   }, {});
 
@@ -112,7 +114,7 @@ export default function Timetable() {
                         <ContextLink href={`/groups/${g.id}`} className="inline-flex min-h-9 items-center font-semibold underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{g.name}</ContextLink>
                         <p className="opacity-75">{g.horaire}</p>
                         <PersonLink kind="teacher" id={g.teacher_id} className="opacity-75">{teacherName(g.teacher_id)}</PersonLink>
-                        {g.salle && <p className="opacity-60">Salle {g.salle}</p>}
+                        {roomLabel(g.salle) && <p className="opacity-60">{roomLabel(g.salle)}</p>}
                       </div>
                     ))
                   )}
@@ -133,7 +135,7 @@ export default function Timetable() {
                       <ContextLink href={`/groups/${g.id}`} className="inline-flex min-h-9 items-center font-semibold underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">{g.name}</ContextLink>
                       {g.horaire && <p className="opacity-75 mt-0.5">{g.horaire}</p>}
                       {g.teacher_id && <PersonLink kind="teacher" id={g.teacher_id} className="opacity-75">{teacherName(g.teacher_id)}</PersonLink>}
-                      {g.salle && <p className="opacity-60">Salle {g.salle}</p>}
+                      {roomLabel(g.salle) && <p className="opacity-60">{roomLabel(g.salle)}</p>}
                     </div>
                   ))}
                 </div>

@@ -17,7 +17,8 @@ import { importedStudentStatus } from '@/lib/enrollmentWorkflow.mjs';
 //      finished import is locked until another file is chosen. On success we
 //      invalidate the Student query cache so the list page picks up the rows.
 //
-// Column mapping is fixed (case-insensitive header match) — see HEADER_MAP.
+// Column mapping is fixed (case-, accent- and punctuation-insensitive header match) — see
+// IMPORT_HEADER_MAP in src/lib/studentImport.mjs.
 // =============================================================================
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -31,51 +32,14 @@ import { getBrowserClient } from '@/lib/supabase';
 import { createStudentOnce } from '@/lib/studentCreate.mjs';
 import { checkPhone } from '@/lib/phone.mjs';
 import { strongMatches } from '@/lib/people.mjs';
-import { IDENTICAL_FILE_WARNING, IMPORT_FINISHED, categoryProblem, csvLine, failedLines, importFailureReason, importFinished, importListValue, importSampleCsv, rowIdentities, rowStatus, rowsToSend } from '@/lib/studentImport.mjs';
+import { IDENTICAL_FILE_WARNING, IMPORT_COLUMNS, IMPORT_FINISHED, categoryProblem, csvLine, failedLines, importBandText, importFailureReason, importFinished, importHeaderField, importListValue, importSampleCsv, importStatusValue, rowIdentities, rowStatus, rowsToSend } from '@/lib/studentImport.mjs';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 import ListsNotice from '@/lib/lists/ListsNotice';
-import { FREE_LINE, ageBandCodes, allLevels, defaultProgramme, levelsFor, listsRefusal, sessionTypes } from '@/lib/lists/centreLists.mjs';
+import { FREE_LINE, ageBandCodes, allLevels, defaultProgramme, levelsFor, listsRefusal, programmeName, sessionTypes } from '@/lib/lists/centreLists.mjs';
 import { invalidateAfterLearnerSave } from '@/lib/cacheInvalidation.mjs';
 import { ageCategoryLabel, dossierLabel } from '@/lib/ui/presentation.mjs';
 
 const STATUSES = ['Prospect','Enrolled','Trial','Inactive','Alumni'];
-
-// Accept multiple header spellings so a teacher's spreadsheet works without
-// renaming columns. Keys are normalised (lowercase, no spaces, no accents).
-const HEADER_MAP = {
-  nom:            'full_name',
-  name:           'full_name',
-  fullname:       'full_name',
-  nomprenom:      'full_name',
-  email:          'email',
-  parentemail:    'parent_email',
-  emailparent:    'parent_email',
-  telephone:      'telephone',
-  phone:          'telephone',
-  tel:            'telephone',
-  datenaissance:  'date_naissance',
-  birthdate:      'date_naissance',
-  niveau:         'niveau_cefr',
-  level:          'niveau_cefr',
-  cefr:           'niveau_cefr',
-  niveaucefr:     'niveau_cefr',   // the template's own header (« niveau_cefr »)
-  categorie:      'age_category',
-  category:       'age_category',
-  agecategorie:   'age_category',
-  agecategory:    'age_category',  // the template's own header (« age_category »)
-  session:        'session_type',
-  sessiontype:    'session_type',
-  statut:         'status',
-  status:         'status',
-  notes:          'notes',
-};
-
-function normaliseHeader(h) {
-  return h
-    .toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '') // strip accents
-    .replace(/[^a-z0-9]/g, '');
-}
 
 // The row check reads the centre's lists (plan EDL-r2): a programme, a level and an age band of the lists.
 const studentRow = (lists) => z.object({
@@ -89,7 +53,7 @@ const studentRow = (lists) => z.object({
   niveau_cefr:    z.enum([...new Set([...allLevels(lists), ...levelsFor(lists, FREE_LINE)])]).or(z.literal('')).optional(),
   age_category:   z.enum(ageBandCodes(lists)).or(z.literal('')).optional(),
   session_type:   z.enum(sessionTypes(lists)).or(z.literal('')).optional(),
-  status:         z.enum(STATUSES).or(z.literal('')).optional(),
+  status:         z.enum(STATUSES, { error: 'Statut inconnu : voir les statuts acceptés' }).or(z.literal('')).optional(),
   notes:          z.string().max(2000).optional(),
 }).superRefine((data, ctx) => {
   const session = data.session_type || defaultProgramme(lists);
@@ -110,7 +74,7 @@ function rowsFromCsv(text) {
   const fieldFor = {};
   const unknown = [];
   headers.forEach(h => {
-    const key = HEADER_MAP[normaliseHeader(h)];
+    const key = importHeaderField(h);
     if (key) fieldFor[h] = key;
     else unknown.push(h);
   });
@@ -137,7 +101,8 @@ function validateRows(rawRows, lists) {
   if (refusal) return rawRows.map((row, idx) => ({ idx, ok: false, data: row, errors: [refusal] }));
   const StudentRow = studentRow(lists);
   return rawRows.map((row, idx) => {
-    const parsed = StudentRow.safeParse({ ...row, session_type: importListValue(lists, 'session_type', row.session_type), age_category: importListValue(lists, 'age_category', row.age_category) });
+    const parsed = StudentRow.safeParse({ ...row, session_type: importListValue(lists, 'session_type', row.session_type), age_category: importListValue(lists, 'age_category', row.age_category),
+      status: importStatusValue(row.status, STATUSES) });
     if (parsed.success) {
       // Strip empty optional strings so they land as NULL in Postgres.
       const data = {};
@@ -182,7 +147,7 @@ export default function StudentImportPage() {
     if (!csvText.trim()) return null;
     const { mapped, unknownHeaders, missingName } = rowsFromCsv(csvText);
     if (missingName) {
-      return { fatal: 'Aucune colonne "Nom" / "full_name" détectée.', unknownHeaders };
+      return { fatal: 'Aucune colonne « Nom complet » détectée (en-tête « Nom » ou « full_name »).', unknownHeaders };
     }
     return {
       unknownHeaders,
@@ -307,16 +272,19 @@ export default function StudentImportPage() {
             <p className="font-semibold text-foreground text-sm flex items-center gap-2">
               <FileText size={14} /> Colonnes acceptées
             </p>
-            <p className="text-muted-foreground">Une seule est requise: <code>full_name</code> (ou <code>Nom</code>).</p>
-            <ul className="text-muted-foreground space-y-0.5">
-              <li><code>email</code> · <code>parent_email</code></li>
-              <li><code>telephone</code> · <code>date_naissance</code> (YYYY-MM-DD)</li>
-              <li><code>niveau_cefr</code> · dépend de <code>session_type</code></li>
-              <li><code>age_category</code> · {ageBandCodes(lists).map(c => `${c} (${ageCategoryLabel(c, lists)})`).join(' / ')}</li>
-              <li><code>session_type</code> · {sessionTypes(lists).join(' / ')} (défaut : {defaultProgramme(lists)})</li>
-              <li><code>status</code> · {STATUSES.map(st => `${st} (${dossierLabel(st)})`).join(' / ')} — Enrolled et Trial sont importés « {dossierLabel('Prospect')} » : le statut « {dossierLabel('Enrolled')} » suit une inscription</li>
-              <li><code>notes</code></li>
+            <p className="text-muted-foreground">Une seule est requise : <strong>Nom complet</strong>. La première ligne du fichier porte les en-têtes ; l’ordre des colonnes est libre.</p>
+            <ul className="text-muted-foreground space-y-1" data-testid="import-columns">
+              {IMPORT_COLUMNS.map(column => (
+                <li key={column.field}>
+                  <span className="font-medium text-foreground">{column.label}</span>
+                  {' · en-tête '}{column.headers.map((h, i) => <span key={h}>{i > 0 && ' ou '}<code>{h}</code></span>)}
+                  {column.field === 'session_type' && <> · {sessionTypes(lists).map(code => programmeName(lists, code)).join(' / ')} (défaut : {programmeName(lists, defaultProgramme(lists))})</>}
+                  {column.field === 'age_category' && <> · {ageBandCodes(lists).map(code => importBandText(code, lists)).join(' / ')}</>}
+                  {column.field === 'status' && <> · {STATUSES.map(st => dossierLabel(st)).join(' / ')} (ou <code>{STATUSES.join(' / ')}</code>) — « {dossierLabel('Enrolled')} » et « {dossierLabel(STATUSES[2])} » sont importés « {dossierLabel('Prospect')} » : le statut « {dossierLabel('Enrolled')} » suit une inscription</>}
+                </li>
+              ))}
             </ul>
+            <p className="text-muted-foreground">Le programme et la catégorie d’âge s’écrivent avec leur nom ou leur code.</p>
             <button
               onClick={() => setCsvText(importSampleCsv(lists))}
               disabled={importing}
@@ -325,6 +293,9 @@ export default function StudentImportPage() {
             >
               Charger un exemple
             </button>
+            <p className="text-muted-foreground" data-testid="import-sample-note">
+              Dans l’exemple, les statuts « {dossierLabel('Enrolled')} » et « {dossierLabel(STATUSES[2])} » sont importés « {dossierLabel('Prospect')} » : seule une inscription confirmée (paiement ou affectation) rend un apprenant « {dossierLabel('Enrolled')} ».
+            </p>
           </div>
 
           <div className="bg-card border border-border rounded-xl p-4">
