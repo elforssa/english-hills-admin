@@ -18,6 +18,7 @@ import { defaultOpenBalance, fetchDuplicates, reservedForProspect } from '@/lib/
 import { DuplicateReceiptPanel, OpenBalanceChooser } from '@/components/finance/PaymentPanel';
 import { DISCOUNT_REASONS, DISCOUNT_REASON_MAX_LENGTH, addDays, deskGuardError, isFreeEnrollment, isPayableEnrollmentCandidate, paymentBackdateDays } from '@/lib/financeCorrections.mjs';
 import { groupSeatsLabel, loadGroupChoices } from '@/lib/receiptGroupChoices.mjs';
+import { overpaymentWarning } from '@/lib/receiptOverpayment.mjs';
 import { courseEndedSuffix } from '@/lib/academic/courseClose.mjs';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
@@ -264,6 +265,8 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
   const paidBefore = selectedCharge ? Number(selectedCharge.paid_amount) : 0;
   const todayPayment = Number(form.payment_amount || 0);
   const balanceAfter = Math.max(0, net - paidBefore - todayPayment);
+  // Finding 21: warn before saving; the refusal on save below is unchanged.
+  const overpayment = overpaymentWarning({ net, paidBefore, payment: todayPayment }, money);
   const levels = useMemo(() => levelsFor(lists, form.session_type, form.level), [lists, form.session_type, form.level]);
   const lockedCharge = Boolean(selectedCharge);
   // §5.4 (owner decision 2026-11-26): the catalogue price of the programme and year
@@ -436,6 +439,7 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
       </div>
       {!lockedCharge && discount > gross && <p role="alert" className="mt-3 text-sm font-bold text-rose-700">La remise dépasse le prix.</p>}
       <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-4"><Amount label="Prix net" value={net} /><Amount label="Déjà payé" value={paidBefore} /><Amount label="Payé aujourd’hui" value={todayPayment} accent /><Amount label="Solde restant" value={balanceAfter} warning={balanceAfter > 0} /></div>
+      {overpayment && <p role="alert" data-testid="overpayment-warning" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">{overpayment}</p>}
       {todayPayment === 0 && freeEnrollment ? <p role="note" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">Remise de 100 % : aucun reçu ne sera émis ; l’inscription sera confirmée sans paiement (visible dans Contrôles).</p>
         : todayPayment === 0 ? <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">Réserver sans paiement : le montant est dû à l’échéance. Aucun reçu ne sera émis, aucun email ne sera envoyé et l’inscription ne sera pas confirmée (elle se confirme au premier paiement).</p> : <div className="mt-4 rounded-2xl border bg-slate-50 p-4"><label className="flex cursor-pointer items-start gap-3"><input type="checkbox" className="mt-1" checked={form.request_email} onChange={(e) => setForm((current) => ({ ...current, request_email: e.target.checked, email_recipient: e.target.checked && !current.email_recipient ? (current.parent_email || current.student_email || '') : current.email_recipient }))} /><span><span className="flex items-center gap-2 text-sm font-bold"><Mail size={15} /> Envoyer aussi le reçu par email</span><span className="mt-0.5 block text-xs text-muted-foreground">Facultatif. L’absence d’email ne bloque jamais le paiement ni l’impression.</span></span></label>{form.request_email && <div className="mt-3 max-w-md"><Field label="Destinataire email *"><input required type="email" className={input} value={form.email_recipient} onChange={(e) => set('email_recipient', e.target.value)} placeholder="famille@exemple.com" /></Field></div>}</div>}
     </Step>

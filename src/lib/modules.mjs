@@ -96,6 +96,20 @@ export function isPathClosed(path, modules) {
 export const NOT_ACTIVATED_PATH = '/unauthorized';
 export const NOT_ACTIVATED_QUERY = '?espace=inactif';
 
+// A page of a module that is off still goes to the role's home (walk-through finding 17,
+// 2026-12-28); only this fixed marker is added to the address, so the home page can say why.
+// Added by the middleware (a page opened by its address); the client guard ProtectedRoute is
+// unchanged, as its tests pin its redirect, so an in-app move to such a page shows no message.
+// The page compares the whole query with this constant and shows a fixed sentence: nothing from
+// the address is ever displayed.
+export const MODULE_OFF_QUERY = '?module=inactif';
+export const MODULE_OFF_MESSAGE = 'Cette page appartient à un module qui n’est pas activé pour le centre. Le directeur peut l’activer dans Paramètres › Modules.';
+
+/** True only when the query is exactly the marker (a page shows MODULE_OFF_MESSAGE then). */
+export function isModuleOffQuery(search) {
+  return search === MODULE_OFF_QUERY;
+}
+
 // The sign-in destination only (login page and callback): the switches of a real role, or
 // ALL_ON when the role is not real or the read fails. Access itself is decided by the
 // middleware at the next page load, which fails closed; this only avoids an extra hop.

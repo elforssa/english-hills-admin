@@ -1070,7 +1070,7 @@ export default function GuideContent() {
 </li>
 <li><p>Les conditions de l’engagement sont verrouillées. Vous voyez <b>Prix net</b>, <b>Déjà payé</b> et <b>Solde</b>.</p>
 </li>
-<li><p>Saisissez le montant payé aujourd’hui, qui ne peut pas dépasser le solde (sinon&nbsp;: «&nbsp;Le paiement dépasse le solde de … MAD&nbsp;»), et vérifiez la <span className="ui">Date du paiement</span> (jamais dans le futur, au plus 7 jours en arrière). Puis <span className="ui">Enregistrer et générer le reçu</span>.</p>
+<li><p>Saisissez le montant payé aujourd’hui, qui ne peut pas dépasser le solde&nbsp;: au-delà, un message rouge l’annonce dès la saisie, et l’enregistrement est refusé («&nbsp;Le paiement dépasse le solde de … MAD&nbsp;»), et vérifiez la <span className="ui">Date du paiement</span> (jamais dans le futur, au plus 7 jours en arrière). Puis <span className="ui">Enregistrer et générer le reçu</span>.</p>
 </li>
 </ol>
 <p>Pas de champ remise ici&nbsp;: la remise fait partie des conditions de l’engagement, fixées à sa création.</p>
@@ -1408,7 +1408,7 @@ export default function GuideContent() {
 <p className="when">Un parent demande quand et où a lieu le cours<On m="assessments">, ou vous cherchez les résultats d’une évaluation</On>.</p>
 </header>
 <ol className="steps">
-<li><p>Ouvrez <span className="menu">Académique</span> › <span className="menu">Emploi du temps</span>. La grille va du lundi au dimanche&nbsp;; chaque case est un groupe, avec son horaire, son enseignant et sa salle.</p>
+<li><p>Ouvrez <span className="menu">Académique</span> › <span className="menu">Emploi du temps</span>. La grille va du lundi au dimanche&nbsp;; chaque case est un groupe, avec son horaire, son enseignant et sa salle. Les groupes d’un jour suivent l’ordre de leurs horaires&nbsp;; un horaire illisible passe en dernier.</p>
 </li>
 <li><p>Pour ne voir qu’un terme, choisissez-le en haut à droite (<span className="ui">Tous les termes</span> par défaut).</p>
 </li>

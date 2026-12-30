@@ -13,6 +13,7 @@ import { currentSchoolYear } from '@/lib/enrollmentWorkflow.mjs';
 import { membershipErrorMessage, placeLearnerInGroup } from '@/lib/academic/membershipActions.mjs';
 import { STUDENT_MESSAGES, birthDateProblem, categoryFits, latestBirthDate } from '@/lib/academic/learnerRules.mjs';
 import { centreDate } from '@/lib/centreClock.mjs';
+import { rememberCreatedLearner } from '@/lib/createdLearner.mjs';
 import { toast } from 'sonner';
 import { ArrowLeft, Upload } from 'lucide-react';
 import StorageImage from '@/components/StorageImage';
@@ -358,6 +359,9 @@ export default function StudentForm() {
       }
       toast.success('Apprenant créé');
       invalidateAfterLearnerSave(qc);
+      // Finding 20: the list opens on « Dossiers actifs »; it says where the new learner is.
+      rememberCreatedLearner(typeof window === 'undefined' ? null : window.sessionStorage,
+        { id: studentId, name: payload.full_name, placed: Boolean(chosenGroup && canPlaceAtCreation) });
       router.push('/students');
     } catch (error) {
       // Report a create failure; stay on the form for retry: a create keeps its learner id.

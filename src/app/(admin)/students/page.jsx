@@ -34,6 +34,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { closeSchoolYear, listArchivedStudents, membershipErrorMessage, restoreStudent } from '@/lib/academic/membershipActions.mjs';
 import { invalidateAfterLearnerSave } from '@/lib/cacheInvalidation.mjs';
 import { formatPhoneFr } from '@/lib/phone.mjs';
+import { createdLearnerText, takeCreatedLearner } from '@/lib/createdLearner.mjs';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 import { ageBandCodes, allLevels, defaultProgramme, levelsFor, sessionTypes } from '@/lib/lists/centreLists.mjs';
 
@@ -196,6 +197,9 @@ export default function StudentsPage() {
   // RWR-r5 §6.4: the former « Annuaire » is this list's cards view (/students-directory redirects here).
   const [view, setView] = useState('table');
   const [urlReady, setUrlReady] = useState(false);
+  // Finding 20: a learner just added from « Ajouter un apprenant » (a one-time note of the form).
+  const [created, setCreated] = useState(null);
+  useEffect(() => { setCreated(takeCreatedLearner(window.sessionStorage)); }, []);
 
   useEffect(() => {
     const restore = () => {
@@ -362,6 +366,14 @@ export default function StudentsPage() {
       </>}/>
       {archived && <ArchivedStudentsDialog onClose={() => setArchived(false)} onRestored={() => invalidateAfterLearnerSave(queryClient)} />}
       {yearClose && <YearCloseDialog onClose={() => setYearClose(false)} onDone={() => { setYearClose(false); invalidateAfterLearnerSave(queryClient); }} />}
+      {created && <div role="status" data-testid="created-learner" className="mb-4 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <p className="min-w-0 flex-1"><strong>{created.name}</strong> {createdLearnerText(created)}</p>
+        <span className="flex flex-wrap items-center gap-3">
+          <Link data-touch-target href={`/students/${created.id}`} className="font-semibold text-primary underline">Ouvrir sa fiche</Link>
+          {!created.placed && filterStatus !== 'Prospect' && <button type="button" className="font-semibold text-primary underline" onClick={() => { setFilterStatus('Prospect'); setPage(1); }}>Afficher les dossiers « {dossierLabel('Prospect')} »</button>}
+          <button type="button" aria-label="Fermer le message" className="text-emerald-800 hover:underline" onClick={() => setCreated(null)}>Fermer</button>
+        </span>
+      </div>}
       <FilterBar activeCount={activeFilterCount} onReset={resetFilters} search={<SearchField label="Rechercher un apprenant" className="flex-1 basis-60" placeholder="Nom ou téléphone…" maxLength={120} value={search} onChange={value=>{setSearch(value);setPage(1);}}/>} more={<>
 <div className="min-w-0 flex-1 basis-48"><FormField label="Filtrer par paiement"><select aria-label="Filtrer par paiement" className="operational-control" value={filterPayment} onChange={e => { setFilterPayment(e.target.value); setPage(1); }}>
           <option value="">Paiements : tous</option>

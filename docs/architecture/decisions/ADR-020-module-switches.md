@@ -31,7 +31,7 @@ The owner's [SaaS decisions brief](../../saas-decisions-brief.md) sells an « Es
 
 ## Amendment — the ninth switch « Cours en ligne » (CRF-r2, migration 151)
 
-**Status:** implemented on a pull request ([#281](https://github.com/elforssa/english-hills-admin/pull/281)), migration 151 not applied, not merged, as of 2026-12-28. Plan: [client readiness fixes, CRF-r2](../plans/client-readiness-fixes.md) (D1–D5 = A, approved 2026-12-28 for architecture only).
+**Status:** released 2026-12-30: migration 151 applied to English Hills and [#281](https://github.com/elforssa/english-hills-admin/pull/281) merged and deployed ([release record](../plans/client-readiness-fixes.md#release-record--migration-151-c2c7)). Plan: [client readiness fixes, CRF-r2](../plans/client-readiness-fixes.md) (D1–D5 = A, approved 2026-12-28 for architecture only).
 
 - **D8 = A of item 3(a)** (« no switch for online in this step ») **is replaced by D15 = A of item 4**: the online pages get a ninth switch, `online`, like the eight others. The table holds nine rows; the check of `center_modules.module_key` lists nine names. Migration 151 writes the row from the centre's own data: on when the two programmes of the system line `online` are offered (`programmes.active`), off when both are retired; one of each stops the migration.
 - **A path may have two owners.** `/teacher-portal/online`, `/parent-portal/online` and `/student-portal/online` belong to `online` and to the portal's own module; a path is closed when **any** of its owners is off (`isPathClosed`). The menu, the middleware, the browser gate, `loginDestination` and the dashboard quick links follow through the registry; none of them changed.

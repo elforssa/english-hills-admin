@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import { AuthProvider } from '@/context/AuthContext';
 import { queryClientInstance } from '@/lib/query-client';
 import { CentreProvider } from '@/lib/centre/CentreProvider';
+import ModuleOffNotice from '@/components/layout/ModuleOffNotice';
 
 export default function Providers({ children }) {
   return (
@@ -21,6 +22,8 @@ export default function Providers({ children }) {
             classNames: { toast: 'group' },
           }}
         />
+        {/* Finding 17: one fixed sentence after a module-off redirect (a toast, no box). */}
+        <ModuleOffNotice />
       </AuthProvider>
     </QueryClientProvider>
     </CentreProvider>
