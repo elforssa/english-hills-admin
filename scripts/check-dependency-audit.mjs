@@ -36,8 +36,9 @@ const approvedEdges = [
 // The second exception (minimatch GHSA-g3hv-75wg-m249, dev-only typescript-eslint copy,
 // owner-approved 2026-11-03, narrowed 2026-11-05) was retired on 2026-12-02 with owner
 // approval: the non-force `npm audit fix` moved @typescript-eslint/* 8.59.3 -> 8.74.0,
-// whose typescript-estree requires minimatch ^11.0.1 (installed 11.0.10), so no affected
-// copy remains. Any minimatch finding is now an ordinary unapproved advisory and fails.
+// whose typescript-estree requires minimatch ^11.0.1 (then installed at 11.0.10, since
+// 2026-12-30 at 11.0.31), so no affected copy remains. Any minimatch finding is now an
+// ordinary unapproved advisory and fails.
 const sorted = (values) => values.map((value) => JSON.stringify(value)).sort();
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
