@@ -465,6 +465,16 @@ await test('refuse-mark-other-key: a mark in setup with another key is refused',
 await test('N4 operator: switches, staff domain, counter 0, intake job, online programmes', async () => {
   ok(await run(['operator', ...sheetArg()], { t: T }));
   assert.deepEqual(markSteps(), ['N3', 'N4']);
+  // Plan CRF-r2: nine switches; the ninth, « online », off with the sheet's add-on field (false), as are
+  // the two online programmes; the CRM off.
+  assert.equal(sub.read(`set transaction read only;
+select string_agg(module_key || ':' || available || ':' || enabled, ',' order by module_key) from public.center_modules;`),
+  ['assessments', 'certificates', 'crm', 'dismissal', 'family_portal', 'messages', 'online', 'portfolios', 'teacher_portal']
+    .map(k => { const on = EXAMPLE.modules.includes(k); return `${k}:${on}:${on}`; }).join(','),
+  'the nine switches after N4: the sheet\'s modules on, every other one off');
+  assert.equal(EXAMPLE.online, false, 'the sheet asks for no add-on');
+  assert.equal(sub.read(`set transaction read only;
+select count(*) filter (where active) || ' of ' || count(*) from public.programmes where system_line = 'online';`), '0 of 2', 'the two online programmes retired');
 });
 
 await test('refuse-supabase-reach-every-step: each writing step of a hosted centre checks the token\'s reach in its own run, first', async () => {

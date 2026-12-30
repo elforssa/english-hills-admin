@@ -18,7 +18,9 @@
 //
 // Error handling: every method calls `toast.error(...)` with a concise
 // message on failure AND re-throws. Caller may handle the throw or let
-// it bubble — the toast is already shown.
+// it bubble — the toast is already shown. `create` and `update` take an
+// optional `{ quiet: true }` (plan CRF-r2, used by the teacher form only):
+// they still log and re-throw, and the caller shows its own message.
 // =============================================================================
 
 'use client';
@@ -118,11 +120,11 @@ function sanitize(data, { allowId = false } = {}) {
   return rest;
 }
 
-export function reportError(operation, entityName, error) {
+export function reportError(operation, entityName, error, { quiet = false } = {}) {
   const msg = `${entityName}.${operation} failed: ${error.message || 'unknown error'}`;
   // eslint-disable-next-line no-console
   console.error(msg, error);
-  if (typeof window !== 'undefined') {
+  if (!quiet && typeof window !== 'undefined') {
     // One toast per message: read retries must not stack identical errors.
     toast.error(msg, { id: msg });
   }
@@ -212,7 +214,7 @@ function makeEntity(entityName) {
     /**
      * entities.X.create(data) → Promise<Row>
      */
-    async create(data) {
+    async create(data, { quiet = false } = {}) {
       try {
         const sb = getBrowserClient();
         const payload = sanitize(data, { allowId: false });
@@ -224,7 +226,7 @@ function makeEntity(entityName) {
         if (error) throw error;
         return withVirtualDates(row);
       } catch (error) {
-        reportError('create', entityName, error);
+        reportError('create', entityName, error, { quiet });
         throw error;
       }
     },
@@ -232,7 +234,7 @@ function makeEntity(entityName) {
     /**
      * entities.X.update(id, data) → Promise<Row>
      */
-    async update(id, data) {
+    async update(id, data, { quiet = false } = {}) {
       try {
         const sb = getBrowserClient();
         const payload = sanitize(data, { allowId: false });
@@ -245,7 +247,7 @@ function makeEntity(entityName) {
         if (error) throw error;
         return withVirtualDates(row);
       } catch (error) {
-        reportError('update', entityName, error);
+        reportError('update', entityName, error, { quiet });
         throw error;
       }
     },

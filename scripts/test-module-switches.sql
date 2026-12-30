@@ -54,10 +54,10 @@ create function pg_temp.logs() returns bigint language sql security definer as $
 grant execute on all functions in schema pg_temp to public;
 
 -- ── Shape, seed and privileges ──────────────────────────────────────────────
-select pg_temp.ok((select count(*) from public.center_modules) = 8
-  and (select bool_and(available and enabled) from public.center_modules), 'seed: eight modules, all available and on (D7 = A)');
+select pg_temp.ok((select count(*) from public.center_modules) = 9
+  and (select bool_and(available and enabled) from public.center_modules), 'seed: nine modules, all available and on (D7 = A; 151: online on where the online programmes are offered)');
 select pg_temp.ok((select array_agg(module_key order by module_key) from public.center_modules)
-  = array['assessments','certificates','crm','dismissal','family_portal','messages','portfolios','teacher_portal'], 'the registry keys');
+  = array['assessments','certificates','crm','dismissal','family_portal','messages','online','portfolios','teacher_portal'], 'the registry keys');
 select pg_temp.ok((select relrowsecurity from pg_class where oid = 'public.center_modules'::regclass), 'row-level security on');
 select pg_temp.ok(not exists (select 1 from pg_policies where tablename = 'center_modules'), 'no policy');
 select pg_temp.ok(not has_table_privilege(r, 'public.center_modules', p), r || ' has no ' || p)
@@ -76,7 +76,7 @@ select pg_temp.ok(not has_function_privilege(r, 'module_security.is_on(text)', '
 select pg_temp.ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=pg_catalog, pg_temp']) from pg_proc p
   where p.oid in ('public.get_module_switches()'::regprocedure, 'public.set_module_switch(text,boolean,timestamptz)'::regprocedure,
     'module_security.is_on(text)'::regprocedure)), 'definer functions with a fixed search_path');
-select pg_temp.refused($q$ insert into public.center_modules values ('online', true, true) $q$, '23514', null, 'the check refuses an unregistered key');
+select pg_temp.refused($q$ insert into public.center_modules values ('library', true, true) $q$, '23514', null, 'the check refuses an unregistered key');
 
 -- ── Fixture: one account per role, one pending, one auth user without profile ─
 insert into auth.users(id, email, aud, role, created_at, updated_at)
@@ -86,7 +86,7 @@ update public.profiles set role = (array['director','admin','receptionist','teac
 delete from public.profiles where id = pg_temp.id(8);
 
 -- ── Reading the switches ──────────────────────────────────────────────────
-select pg_temp.act(i), pg_temp.ok((select count(*) from public.get_module_switches()) = 8, 'role ' || i || ' reads the switches')
+select pg_temp.act(i), pg_temp.ok((select count(*) from public.get_module_switches()) = 9, 'role ' || i || ' reads the switches')
   from generate_series(1, 6) i;
 select pg_temp.act(7);
 select pg_temp.refused('select public.get_module_switches()', '42501', null, 'pending is refused');
@@ -95,7 +95,7 @@ select pg_temp.refused('select public.get_module_switches()', '42501', null, 'no
 select pg_temp.as_anon();
 select pg_temp.refused('select public.get_module_switches()', '42501', null, 'anon has no execute');
 select pg_temp.as_service();
-select pg_temp.ok((select count(*) from public.get_module_switches()) = 8, 'service_role reads the switches');
+select pg_temp.ok((select count(*) from public.get_module_switches()) = 9, 'service_role reads the switches');
 select pg_temp.refused($q$ select public.set_module_switch('crm', false, now()) $q$, '42501', null, 'service_role cannot set');
 select pg_temp.act(2);
 select pg_temp.refused('select * from public.center_modules', '42501', null, 'no direct read');
@@ -109,7 +109,7 @@ select pg_temp.refused(format($q$ select public.set_module_switch('certificates'
 select pg_temp.owner();
 select pg_temp.ok(pg_temp.logs() = 0, 'no journal row yet');
 select pg_temp.act(1);
-select pg_temp.refused($q$ select public.set_module_switch('online', false, now()) $q$, '22023', 'modules.unknown', 'unknown key');
+select pg_temp.refused($q$ select public.set_module_switch('library', false, now()) $q$, '22023', 'modules.unknown', 'unknown key');
 select pg_temp.refused($q$ select public.set_module_switch(null, false, now()) $q$, '22023', 'modules.unknown', 'null key');
 select pg_temp.refused(format($q$ select public.set_module_switch('certificates', null, %L) $q$, pg_temp.ts('certificates')), '22023', 'modules.value_invalid', 'null value');
 select pg_temp.refused($q$ select public.set_module_switch('certificates', false, now() - interval '1 day') $q$, 'PT409', 'modules.stale', 'stale version');
@@ -145,7 +145,7 @@ select pg_temp.ok(module_security.is_on('crm'), 'on and available → on');
 select pg_temp.ok(not module_security.is_on('dismissal'), 'off → off');
 select pg_temp.ok(not module_security.is_on('messages'), 'not available → off');
 select pg_temp.ok(not module_security.is_on('assessments'), 'neither → off');
-select pg_temp.ok(not module_security.is_on('online') and not module_security.is_on(null), 'unknown or null → off');
+select pg_temp.ok(not module_security.is_on('library') and not module_security.is_on(null), 'unknown or null → off');
 delete from public.center_modules where module_key = 'crm';
 select pg_temp.ok(not module_security.is_on('crm'), 'missing row → off');
 -- No existing function calls is_on (D1 = A).

@@ -32,6 +32,12 @@
 //   L9  status with recorded hosting and web answers: the client rules, the token's reach, no value kept
 //   L12 a client holding the three storage TRUNCATE guards (lib/known-differences.mjs, any kind): baseline,
 //       status, U0, a guard lost during the run, a stopped apply completed, U7 and status; a later drift
+//   L13 the real release 151 (plan CRF-r2) on centres at 150, with the tools of this checkout: U0 passes on
+//       home (programmes offered, register « online ») and on centres without the add-on (retired); stops,
+//       nothing written, on a live centre whose programmes disagree with its register line, either way; a
+//       centre in set-up with its programmes offered is not reported; rehearsal, apply: the « online » row
+//       is on at home, off where the programmes are retired; U7 and status; at 151 a row whose `available`
+//       differs from the register line is a drift
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -135,7 +141,18 @@ async function freshStacks(list, keys = {}) {
     assert.equal(psql(i, 'select max(version) from supabase_migrations.schema_migrations'), CEIL, `the reset stack is at ${CEIL}`);
     psql(i, `update supabase_migrations.schema_migrations set statements = array[$centres_fixture$${FILE_LAST}$centres_fixture$] where version = '${CEIL}';`);
     if (keys[i]) psql(i, `update centre_security.deployment set centre_key = '${keys[i]}';`);
+    // Plan CRF-r2: a centre without the add-on has its two online programmes retired (and, from 151, its
+    // « online » switch off), as N4 leaves a real one. Only home's register line says « online ».
+    if (i !== B) withoutAddOn(i);
   }
+}
+function withoutAddOn(i) {
+  psql(i, `update public.programmes set active = false where system_line = 'online';
+    do $centres_fixture$ begin
+      if to_regclass('public.center_modules') is not null then
+        update public.center_modules set available = false, enabled = false where module_key = 'online';
+      end if;
+    end $centres_fixture$;`);
 }
 
 // ── The scratch copy of the repository, with a synthetic next migration ───────
@@ -927,6 +944,129 @@ from public.app_config where key = 'centres-probe-marker';\n`);
   admin(C, 'alter table storage.buckets enable trigger receptionist_no_truncate;');
   assert.equal((await status(['--reference-file', POST12])).code, 0, 'enabled again, no drift');
   pass(`L12 (this stack's platform: ${platformForm.guards.length} storage guards, ${platformForm.grants.length} storage TRUNCATE grants to authenticated; the part runs without them) a client holding the three storage TRUNCATE guards: baseline and status with the KNOWN line (U0 and U7 too); a guard lost during the run stops its apply at R2_PRE_DIGEST and is reported; a run stopped after its commit completed with the three in the record; verify and status pass; a guard disabled after the record is a drift`);
+
+  // ── L13 the real release 151 on centres at 150 (plan CRF-r2) ────────────────
+  // A scratch copy holding the migrations up to 151 only, so the tools take 151 as the release (at any
+  // later ceiling of the repository too); the stacks start at 150.
+  {
+    const M5 = join(WORK, 'repo151');
+    cpSync(join(REPO, 'scripts/centres'), join(M5, 'scripts/centres'), { recursive: true });
+    mkdirSync(join(M5, 'scripts/lib'), { recursive: true });
+    cpSync(join(REPO, 'scripts/lib/local-stack.mjs'), join(M5, 'scripts/lib/local-stack.mjs'));
+    mkdirSync(join(M5, 'supabase/migrations'), { recursive: true });
+    cpSync(join(REPO, 'supabase/functions/sendReceiptEmail'), join(M5, 'supabase/functions/sendReceiptEmail'), { recursive: true });
+    for (const f of readdirSync(join(REPO, 'supabase/migrations')).filter(f => /^\d{3}_.*\.sql$/.test(f) && Number(f.slice(0, 3)) <= 151)) cpSync(join(REPO, 'supabase/migrations', f), join(M5, 'supabase/migrations', f));
+    execFileSync('git', ['-c', 'user.name=centres-test', '-c', 'user.email=centres-test', '-c', 'commit.gpgsign=false', 'init', '-q'], { cwd: M5, stdio: 'pipe' });
+    execFileSync('git', ['add', '.'], { cwd: M5, stdio: 'pipe' });
+    execFileSync('git', ['-c', 'user.name=centres-test', '-c', 'user.email=centres-test', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'scratch copy at 151'], { cwd: M5, stdio: 'pipe' });
+    const tool5 = q => import(pathToFileURL(join(M5, 'scripts/centres', q)).href);
+    const U5 = await tool5('update.mjs'), S5 = await tool5('status.mjs'), W5 = await tool5('make-wrapper.mjs');
+    const status5 = (argv, register = REG1, io = recIo()) => S5.main(argv, { env: envWith(register), io }).then(code => ({ code, io }));
+    const update5 = (argv, register = REG1, io = recIo()) => U5.main(argv, { env: envWith(register), io }).then(code => ({ code, io }));
+    const LAST5 = readdirSync(join(M5, 'supabase/migrations')).filter(f => /^150_/.test(f))[0];
+    const FILE150 = readFileSync(join(M5, 'supabase/migrations', LAST5), 'utf8');
+    const R151 = readdirSync(join(M5, 'supabase/migrations')).filter(f => /^151_/.test(f))[0];
+    const FILE151 = readFileSync(join(M5, 'supabase/migrations', R151), 'utf8');
+    const REL151 = R151.replace(/\.sql$/, '');
+    const offered = i => psql(i, `select count(*) filter (where active) from public.programmes where system_line = 'online'`);
+    const setOffered = (i, on) => psql(i, `update public.programmes set active = ${on} where system_line = 'online';`);
+    const onlineRow = i => psql(i, `select coalesce((select available || ':' || enabled from public.center_modules where module_key = 'online'), 'none')`);
+    async function at150(list) {
+      for (const i of list) {
+        resetLocalDatabase(['--no-seed', '--version', '150'], { root: roots[i], stdio: 'pipe', env: { ...process.env, HILLS_LOCAL_STACK: ids[i], HILLS_LOCAL_STACK_VERIFIED: '', SUPABASE_TELEMETRY_DISABLED: '1' } });
+        assert.equal(psql(i, 'select max(version) from supabase_migrations.schema_migrations'), '150', `stack ${KEYS[i]} reset to 150`);
+        psql(i, `update supabase_migrations.schema_migrations set statements = array[$centres_fixture$${FILE150}$centres_fixture$] where version = '150';`);
+        psql(i, `update centre_security.deployment set centre_key = '${KEYS[i]}';`);
+        if (i !== B) setOffered(i, false);
+      }
+    }
+    await at150([A, B, C]);
+    assert.deepEqual([A, B, C].map(offered), ['0', '2', '0'], 'demo and c01 retired, home offered');
+    assert.deepEqual([A, B, C].map(onlineRow), ['none', 'none', 'none'], 'no « online » row at 150');
+    const PRE5 = join(PRIVATE, 'pre151.json');
+    assert.equal((await status5(['digests', '--target', ref(C), '--out', PRE5])).code, 0);
+    const pre5 = JSON.parse(readFileSync(PRE5, 'utf8'));
+    assert.equal(pre5.ceiling, '150');
+    const out5 = psql(C, `begin;\n${W5.migrationBody(FILE151)}\n${S5.digestSelects()}\nrollback;\n`);
+    const POST5 = priv('post151.json', { version: 1, source: 'in-transaction apply on a clean stack', ceiling: '151',
+      digests: Object.fromEntries(out5.split('\n').filter(l => l.startsWith('{"digest"')).map(l => JSON.parse(l)).map(d => [d.digest, { count: d.count, md5: d.md5, keys: d.keys }])) });
+    const post5 = JSON.parse(readFileSync(POST5, 'utf8'));
+    assert.deepEqual(ST.DIGEST_NAMES.filter(k => pre5.digests[k].md5 !== post5.digests[k].md5).sort(), ['constraints', 'indexes'], '151 changes the constraints and indexes digests only');
+    // The release's own reviewed files (plan CRF-r2, acceptance 6): the probes and the data pre-check.
+    const PROBES5 = join(M5, 'scripts/centres/releases/151_probes.sql');
+    const PRECHECK5 = join(M5, 'scripts/centres/releases/151_precheck.sql');
+    const WRAP5 = join(PRIVATE, 'wrapper151');
+    const w5 = W5.main(['--migration', join(M5, 'supabase/migrations', R151), '--pre', PRE5, '--post', POST5, '--out', WRAP5, '--probes', PROBES5], recIo());
+    const EXPORT5 = join(PRIVATE, 'export151');
+    mkdirSync(EXPORT5, { mode: 0o700 });
+    writeFileSync(join(EXPORT5, 'objects.sql'), '-- synthetic export of the objects 151 replaces\n', { mode: 0o600 });
+    writeFileSync(join(EXPORT5, 'SHA256SUMS'), `${sha256(readFileSync(join(EXPORT5, 'objects.sql')))}  objects.sql\n`, { mode: 0o600 });
+    writeFileSync(join(EXPORT5, U5.BACKUP_RECORD), JSON.stringify({ version: 1, kind: 'export', centre: null, supabase_ref: null, ceiling: '150', taken_at: new Date(Date.now() - 60000).toISOString(), restore_proved: null, sums_sha256: sha256(readFileSync(join(EXPORT5, 'SHA256SUMS'))), signed_off_by: 'synthetic operator' }), { mode: 0o600 });
+    const approval5 = (over = {}) => priv(`approval151-${++n}.json`, {
+      version: 1, release: REL151, migration_md5: md5(FILE151), wrapper: { dir: WRAP5, sha256: w5.sha256 }, reference: { pre: PRE5, post: POST5 },
+      precheck: { file: PRECHECK5, sha256: sha256(readFileSync(PRECHECK5, 'utf8')) },
+      window: { from: new Date(Date.now() - hour).toISOString(), to: new Date(Date.now() + 3 * hour).toISOString() },
+      centres: ['demo', 'home', 'c01'], backup: { kind: 'export', folder: EXPORT5, max_age_hours: 24 }, function: null, ...over,
+    });
+    for (const k of KEYS) rmSync(join(STATE, `${k}.state.json`), { force: true });
+    for (const k of KEYS) { const b = await status5(['baseline', '--centre', k, '--reference-file', PRE5]); assert.equal(b.code, 0, b.io.text()); }
+    const pictures = () => [A, B, C].map(i => JSON.stringify([observe(i), offered(i), onlineRow(i)]));
+    // (1) U0 passes: home offered with « online », demo and c01 retired without.
+    const ap5 = approval5();
+    const chk5 = await update5(['check', '--approval', ap5]);
+    assert.equal(chk5.code, 0, chk5.io.text());
+    assert.match(chk5.io.text(), /U0 and U1 passed on every centre; nothing was changed/);
+    for (const k of KEYS) assert.match(chk5.io.text(), new RegExp(`OK    ${k}: pre-check p1_ceiling=150 p1_rows_151=0 p2_rows=8 p2_online_rows=0 p2_check_is_146=1 p3_online_programmes=2 p3_offered=${k === 'home' ? 2 : 0} .* p5_shared_real_addresses=0 .* p8_lessons_in_window=0$`, 'm'), `the release pre-check passes on ${k}`);
+    const stOk5 = await status5(['--reference-file', PRE5]);
+    assert.equal(stOk5.code, 0, stOk5.io.text());
+    assert.match(stOk5.io.text(), /online add-on on: 2 of 2 online programmes offered, no switch row before 151, as the register line says/);
+    assert.equal((stOk5.io.text().match(/online add-on off: 0 of 2 online programmes offered, no switch row before 151, as the register line says/g) || []).length, 2, 'demo and c01 agree with their lines');
+    // (2) A live centre whose programmes disagree with its register line, either way: U0 stops, nothing written.
+    for (const [i, on, says] of [[B, false, /DRIFT home: online add-on: 0 of the 2 online programmes offered, the register line says online \(both offered\)/],
+      [C, true, /DRIFT c01: online add-on: 2 of the 2 online programmes offered, the register line says no add-on \(both retired\)/]]) {
+      setOffered(i, on);
+      const before5 = pictures();
+      const stop5 = await update5(['check', '--approval', ap5]);
+      assert.equal(stop5.code, 4, stop5.io.text());
+      assert.match(stop5.io.text(), says);
+      assert.match(stop5.io.text(), /STOP U0: drift on 1 centre\(s\); nothing was changed/);
+      assert.deepEqual(pictures(), before5, 'nothing written anywhere');
+      const st5 = await status5(['--reference-file', PRE5]);
+      assert.equal(st5.code, 4, 'status reports it too');
+      setOffered(i, !on);
+    }
+    // (3) A centre in set-up with its programmes still offered is not reported.
+    const REG_SETUP = priv('register-setup151.json', { version: 1, centres: [line('demo', A, 'demo'), line('home', B, 'home'), { ...line('c01', C, 'client'), state: 'setup' }] });
+    setOffered(C, true);
+    const sst = await status5(['--reference-file', PRE5], REG_SETUP);
+    assert.doesNotMatch(sst.io.text(), /c01: online add-on/, 'the set-up centre is not compared');
+    setOffered(C, false);
+    // (4) Rehearsal on a private stack that is not a centre, then the apply on the three.
+    const REG_TWO = priv('register-two151.json', { version: 1, centres: [line('demo', A, 'demo'), line('home', B, 'home')] });
+    const reh5 = await update5(['rehearse', '--approval', approval5({ centres: ['demo', 'home'] }), '--stack', ref(C)], REG_TWO);
+    assert.equal(reh5.code, 0, reh5.io.text());
+    assert.equal(onlineRow(C), 'false:false', 'the rehearsal stack, retired programmes: the row off');
+    await at150([C]);
+    rmSync(join(STATE, 'c01.state.json'), { force: true });
+    assert.equal((await status5(['baseline', '--centre', 'c01', '--reference-file', PRE5])).code, 0);
+    const apl5 = await update5(['apply', '--approval', approval5()]);
+    assert.equal(apl5.code, 0, apl5.io.text());
+    assert.deepEqual([A, B, C].map(onlineRow), ['false:false', 'true:true', 'false:false'], 'after 151: on at home, off where the programmes are retired');
+    for (const i of [A, B, C]) where(i, post5, `${KEYS[i]} after 151`);
+    const ver5 = await update5(['verify', '--approval', approval5({ upgraded: ['demo', 'home', 'c01'] })]);
+    assert.equal(ver5.code, 0, ver5.io.text());
+    const st5b = await status5(['--reference-file', POST5]);
+    assert.equal(st5b.code, 0, st5b.io.text());
+    assert.match(st5b.io.text(), /online add-on on: 2 of 2 online programmes offered, switch available true, as the register line says/);
+    // (5) At 151, a row whose `available` differs from the register line is a drift.
+    psql(A, `update public.center_modules set available = true, enabled = true where module_key = 'online';`);
+    const dr5 = await status5(['--centre', 'demo', '--reference-file', POST5]);
+    assert.equal(dr5.code, 4, dr5.io.text());
+    assert.match(dr5.io.text(), /DRIFT demo: online add-on: the « online » switch is available, the register line says no add-on/);
+    psql(A, `update public.center_modules set available = false, enabled = false where module_key = 'online';`);
+    assert.equal((await status5(['--reference-file', POST5])).code, 0, 'off again, no drift');
+    pass('L13 the real release 151 on centres at 150: U0 passes on home (offered, « online ») and on demo and c01 (retired); stops, nothing written, when home is retired or c01 offered; a set-up centre is not compared; rehearsal, apply: « online » on at home, off at demo and c01; U7 and status pass; at 151 a row available against the register line is a drift');
+  }
 
   // ── Nothing secret anywhere ─────────────────────────────────────────────────
   const files = readdirSync(STATE, { recursive: true }).map(f => join(STATE, f)).filter(f => f.endsWith('.json'));

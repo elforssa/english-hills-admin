@@ -87,7 +87,7 @@ console.log('Sidebar Aide entry: operations roles only');
 // Module switches (plan MSW-r2, layer 2). « Today » is the same sidebar built with the module
 // check replaced by a no-op (isPathClosed always false): all on must equal it exactly.
 {
-  const { MODULES, MODULE_KEYS, ALL_ON, moduleForPath } = await import('../src/lib/modules.mjs');
+  const { MODULES, MODULE_KEYS, ALL_ON, moduleForPath, modulesForPath } = await import('../src/lib/modules.mjs');
   const todayPlugin = { name: 'modules-noop', setup(b) {
     b.onResolve({ filter: /^@\/lib\/modules\.mjs$/ }, () => ({ path: 'modules-noop', namespace: 'noop' }));
     b.onLoad({ filter: /.*/, namespace: 'noop' }, () => ({ contents: 'export const isPathClosed = () => false; export const isModuleOn = () => true;', loader: 'js' }));
@@ -111,7 +111,8 @@ console.log('Sidebar Aide entry: operations roles only');
     for (const h of hrefs(today)) assert.equal(allOff.includes(h), moduleForPath(h.split('?')[0]) === null, role + ' all off ' + h);
     for (const key of MODULE_KEYS) {
       const one = hrefs(render(Sidebar, role, { ...ALL_ON, [key]: false }));
-      for (const h of hrefs(today)) assert.equal(one.includes(h), moduleForPath(h.split('?')[0]) !== key, role + ' off:' + key + ' ' + h);
+      // A path may have two owners (CRF-r2: /teacher-portal/online is teacher accounts' and online's): any owner off hides it.
+      for (const h of hrefs(today)) assert.equal(one.includes(h), !modulesForPath(h.split('?')[0]).includes(key), role + ' off:' + key + ' ' + h);
       n++;
     }
     if (role === 'director' || role === 'admin') {
@@ -125,6 +126,13 @@ console.log('Sidebar Aide entry: operations roles only');
       n++;
     }
   }
-  assert.ok(MODULES.length === 8);
+  // CRF-r2: with « Cours en ligne » off, no role's menu offers it; today's menu offers it to every role.
+  for (const role of ['director', 'admin', 'receptionist', 'teacher', 'parent', 'student']) {
+    assert.ok(render(Sidebar, role, ALL_ON).includes('Cours en ligne'), role + ': all on offers Cours en ligne');
+    const offline = render(Sidebar, role, { ...ALL_ON, online: false });
+    assert.ok(!offline.includes('Cours en ligne') && !hrefs(offline).some(h => /^\/(online|(teacher|parent|student)-portal\/online)(\/|$)/.test(h)), role + ': online off hides every online entry');
+    n++;
+  }
+  assert.ok(MODULES.length === 9);
   console.log('Sidebar module switches: all on equals today; all off and each single switch hide only that module (' + n + ' checks)');
 }

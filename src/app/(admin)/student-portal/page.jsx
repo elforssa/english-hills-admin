@@ -201,7 +201,7 @@ export default function StudentPortal() {
           <p className="text-muted-foreground text-sm mt-1">Bienvenue, {user?.full_name}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/student-portal/online" className="flex items-center gap-2 px-3 py-2 text-sm font-medium border border-border rounded-md hover:bg-muted self-start"><Video size={14} /> Cours en ligne</Link>
+          {on('online') && <Link href="/student-portal/online" className="flex items-center gap-2 px-3 py-2 text-sm font-medium border border-border rounded-md hover:bg-muted self-start"><Video size={14} /> Cours en ligne</Link>}
           <button
             onClick={exportBilan}
             className="flex items-center gap-2 px-3 py-2 text-sm font-medium border border-border rounded-md hover:bg-muted self-start"

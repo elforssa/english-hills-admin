@@ -19,7 +19,7 @@ import { compareTriggers, KNOWN_LINES, KNOWN_TRIGGERS, knownAllowed, UNGUARDED_S
 import { DIGEST_NAMES, stateDifferences } from './centres/lib/state.mjs';
 import { MARK_SQL } from './centres/lib/target.mjs';
 import { makeWrapper } from './centres/make-wrapper.mjs';
-import { checkCentre, compareDigests, DIGEST_FILES, JOBS_SQL, LEDGER_SQL, readDigests, repoMigrations, stateRecordFrom } from './centres/status.mjs';
+import { checkCentre, compareDigests, DIGEST_FILES, JOBS_SQL, LEDGER_SQL, ONLINE_SQL, readDigests, repoMigrations, stateRecordFrom } from './centres/status.mjs';
 import { sameAs } from './centres/update.mjs';
 
 const md5 = text => createHash('md5').update(text).digest('hex');
@@ -34,7 +34,7 @@ const CLEAN = [
   line('auth.users.on_auth_user_created', 'CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user()'),
   line('rule public.app_config.x', 'CREATE RULE x AS ON DELETE TO public.app_config DO INSTEAD NOTHING;'),
 ];
-const HOME = { key: 'home', kind: 'home' }, CLIENT = { key: 'c03', kind: 'client' }, DEMO = { key: 'demo', kind: 'demo' };
+const HOME = { key: 'home', kind: 'home', online: true }, CLIENT = { key: 'c03', kind: 'client', online: false }, DEMO = { key: 'demo', kind: 'demo', online: false };
 const UNKNOWN = { key: 'x01', kind: 'partner' }, NO_KIND = { key: 'x02' };
 const KINDS = [HOME, CLIENT, DEMO];
 const ref = digestOf(CLEAN);
@@ -103,7 +103,7 @@ const CEIL = repo.at(-1).version;
 const ledger = JSON.stringify(repo.map(m => ({ version: m.version, name: m.name, md5: m.md5, parts: 1 })));
 const OTHER = Object.fromEntries(DIGEST_NAMES.map(n => [n, { count: 2, md5: md5(n), keys: [] }]));
 const digestJson = (name, d) => JSON.stringify({ digest: name, path: 'pg_catalog, pg_temp', count: d.count, md5: d.md5, keys: d.keys, ...(name === 'triggers' ? { entries: d.entries } : {}) });
-function recordedDb({ triggers, unguarded = [], key: markKey = 'home' }) {
+function recordedDb({ triggers, unguarded = [], key: markKey = 'home', online = markKey === 'home' }) {
   const files = Object.fromEntries(DIGEST_NAMES.map(n => [readFileSync(DIGEST_FILES[n], 'utf8'), n]));
   return {
     read(sql) {
@@ -111,6 +111,8 @@ function recordedDb({ triggers, unguarded = [], key: markKey = 'home' }) {
       if (sql === LEDGER_SQL) return ledger;
       if (sql === JOBS_SQL) return '[]';
       if (sql === UNGUARDED_SQL) return JSON.stringify(unguarded);
+      // CRF-r2: the online add-on as the register line says (home: offered and on; others: retired and off).
+      if (sql === ONLINE_SQL) return JSON.stringify({ programmes: 2, offered: online ? 2 : 0, row: { available: online, enabled: online } });
       const n = files[sql];
       if (n) return digestJson(n, n === 'triggers' ? triggers : OTHER[n]);
       throw new Error(`no recorded answer for ${sql.slice(0, 60)}`);

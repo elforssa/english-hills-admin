@@ -28,3 +28,12 @@ The owner's [SaaS decisions brief](../../saas-decisions-brief.md) sells an « Es
 - With a module off, a signed-in person with technical skill can still call that module's existing database functions within what their role already allows. This limit is accepted for the first step and recorded.
 - Every new page, menu entry or server route of a module must be added to the registry; a module's piece placed in a core page must use the shared check.
 - The middleware makes one more read per page, in parallel with the role read.
+
+## Amendment — the ninth switch « Cours en ligne » (CRF-r2, migration 151)
+
+**Status:** implemented on a pull request ([#281](https://github.com/elforssa/english-hills-admin/pull/281)), migration 151 not applied, not merged, as of 2026-12-28. Plan: [client readiness fixes, CRF-r2](../plans/client-readiness-fixes.md) (D1–D5 = A, approved 2026-12-28 for architecture only).
+
+- **D8 = A of item 3(a)** (« no switch for online in this step ») **is replaced by D15 = A of item 4**: the online pages get a ninth switch, `online`, like the eight others. The table holds nine rows; the check of `center_modules.module_key` lists nine names. Migration 151 writes the row from the centre's own data: on when the two programmes of the system line `online` are offered (`programmes.active`), off when both are retired; one of each stops the migration.
+- **A path may have two owners.** `/teacher-portal/online`, `/parent-portal/online` and `/student-portal/online` belong to `online` and to the portal's own module; a path is closed when **any** of its owners is off (`isPathClosed`). The menu, the middleware, the browser gate, `loginDestination` and the dashboard quick links follow through the registry; none of them changed.
+- **Same limit as decision 4:** the switch closes the menu entry, the pages and the five links to them. The online server routes, the room and the database functions are not changed and decide by role and by the hosting settings, as before.
+- Decision 6 (« the core has no switch ») no longer lists online in the core.
