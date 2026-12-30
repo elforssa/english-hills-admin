@@ -215,6 +215,6 @@ Final owner approval on 2026-09-30 for [revision 4](../architecture/plans/crm-me
 - **Student import.** The screen names the columns and the statuses in French. A file may use the headers accepted before or the French names; a status may be written as its stored value or its French name. Which status a learner really gets is unchanged: « Inscrit » and « Essai (dossier) » are imported « Sans inscription ».
 - **A learner just added** by management returns to the list, which says where the learner is (« Sans inscription » files are not in « Dossiers actifs ») with a link to the file.
 - **A payment above what is due** is announced on the receipt form as soon as it is typed; saving is still refused, and the amounts are unchanged.
-- **A page of a module that is off,** opened by its address, still goes to the person's home, which says in one fixed French sentence that the module is not activated. Nothing from the address is shown.
+- **A page of a module that is off,** opened by its address, still goes to the person's home, which says in one fixed French sentence (a short notice in the corner, not a box in the page, so the boxes around the online room are unchanged) that the module is not activated. Nothing from the address is shown.
 - **Timetable.** A room is written « Salle … » once, and a day's classes follow their hours.
 - **The learner's file** shows the parent's e-mail to the roles that already open the file.
