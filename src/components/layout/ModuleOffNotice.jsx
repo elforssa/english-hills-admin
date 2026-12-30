@@ -5,8 +5,9 @@ import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
 import { MODULE_OFF_MESSAGE, isModuleOffQuery } from '@/lib/modules.mjs';
 
-// Walk-through finding 17: after a page of a module that is off sent the person to their home
-// (middleware or ProtectedRoute, unchanged), the home says why with one fixed French sentence.
+// Walk-through finding 17: after the middleware sent the person from a page of a module that is off
+// to their home (same target as before), the home says why with one fixed French sentence.
+// ProtectedRoute adds no marker, so an in-app navigation to such a page shows no message.
 // Only the exact marker counts; nothing from the address is displayed. The marker is then
 // removed from the address so a reload or a shared link does not repeat the message.
 export default function ModuleOffNotice() {
