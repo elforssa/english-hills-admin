@@ -122,13 +122,13 @@
       "react-dom": "$react-dom"
     },
     "@sentry/bundler-plugins": {
-      "glob": "14.0.7"
+      "glob": "15.0.20"
     },
     "jspdf": {
       "dompurify": "3.5.0"
     },
     "flat-cache": {
-      "rimraf": "6.1.4"
+      "rimraf": "6.1.7"
     }
   }
 }
