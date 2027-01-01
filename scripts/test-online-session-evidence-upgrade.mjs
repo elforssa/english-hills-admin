@@ -153,6 +153,8 @@ assert.equal(replay.recorded, false, 'the old event is still the unique row: a r
 // The current acceptance suite needs every later migration: apply them after the proofs.
 for (const file of readdirSync('supabase/migrations').filter(name => /^\d{3}_.*\.sql$/.test(name) && Number(name.slice(0, 3)) > 130).sort()) {
   sql(readFileSync(`supabase/migrations/${file}`, 'utf8'));
+  // As a real release does: the ledger row of each applied file (migration 152 stops unless the ceiling is 151).
+  sql(`insert into supabase_migrations.schema_migrations (version, name) values ('${file.slice(0, 3)}', '${file.slice(4, -4)}')`);
 }
 const acceptance = psql(['-q', '-f', 'scripts/test-online-learning.sql']);
 assert.match(acceptance, /PASS online learning SQL acceptance/);
