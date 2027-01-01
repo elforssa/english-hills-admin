@@ -27,7 +27,7 @@ The goal: a separate checkout whose Supabase stack has its own name and its own 
 
 1. **Clone the repository into a folder of its own** (a plain clone, not a worktree: some suites read `.git/HEAD` as a file). Check out a **named branch**; several suites refuse `main` or a detached checkout. A fresh clone has no Supabase link, which removes risk 1 of page 9.
    ```bash
-   git clone --shared /Users/elforssa/Desktop/hills-admin-next ~/eh-qa && cd ~/eh-qa && git checkout -b qa/local origin/main
+   git clone --shared <path to this repository> ~/eh-qa && cd ~/eh-qa && git checkout -b qa/local origin/main
    ```
 2. **Give the stack its own name and ports, in the clone only, never committed.** In `supabase/config.toml`, change `project_id` (for example `ehqa`) and move every `543xx` port to a free range (for example `583xx`). The scripts and `next.config.mjs` hard-code `54321`, `54322`, `3101` and the container name `supabase_db_hills-admin-next`; remap the same values there too, so the suites and the page's security headers agree with the new ports.
    ```bash
