@@ -13,7 +13,7 @@ import {
 import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
 import { receptionistCanAccess } from '@/lib/roleAccess.mjs';
-import { isPathClosed } from '@/lib/modules.mjs';
+import { isModuleOn, isPathClosed } from '@/lib/modules.mjs';
 import CentreLogo from '@/lib/centre/CentreLogo';
 import { useCentre } from '@/lib/centre/CentreProvider';
 import { safeLink } from '@/lib/centre/identity.mjs';
@@ -24,14 +24,19 @@ const STAFF = ['admin', 'director', 'teacher'];
 // RWR-r5 §5.2: « Rechercher une personne », loaded on first use.
 const PeopleSearch = dynamic(() => import('@/components/people/PeopleSearch'), { ssr: false });
 
+// A heading named after a module (keepWith) is kept only while one of those modules is on.
+// When every one is off, its remaining entries become direct entries at the same place, with
+// their own icon and, where the heading carried the meaning, a fuller label (rehearsal finding
+// 7). With every module on nothing changes; roles and module checks run before, so who may open
+// what never changes.
 const NAV = [
   { label: 'CRM', icon: Users, roles: OPERATIONS, children: [
     { href: '/crm/leads', label: 'Opportunités', roles: OPERATIONS },
     { href: '/crm/today', label: 'Tâches', roles: OPERATIONS },
   ] },
-  { label: 'Admissions', icon: ClipboardList, roles: OPERATIONS, children: [
-    { href: '/placement-tests', label: 'Tests de niveau', roles: OPERATIONS },
-    { href: '/placement-tests?view=calendar', label: 'Calendrier', roles: OPERATIONS },
+  { label: 'Admissions', icon: ClipboardList, roles: OPERATIONS, keepWith: ['crm'], children: [
+    { href: '/placement-tests', label: 'Tests de niveau', roles: OPERATIONS, flatIcon: ClipboardList },
+    { href: '/placement-tests?view=calendar', label: 'Calendrier', roles: OPERATIONS, flatIcon: Calendar, flatLabel: 'Calendrier des tests' },
   ] },
   { href: '/crm/analytics', label: 'Analyse marketing', icon: BarChart3, roles: ['director'] },
   { href: '/crm/integrations/lifecycle', label: 'Retour Meta', icon: RadioTower, roles: ['director'] },
@@ -78,11 +83,11 @@ const NAV = [
     ],
   },
   {
-    label: 'Communication', icon: MessageSquare, roles: OPERATIONS,
+    label: 'Communication', icon: MessageSquare, roles: OPERATIONS, keepWith: ['messages'],
     children: [
       { href: '/notifications', label: 'Notifications', roles: OPERATIONS },
       { href: '/communications', label: 'Messages & Annonces', roles: OPERATIONS },
-      { href: '/activity-log', label: "Journal d'activité", roles: ADMIN },
+      { href: '/activity-log', label: "Journal d'activité", roles: ADMIN, flatIcon: History },
     ],
   },
   {
@@ -192,7 +197,10 @@ function SidebarContent({ onNavigate, userRole, userEmail, onLogout, onSearch, m
     .map((item) => (item.children ? { ...item,
       label: userRole === 'receptionist' && item.label === 'Enseignants & RH' ? 'Enseignants' : item.label,
       children: item.children.filter(canSee) } : item))
-    .filter((item) => !item.children || item.children.length > 0);
+    .filter((item) => !item.children || item.children.length > 0)
+    .flatMap((item) => (item.keepWith && !item.keepWith.some((key) => isModuleOn(modules, key))
+      ? item.children.map((child) => ({ href: child.href, label: child.flatLabel || child.label, icon: child.flatIcon || item.icon, roles: child.roles }))
+      : [item]));
 
   return (
     <>

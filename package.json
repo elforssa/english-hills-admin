@@ -20,7 +20,7 @@
     "test:crm-insights": "node scripts/test-crm-phase11.mjs && node scripts/test-crm-insights-scheduler.mjs",
     "test:middleware": "node scripts/test-middleware-security.mjs",
     "test:email-links-local": "node scripts/test-email-links-local.mjs",
-    "test:navigation": "node scripts/test-navigation.mjs && node scripts/test-navigation-components.mjs",
+    "test:navigation": "node scripts/test-navigation.mjs && node scripts/test-navigation-components.mjs && node scripts/test-display-fixes.mjs",
     "test:crm-h3-04-local": "node scripts/test-crm-h3-04-local.mjs",
     "audit:policy": "node scripts/check-dependency-audit.mjs",
     "test:audit-policy": "node scripts/test-dependency-audit-policy.mjs",

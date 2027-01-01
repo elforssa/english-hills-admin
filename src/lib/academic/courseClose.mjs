@@ -51,6 +51,19 @@ export function courseWindow(schoolYear) {
   return { from: `${first}-06-01`, to: `${first + 1}-08-31` };
 }
 
+// The hint under the course dates (rehearsal finding 10): the same window as courseWindow and
+// the database guard (128, guard_group_year), said with the real dates when the group's
+// school year is known. Display only: the rule is unchanged.
+export function courseDatesHint({ required, schoolYear }) {
+  const window = courseWindow(String(schoolYear || '').trim());
+  const range = window
+    ? `entre le 1er juin ${window.from.slice(0, 4)} et le 31 août ${window.to.slice(0, 4)} (année scolaire ${window.from.slice(0, 4)}/${window.to.slice(0, 4)})`
+    : 'dans l’année scolaire du groupe : entre le 1er juin de la première année et le 31 août de la seconde (indiquez l’année scolaire pour voir les dates)';
+  return required
+    ? `Obligatoires pour ce programme : choisissez-les ${range}. Après la date de fin, le cours apparaît « à clôturer ».`
+    : `Facultatives. Si vous les indiquez, choisissez-les ${range}. Sans dates, le groupe se termine avec « Clôturer l’année ».`;
+}
+
 // The form's check, exactly the database's rules (D1), never stricter. Returns '' when
 // valid. `previous` is the saved group when editing ({ sessionType, schoolYear,
 // dateDebut, dateFin }): like the database, the required dates are checked on a
