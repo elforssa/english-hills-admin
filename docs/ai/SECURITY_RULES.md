@@ -161,6 +161,10 @@ Plan [RWR-r5](../architecture/plans/receptionist-workflow.md), [follow-ups recor
 - **Known limit (D1 = A).** With a module off, its database functions and table policies are unchanged: a signed-in staff member could still call them by hand. Database-side refusals (option B) come before a module is sold as a paid add-on.
 - **The ninth switch « online » (CRF-r2, migration 151; released 2026-12-30: applied to English Hills, PR #281 merged and deployed).** [Plan](../architecture/plans/client-readiness-fixes.md). Nine rows; the same functions, privileges and director-only command; no new function, policy or grant. Off closes `/online` (with its group pages and the room) and the three portal online pages, which are owned by two modules and closed when either is off. **Limit, as above:** the online server routes (`/api/online/*`, the webhook) and the online database functions are unchanged and decide by role and by the hosting settings; in a centre without the add-on they answer « closed » because its keys are not installed.
 
+### Group category (GCI-r1 PR 1, migration 152; not applied, pull request #289 not merged)
+
+[Plan GCI-r1](../architecture/plans/group-category-invitation-cancel.md) (invariants 1–3, 9, 10). Migration 152 replaces 001's check `groups_categorie_check` by the trigger `groups_category_guard` (`lists_security.group_category()`) and adds `age_bands_groups_guard` (`lists_security.band_in_groups()`). Both functions are `security definer` with `search_path = pg_catalog, pg_temp` and are executable by no API role; no grant, policy or existing function changes. The group trigger reads the band row under a key share lock, so a band deletion and a group save at the same moment cannot both succeed. The restore script `scripts/rollback/152_group_category_age_bands_restore.sql` stops once a group carries a band.
+
 ### Editable lists (EDL-r2, migration 149; released 2026-12-23)
 
 [Plan](../architecture/plans/editable-lists.md) (invariants 5, 8, 10 and 11); [ADR-024](../architecture/decisions/ADR-024-editable-lists.md). In force since the release of 2026-12-23.

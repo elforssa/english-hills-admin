@@ -198,6 +198,7 @@ const d = diff(before, after);
 assert.deepEqual(d.removed, REMOVED, 'removed: exactly groups_categorie_check');
 assert.deepEqual(d.added, ADDED, 'added: exactly the two functions and the two triggers');
 assert.deepEqual(d.changed, [], 'changed: nothing else (acceptance 4: every other object\'s digest equal); invariant 10: no existing function changed');
+assert.ok([...d.removed, ...d.added, ...d.changed].every(k => !/online/i.test(k)), 'invariant 9: no online database object is added, removed or changed');
 sameRows(rowsBefore, rowsAfter, 'after 152: no row of any table changed', ['public.activity_log']);
 assert.equal(rowsBefore['public.activity_log'], rowsAfter['public.activity_log'], 'no journal line either');
 assert.deepEqual(DIGEST_NAMES.filter(k => digestsBefore[k] !== digestsAfter[k]).sort(), ['constraints', 'functions', 'triggers'],
