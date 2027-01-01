@@ -116,6 +116,25 @@ export function levelsFor(lists, code, current = '') {
 export function allLevels(lists) {
   return [...new Set((lists?.programmes || []).filter(offered).flatMap(offeredLevels))];
 }
+/** The « Tous les niveaux » filter (groups and learners lists, no programme chosen): the levels of the
+ *  centre's own programmes, the free line excluded, in the programmes' order. The free line carries a level
+ *  list of its own (English Hills' A1–C2 are also those of its real programmes), so its levels stay
+ *  filterable by choosing « Autre programme » in the session filter. When the free line is the only
+ *  programme with levels, its levels are offered. */
+export function filterLevels(lists) {
+  const own = [...new Set((lists?.programmes || []).filter(p => offered(p) && p.system_line !== 'free').flatMap(offeredLevels))];
+  const free = programme(lists, FREE_LINE);
+  return own.length ? own : (free && offered(free) ? offeredLevels(free) : []);
+}
+/** The receipt form's « Niveau (facultatif) »: no list before a session is chosen (only a current value
+ *  stays shown), then the session's levels exactly as levelsFor(). */
+export const receiptLevels = (lists, session, current = '') => (session ? levelsFor(lists, session, current) : keepCurrent([], current));
+/** A teacher's saved levels that no section offers (a retired level, another programme's old level): shown
+ *  apart so they stay visible and can be removed, never dropped on save. */
+export function savedLevelsOutsideSections(lists, saved = []) {
+  const shown = new Set(teacherLevelSections(lists).flatMap(([, levels]) => levels));
+  return [...new Set((saved || []).filter(level => level && !shown.has(level)))];
+}
 /** A teacher's allowed levels, in sections: a programme whose levels are its own is a section named by its
  *  code; programmes sharing the same levels are one section, « Autres programmes ». */
 export function teacherLevelSections(lists) {
@@ -137,7 +156,8 @@ export function hasOwnLevels(lists, code) {
   const key = offeredLevels(p).join('\u0000');
   return !(lists?.programmes || []).some(o => o.code !== code && offered(o) && offeredLevels(o).join('\u0000') === key);
 }
-/** The group category a new programme choice proposes (groups.categorie is free text): « Particulier »
+/** The group category a new programme choice proposes (groups.categorie keeps migration 001's check: the six
+ *  words Enfants, Ados, Adultes, Business, Particulier, Préparation aux examens): « Particulier »
  *  for an individual course, « Adultes » for an adult programme with its own levels, else unchanged. */
 export function proposedGroupCategory(lists, code) {
   if (isIndividualProgramme(lists, code)) return 'Particulier';

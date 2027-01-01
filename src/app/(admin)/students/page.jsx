@@ -36,7 +36,7 @@ import { invalidateAfterLearnerSave } from '@/lib/cacheInvalidation.mjs';
 import { formatPhoneFr } from '@/lib/phone.mjs';
 import { createdLearnerText, takeCreatedLearner } from '@/lib/createdLearner.mjs';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
-import { ageBandCodes, allLevels, defaultProgramme, levelsFor, sessionTypes } from '@/lib/lists/centreLists.mjs';
+import { ageBandCodes, defaultProgramme, filterLevels, levelsFor, sessionTypes } from '@/lib/lists/centreLists.mjs';
 
 // Director (ACA-8): archived files, restored with their enrollments kept Ended.
 function ArchivedStudentsDialog({ onClose, onRestored }) {
@@ -398,7 +398,7 @@ export default function StudentsPage() {
         </select></FormField></div>
 <div className="min-w-0 flex-1 basis-48"><FormField label="Filtrer par niveau"><select aria-label="Filtrer par niveau" className="operational-control" value={filterLevel} onChange={e => { setFilterLevel(e.target.value); setPage(1); }}>
           <option value="">Tous les niveaux</option>
-          {(filterSession ? levelsFor(lists, filterSession) : allLevels(lists)).map(l => <option key={l}>{l}</option>)}
+          {(filterSession ? levelsFor(lists, filterSession) : filterLevels(lists)).map(l => <option key={l}>{l}</option>)}
         </select></FormField></div>
 <div className="min-w-0 flex-1 basis-48"><FormField label="Filtrer par complétude"><select aria-label="Filtrer par complétude" className="operational-control" value={filterIncomplete ? 'incomplete' : ''} onChange={e => { setFilterIncomplete(e.target.value === 'incomplete'); setPage(1); }}>
           <option value="">Complétude : tous</option>

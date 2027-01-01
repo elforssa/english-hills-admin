@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { getBrowserClient } from '@/lib/supabase';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 import ListsNotice from '@/lib/lists/ListsNotice';
-import { FREE_LINE, defaultProgramme, levelsFor, listsRefusal, programmeName, serviceLine, sessionTypes } from '@/lib/lists/centreLists.mjs';
+import { FREE_LINE, defaultProgramme, listsRefusal, receiptLevels, programmeName, serviceLine, sessionTypes } from '@/lib/lists/centreLists.mjs';
 import { cataloguePrice } from '@/lib/catalogue.mjs';
 import { useCatalogue } from '@/lib/useCatalogue';
 import { dossierLabel, enrollmentLabel } from '@/lib/ui/presentation.mjs';
@@ -267,7 +267,8 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
   const balanceAfter = Math.max(0, net - paidBefore - todayPayment);
   // Finding 21: warn before saving; the refusal on save below is unchanged.
   const overpayment = overpaymentWarning({ net, paidBefore, payment: todayPayment }, money);
-  const levels = useMemo(() => levelsFor(lists, form.session_type, form.level), [lists, form.session_type, form.level]);
+  // No level list before a session is chosen (the centre's levels belong to its programmes).
+  const levels = useMemo(() => receiptLevels(lists, form.session_type, form.level), [lists, form.session_type, form.level]);
   const lockedCharge = Boolean(selectedCharge);
   // §5.4 (owner decision 2026-11-26): the catalogue price of the programme and year
   // pre-fills the gross amount, still editable; with no price the field stays empty.
@@ -422,7 +423,7 @@ export default function ReceiptForm({ onSubmit, onCancel, saving, initialData = 
         <Field label="Session *"><select required className={input} value={form.session_type} onChange={(e) => setForm((c) => ({ ...c, enrollment_id: '', session_type: e.target.value, level: '', service_detail: '' }))}><option value="">Choisir…</option>{sessionTypes(lists, form.session_type).map(session => <option key={session} value={session}>{programmeName(lists, session)}</option>)}</select></Field>
         <Field label="Année scolaire *"><select required className={input} value={form.school_year} onChange={(e) => setForm((c) => ({ ...c, enrollment_id: '', school_year: e.target.value }))}>{[...new Set([form.school_year, ...SCHOOL_YEAR_OPTIONS].filter(Boolean))].map((year) => <option key={year}>{year}</option>)}</select></Field>
         {form.session_type === FREE_LINE && <Field label="Description du service *"><input required minLength={3} maxLength={120} className={input} value={form.service_detail} onChange={(e) => set('service_detail', e.target.value)} placeholder="Description courte et précise" /></Field>}
-        <Field label="Niveau (facultatif)"><select className={input} value={form.level} onChange={(e) => set('level', e.target.value)}><option value="">Non renseigné</option>{levels.map((value) => <option key={value}>{value}</option>)}</select></Field>
+        <Field label="Niveau (facultatif)"><select className={input} value={form.level} onChange={(e) => set('level', e.target.value)}><option value="">Non renseigné</option>{levels.map((value) => <option key={value}>{value}</option>)}</select>{!form.session_type && <p className="mt-1 text-xs text-muted-foreground">Choisissez d’abord la session pour voir ses niveaux.</p>}</Field>
         {servicePreview && <div className="sm:col-span-2 rounded-xl border border-dashed bg-slate-50 px-4 py-3"><p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Libellé généré</p><p className="mt-1 text-sm font-bold text-slate-800">{serviceLine(lists, servicePreview)}</p></div>}
       </div>}
       {groupOffered && <div className="mt-4">
