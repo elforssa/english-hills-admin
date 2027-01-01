@@ -559,5 +559,5 @@ Covered by the owner's « Accept all three » (2027-01-01). The journal showing 
   - a category chosen before or after the lists arrive is kept;
   - an existing group (an old word, a retired band, none) is kept under loading, unreadable and loaded lists;
   - unreadable or loading lists refuse saving.
-  
+
   The two source-text checks that matched the old expressions (`categorie: defaultGroupCategory(lists)` and `categorie: f.categorie || defaultGroupCategory(lists)`), which hid the defect, are replaced by these cases. Three source checks remain, proving that the form calls the two helpers and draws the blank line. Run against b9044a4's page logic, copied verbatim, the « loading, then loaded » case fails: the form opens on « Business » and keeps it. The other cases pass there too and guard the rest of the behaviour.
