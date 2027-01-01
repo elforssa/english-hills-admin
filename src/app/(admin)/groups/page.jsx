@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { isOnlineSessionType } from '@/lib/academicPrograms';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 import ListsNotice from '@/lib/lists/ListsNotice';
-import { allLevels, currentTerm, defaultProgramme, isIndividualProgramme, levelsFor, listsRefusal, programmeName, proposedGroupCategory, sessionTypes, termNames } from '@/lib/lists/centreLists.mjs';
+import { currentTerm, defaultProgramme, filterLevels, isIndividualProgramme, levelsFor, listsRefusal, programmeName, proposedGroupCategory, sessionTypes, termNames } from '@/lib/lists/centreLists.mjs';
 import { CLASS_DAYS, classDaysText, initialClassDays, normalizeClassDays } from '@/lib/academic/classDays.mjs';
 import PersonLink from '@/components/PersonLink';
 import ProgrammePill from '@/components/operational/ProgrammePill';
@@ -380,7 +380,7 @@ export default function Groups() {
         </select>
         <select className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={filterLevel} onChange={e => setFilterLevel(e.target.value)}>
           <option value="">Tous les niveaux</option>
-          {(filterSession ? levelsFor(lists, filterSession) : allLevels(lists)).map(level => <option key={level}>{level}</option>)}
+          {(filterSession ? levelsFor(lists, filterSession) : filterLevels(lists)).map(level => <option key={level}>{level}</option>)}
         </select>
         <select className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={filterTerme} onChange={e => setFilterTerme(e.target.value)}>
           <option value="">Tous les termes</option>

@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, Upload } from 'lucide-react';
 import StorageImage from '@/components/StorageImage';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
-import { teacherLevelSections } from '@/lib/lists/centreLists.mjs';
+import { listsLoaded, savedLevelsOutsideSections, teacherLevelSections } from '@/lib/lists/centreLists.mjs';
 import { invalidateAfterLearnerSave } from '@/lib/cacheInvalidation.mjs';
 import { getBrowserClient } from '@/lib/supabase';
 import { getTeacherOperations } from '@/lib/teacher-directory';
@@ -62,10 +62,13 @@ export default function TeacherForm() {
     full_name: '', telephone: '', email: '', contract_type: 'Freelance',
     certifications: [], niveaux_autorises: [], photo_url: '', notes: '',
   });
+  // The levels saved on the teacher when the form opened: one outside the lists stays shown after it is unticked.
+  const [loadedLevels, setLoadedLevels] = useState([]);
 
   const show = (row) => {
     if (!row) return;
     setVersion(row.updated_at ?? null);
+    setLoadedLevels(row.niveaux_autorises || []);
     setForm(f => ({ ...f, ...row, certifications: row.certifications || [], niveaux_autorises: row.niveaux_autorises || [] }));
   };
   const loadTeacher = () => (viaCommand ? getTeacherOperations({ id }) : entities.Teacher.filter({ id }))
@@ -155,6 +158,10 @@ export default function TeacherForm() {
     }
   };
 
+  // A saved level no section offers stays visible (and removable) in a section of its own; nothing is dropped on save.
+  const keptLevels = listsLoaded(lists) ? savedLevelsOutsideSections(lists, [...loadedLevels, ...form.niveaux_autorises]) : [];
+  const levelSections = [...teacherLevelSections(lists), ...(keptLevels.length ? [['Niveaux enregistrés hors des listes actuelles', keptLevels]] : [])];
+
   return (
     <div className="p-8 max-w-2xl">
       <button onClick={() => router.push('/teachers')} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6"><ArrowLeft size={15} /> Retour</button>
@@ -187,7 +194,7 @@ export default function TeacherForm() {
           <div className="col-span-2">
             <label className={labelClass}>Niveaux autorisés</label>
             <div className="space-y-3 mt-2">
-              {teacherLevelSections(lists).map(([session, levels]) => (
+              {levelSections.map(([session, levels]) => (
                 <div key={session}>
                   <p className="text-xs font-medium text-muted-foreground mb-1.5">{session}</p>
                   <div className="flex gap-2 flex-wrap">
