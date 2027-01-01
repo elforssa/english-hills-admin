@@ -218,3 +218,10 @@ Final owner approval on 2026-09-30 for [revision 4](../architecture/plans/crm-me
 - **A page of a module that is off,** opened by its address, still goes to the person's home, which says in one fixed French sentence (a short notice in the corner, not a box in the page, so the boxes around the online room are unchanged) that the module is not activated. Nothing from the address is shown.
 - **Timetable.** A room is written « Salle … » once, and a day's classes follow their hours.
 - **The learner's file** shows the parent's e-mail to the roles that already open the file.
+
+## A centre's own levels (rehearsal finding 5, owner « Yes, point 5 now » of 2027-01-01; PR #285, not merged)
+
+- **« Tous les niveaux »** in « Groupes » and « Apprenants », with no session chosen, offers the levels of the centre's own programmes in the lists' order, and no longer those of the free line « Autre programme » ([filterLevels](../../src/lib/lists/centreLists.mjs)). The free line's levels stay filterable after choosing « Autre programme » in the session filter. English Hills sees the same 36 levels as before, because its A1–C2 also belong to real programmes.
+- **The receipt form's « Niveau (facultatif) »** offers no level before a session is chosen (only « Non renseigné », with a short hint). Once a session is chosen, it offers that session's levels, as before.
+- **A teacher's saved levels** that no section of « Niveaux autorisés » offers are shown in a section of their own, « Niveaux enregistrés hors des listes actuelles ». They stay there after being unticked, and the form still saves exactly the levels that are ticked. Certifications are unchanged.
+- **The group category is unchanged.** `groups.categorie` still carries migration 001's check on the six words. Replacing Enfants, Ados and Adultes with the centre's age bands (finding 4) waits for a planned migration.
