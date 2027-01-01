@@ -187,6 +187,17 @@ export function groupCategoryOptions(lists, current = '') {
 }
 /** A new group's category: the first line of the picker. */
 export const defaultGroupCategory = lists => groupCategoryOptions(lists)[0]?.value || '';
+/** A new group's category: a value already chosen is kept; otherwise none while the lists are not loaded,
+ *  then the first line of the loaded picker (GCI-r1, review finding 1). */
+export const newGroupCategory = (lists, current = '') => current || (listsLoaded(lists) ? defaultGroupCategory(lists) : '');
+/** A new group form opened before the lists arrived, once they are read (plans EDL-r2, GCI-r1): the default
+ *  programme, its first level, the current term and the category, keeping a term or category already chosen.
+ *  An existing group, a form already on a programme, or lists not loaded: the form as it is. */
+export function newGroupOnListsRead(form, lists) {
+  if (form.id || form.session_type || !listsLoaded(lists)) return form;
+  const code = defaultProgramme(lists);
+  return { ...form, session_type: code, niveau: levelsFor(lists, code)[0] || '', terme: form.terme || currentTerm(lists), categorie: newGroupCategory(lists, form.categorie) };
+}
 
 // ── Age bands ───────────────────────────────────────────────────────────────
 export const ageBand = (lists, code) => (lists?.ageBands || []).find(b => b.code === code) || null;

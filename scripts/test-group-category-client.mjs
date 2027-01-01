@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  GROUP_COURSE_KINDS, HISTORIC_GROUP_CATEGORIES, LOADING_LISTS, UNAVAILABLE_LISTS, defaultGroupCategory, groupCategoryLabel,
-  groupCategoryOptions, listsFromAnswer, proposedGroupCategory,
+  GROUP_COURSE_KINDS, HISTORIC_GROUP_CATEGORIES, LOADING_LISTS, UNAVAILABLE_LISTS, defaultGroupCategory, defaultProgramme, groupCategoryLabel,
+  groupCategoryOptions, listsFromAnswer, listsRefusal, newGroupCategory, newGroupOnListsRead, proposedGroupCategory,
 } from '../src/lib/lists/centreLists.mjs';
 
 const EH = listsFromAnswer(JSON.parse(readFileSync('scripts/fixtures/english-hills-lists.json', 'utf8')));
@@ -93,13 +93,52 @@ for (const lists of [LOADING_LISTS, UNAVAILABLE_LISTS]) {
 }
 console.log('PASS no band offered: the three words; lists loading or unreadable: the three words and stored values');
 
+// ── A new group's category in every timing (review finding 1) ───────────────
+// The form's first value is newGroupCategory(lists); once the lists are read it becomes newGroupOnListsRead(form, lists).
+const newForm = lists => ({ name: '', session_type: defaultProgramme(lists), niveau: '', categorie: newGroupCategory(lists), terme: '' });
+// Lists not loaded, then loaded: no category while loading, then the first line of the loaded picker.
+for (const before of [LOADING_LISTS, UNAVAILABLE_LISTS]) {
+  const opened = newForm(before);
+  assert.equal(opened.categorie, '', `${before.status}: a new group has no category yet`);
+  assert.equal(newGroupOnListsRead(opened, before), opened, `${before.status}: nothing changes until the lists are read`);
+  const read = newGroupOnListsRead(opened, EH);
+  assert.equal(read.categorie, 'Young Learners (6-12)', `${before.status} then loaded: the first line of the loaded picker (« Enfants (6-12 ans) »)`);
+  assert.equal(read.session_type, 'Yearly', `${before.status} then loaded: the default programme, as before`);
+  assert.equal(newGroupOnListsRead(newForm(before), ATLAS).categorie, 'Petits (4-10)', `${before.status} then an invented centre's lists: its own first band`);
+}
+// Loaded from the start: the first line, and reading the lists again changes nothing.
+const loadedForm = newForm(EH);
+assert.equal(loadedForm.categorie, 'Young Learners (6-12)', 'loaded from the start: the first line of the picker');
+assert.equal(newGroupOnListsRead(loadedForm, EH), loadedForm, 'loaded from the start: the lists read again leave the form as it is');
+// The user's own choice is kept when the lists arrive, and when they are read again.
+const chosen = { ...newForm(LOADING_LISTS), categorie: 'Particulier' };
+assert.equal(newGroupOnListsRead(chosen, EH).categorie, 'Particulier', 'a category chosen before the lists arrive is kept');
+const chosenAfter = { ...loadedForm, categorie: 'Corporate' };
+assert.equal(newGroupOnListsRead(chosenAfter, EH).categorie, 'Corporate', 'a category chosen after the lists arrived is kept when they are read again');
+assert.equal(newGroupCategory(EH, 'Business'), 'Business', 'a value already set is never replaced');
+// An existing group keeps its stored category in every timing, even an old word, none, or no programme.
+for (const stored of ['Enfants', 'Teens (13-17)', null, '']) {
+  const existing = { id: 'g-1', name: 'Groupe inventé', session_type: '', niveau: '', categorie: stored, terme: '' };
+  for (const lists of [LOADING_LISTS, UNAVAILABLE_LISTS, EH, ATLAS]) {
+    assert.equal(newGroupOnListsRead(existing, lists), existing, `an existing group (${stored}) with ${lists.status} lists: kept as stored`);
+  }
+}
+// Lists that fail to load: still no category, and saving stays refused.
+assert.ok(listsRefusal(UNAVAILABLE_LISTS), 'lists unreadable: saving is refused, as today');
+assert.ok(listsRefusal(LOADING_LISTS), 'lists loading: saving is refused, as today');
+assert.equal(listsRefusal(EH), null, 'lists loaded: saving is allowed');
+console.log('PASS a new group: no category until the lists are read, then the first line; a chosen category and an existing group kept; unreadable lists refuse saving');
+
 // ── The screens use the helpers and keep no list of their own ───────────────
 const page = readFileSync('src/app/(admin)/groups/page.jsx', 'utf8');
 const detail = readFileSync('src/app/(admin)/groups/[id]/page.jsx', 'utf8');
 assert.ok(!/'Enfants'|'Ados'|'Adultes'|'Préparation aux examens'/.test(page), 'the group form holds none of the six words');
 assert.match(page, /groupCategoryOptions\(lists, group\?\.categorie \|\| ''\)/, 'the picker: the centre\'s options, the group\'s own value kept');
-assert.match(page, /categorie: defaultGroupCategory\(lists\)/, 'a new group: the first line of the picker');
-assert.match(page, /categorie: f\.categorie \|\| defaultGroupCategory\(lists\)/, 'a form opened before the lists: the first line once they are read');
+// The new group's category in every timing is the behaviour case above (newGroupCategory, newGroupOnListsRead);
+// the form calls them for its first value and once the lists are read, and draws no chosen line while they are not.
+assert.match(page, /categorie: newGroupCategory\(lists\), teacher_id/, 'a new group: its first category from newGroupCategory');
+assert.match(page, /if \(group\) return;\s*setForm\(f => newGroupOnListsRead\(f, lists\)\);/, 'a new group form: newGroupOnListsRead once the lists are read');
+assert.match(page, /\{!form\.categorie && !listsLoaded\(lists\) && <option value="" \/>\}/, 'lists not loaded and no category: a blank line, no value shown as chosen');
 assert.equal((page.match(/groupCategoryLabel\(lists, g\.categorie\)/g) || []).length, 2, 'the group list (cards and table) shows the name');
 assert.match(detail, /\['Catégorie', groupCategoryLabel\(lists, group\.categorie\)\]/, 'the group page shows the name');
 assert.ok(!/\{g\.categorie\}|group\.categorie\]/.test(page + detail), 'no raw category left on screen');

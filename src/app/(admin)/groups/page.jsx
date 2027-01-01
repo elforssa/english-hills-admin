@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { isOnlineSessionType } from '@/lib/academicPrograms';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 import ListsNotice from '@/lib/lists/ListsNotice';
-import { currentTerm, defaultGroupCategory, defaultProgramme, filterLevels, groupCategoryLabel, groupCategoryOptions, isIndividualProgramme, levelsFor, listsRefusal, programmeName, proposedGroupCategory, sessionTypes, termNames } from '@/lib/lists/centreLists.mjs';
+import { currentTerm, defaultProgramme, filterLevels, groupCategoryLabel, groupCategoryOptions, isIndividualProgramme, levelsFor, listsLoaded, listsRefusal, newGroupCategory, newGroupOnListsRead, programmeName, proposedGroupCategory, sessionTypes, termNames } from '@/lib/lists/centreLists.mjs';
 import { CLASS_DAYS, classDaysText, initialClassDays, normalizeClassDays } from '@/lib/academic/classDays.mjs';
 import PersonLink from '@/components/PersonLink';
 import ProgrammePill from '@/components/operational/ProgrammePill';
@@ -57,15 +57,16 @@ function GroupModal({ group, groups = [], teachers, onSave, onClose, receptionis
   const lists = useCentreLists();
   const [form, setForm] = useState(() => {
     const def = defaultProgramme(lists);
-    const initial = group || { name: '', session_type: def, niveau: levelsFor(lists, def)[0] || '', categorie: defaultGroupCategory(lists), teacher_id: '', salle: '', jours: '', horaire: '', capacite_max: 12, terme: currentTerm(lists), annee: groupYear(currentSchoolYear()), date_debut: '', date_fin: '' };
+    const initial = group || { name: '', session_type: def, niveau: levelsFor(lists, def)[0] || '', categorie: newGroupCategory(lists), teacher_id: '', salle: '', jours: '', horaire: '', capacite_max: 12, terme: currentTerm(lists), annee: groupYear(currentSchoolYear()), date_debut: '', date_fin: '' };
     // RWR-r5 §6.3 (141): the class days are ticked; a group still without them starts from
     // what its « jours » text reads as.
     return { ...initial, school_year: (initial.annee || '').replace('-', '/'), date_debut: initial.date_debut || '', date_fin: initial.date_fin || '', class_days: initialClassDays(initial) };
   });
-  // Opened before the lists arrived: the new group takes the defaults once they are read.
+  // Opened before the lists arrived: the new group takes the defaults once they are read
+  // (no category until then; one the user chose is kept).
   useEffect(() => {
-    if (group || !lists.status || lists.status !== 'loaded') return;
-    setForm(f => (f.session_type ? f : { ...f, session_type: defaultProgramme(lists), niveau: levelsFor(lists, defaultProgramme(lists))[0] || '', terme: f.terme || currentTerm(lists), categorie: f.categorie || defaultGroupCategory(lists) }));
+    if (group) return;
+    setForm(f => newGroupOnListsRead(f, lists));
   }, [group, lists]);
   // A teacher or a room booked twice (owner decision 2026-12-28): a warning naming each
   // group, shown on « Enregistrer »; the user changes the group or saves anyway.
@@ -190,6 +191,7 @@ function GroupModal({ group, groups = [], teachers, onSave, onClose, receptionis
                 Particulier and Préparation aux examens; an old word or a retired band stays shown on its group. */}
             <div><label htmlFor="group-categorie" className={labelClass}>Catégorie</label>
               <select id="group-categorie" className={inputClass} value={form.categorie || ''} onChange={e => set('categorie', e.target.value)}>
+                {!form.categorie && !listsLoaded(lists) && <option value="" />}
                 {groupCategoryOptions(lists, group?.categorie || '').map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
