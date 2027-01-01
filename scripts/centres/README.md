@@ -24,6 +24,7 @@ also as the platform's read-only role on a private local stack.
 | `lib/platform-request.mjs` | The one HTTPS request of a hosted database read or write, sent once from a child process (the token in its environment only) |
 | `lib/known-differences.mjs` | The one reviewed, named difference from a clean build (the three storage TRUNCATE guards of migration 077 on the home centre), used by every comparison and rendered into the wrapper |
 | `schema/*.json` | The forms of the register and of a state record, and a synthetic example register |
+| `releases/<v>_precheck.sql`, `releases/<v>_probes.sql` | A release's read-only data pre-check (named in the approval; counts and yes/no values only, one JSON line `{"ok", "counts"}`) and its post-check probes (given to `make-wrapper.mjs` with `--probes`). 151: plan CRF-r2, P1–P8. 152: plan GCI-r1, K1–K4 (ceiling 151; `groups_categorie_check` as 001 wrote it and the four new names absent; groups per category, none outside the six words; age bands, information) and probes (the rule gone; the two functions owner-run, pinned, executable by no client role; the two triggers as written; no group or band row written; nothing for the anonymous role) |
 
 ## The private folder
 
@@ -91,7 +92,7 @@ over HTTPS, one request per file, sent once by a child process (`lib/platform-re
 | --- | --- | --- |
 | Every read (`status`, `update`, `new`, `repair`, the proof's snapshot) | `POST /v1/projects/{ref}/database/query/read-only`, body `{"query": <file>}` | `supabase_read_only_user` (« Run a sql query as supabase_read_only_user », Supabase's API description): reads every table through `pg_read_all_data`, bypasses row security, starts every transaction read-only |
 | The proof's facts (decrypts two vault entries) | `POST /v1/projects/{ref}/database/query`, body `{"query": <file>, "read_only": true}` | not documented; the file's own `set transaction read only;` stays. Since 2026-12-27 the role is read and printed, and the facts read, before any write of N7, `centres repair` and the proof (`facts-unreadable` otherwise, nothing written) |
-| Every write (wrappers, step files, the proof's cancelled transaction) | `POST /v1/projects/{ref}/database/query`, body `{"query": <file>}` — the request of the pinned CLI's `db query --linked` | `postgres`, as in the releases since 117 |
+| Every write (wrappers, step files, the proof's two cancelled transactions: the learner, group, payment and booking; since 152, a group with the centre's own age band as its category) | `POST /v1/projects/{ref}/database/query`, body `{"query": <file>}` — the request of the pinned CLI's `db query --linked` | `postgres`, as in the releases since 117 |
 
 - Each read file starts with `set transaction read only;` (refused otherwise, before anything is sent).
 - Before its first read, each hosted transport proves the role: `supabase_read_only_user`, bypassing row

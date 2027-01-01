@@ -29,7 +29,7 @@ import { isOnlineSessionType } from '@/lib/academicPrograms';
 import CloseCourseDialog from '@/components/groups/CloseCourseDialog';
 import { formatPhoneFr } from '@/lib/phone.mjs';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
-import { defaultProgramme, programmeName } from '@/lib/lists/centreLists.mjs';
+import { defaultProgramme, groupCategoryLabel, programmeName } from '@/lib/lists/centreLists.mjs';
 
 const chunks = (values, size = 100) => Array.from({ length: Math.ceil(values.length / size) }, (_, i) => values.slice(i * size, (i + 1) * size));
 
@@ -249,7 +249,7 @@ export default function GroupDetail() {
   const meta = [
     ['Programme', <ProgrammePill key="programme" sessionType={group.session_type || defaultProgramme(lists)} />],
     ['Niveau', group.niveau],
-    ['Catégorie', group.categorie],
+    ['Catégorie', groupCategoryLabel(lists, group.categorie)],
     ['Enseignant', teacher?.full_name || '—'],
     ['Horaire', `${group.jours || ''} ${group.horaire || ''}`.trim() || '—'],
     ['Salle', group.salle || '—'],

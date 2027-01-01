@@ -220,8 +220,8 @@ assert.equal(capacityAfterProgrammeChange({ from: 'One-to-One', to: 'Adults', ca
 assert.equal(capacityAfterProgrammeChange({ from: 'Yearly', to: 'Adults', capacity: 7, lists: L }), 7);
 assert.equal(oneToOneGroupName('B1', '2026-09-01', programmeName(L, 'One-to-One')), 'Cours individuel · B1 · 01/09/2026', 'the neutral name of an individual course');
 assert.deepEqual(Object.fromEntries(sessions.map((code) => [code, proposedGroupCategory(L, code)])),
-  Object.fromEntries(sessions.map((code) => [code, code === 'Adults' ? 'Adultes' : code === 'One-to-One' ? 'Particulier' : null])),
-  'a programme change proposes the same group category as the base code');
+  Object.fromEntries(sessions.map((code) => [code, code === 'Adults' ? 'Adults (18+)' : code === 'One-to-One' ? 'Particulier' : null])),
+  'a programme change proposes the adult age band\'s code for the adult programme (GCI-r1 D1, owner « Accept all three », 2027-01-01) and otherwise the base code\'s category');
 assert.equal(importListValue(L, 'session_type', 'programme annuel'), 'Yearly', 'the import accepts a programme\'s name');
 assert.equal(importListValue(L, 'session_type', 'Yearly'), 'Yearly');
 assert.equal(importListValue(L, 'age_category', 'Adolescents (13-17 ans)'), 'Teens (13-17)', 'the import accepts an age band\'s name');

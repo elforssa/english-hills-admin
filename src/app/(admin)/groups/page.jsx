@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { isOnlineSessionType } from '@/lib/academicPrograms';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 import ListsNotice from '@/lib/lists/ListsNotice';
-import { currentTerm, defaultProgramme, filterLevels, isIndividualProgramme, levelsFor, listsRefusal, programmeName, proposedGroupCategory, sessionTypes, termNames } from '@/lib/lists/centreLists.mjs';
+import { currentTerm, defaultProgramme, filterLevels, groupCategoryLabel, groupCategoryOptions, isIndividualProgramme, levelsFor, listsLoaded, listsRefusal, newGroupCategory, newGroupOnListsRead, programmeName, proposedGroupCategory, sessionTypes, termNames } from '@/lib/lists/centreLists.mjs';
 import { CLASS_DAYS, classDaysText, initialClassDays, normalizeClassDays } from '@/lib/academic/classDays.mjs';
 import PersonLink from '@/components/PersonLink';
 import ProgrammePill from '@/components/operational/ProgrammePill';
@@ -52,19 +52,21 @@ function GroupModal({ group, groups = [], teachers, onSave, onClose, receptionis
   const onlineOn = isModuleOn(useAuth().modules, 'online');
   // The year is edited as 2026/2027 and stored as 2026-2027 (D-H5a: a new group
   // proposes the school year of today's centre date).
-  // A new group opens on the centre's default programme, its first level and the current term (plan EDL-r2).
+  // A new group opens on the centre's default programme, its first level and the current term (plan EDL-r2),
+  // and on the first line of the category picker (plan GCI-r1).
   const lists = useCentreLists();
   const [form, setForm] = useState(() => {
     const def = defaultProgramme(lists);
-    const initial = group || { name: '', session_type: def, niveau: levelsFor(lists, def)[0] || '', categorie: 'Enfants', teacher_id: '', salle: '', jours: '', horaire: '', capacite_max: 12, terme: currentTerm(lists), annee: groupYear(currentSchoolYear()), date_debut: '', date_fin: '' };
+    const initial = group || { name: '', session_type: def, niveau: levelsFor(lists, def)[0] || '', categorie: newGroupCategory(lists), teacher_id: '', salle: '', jours: '', horaire: '', capacite_max: 12, terme: currentTerm(lists), annee: groupYear(currentSchoolYear()), date_debut: '', date_fin: '' };
     // RWR-r5 §6.3 (141): the class days are ticked; a group still without them starts from
     // what its « jours » text reads as.
     return { ...initial, school_year: (initial.annee || '').replace('-', '/'), date_debut: initial.date_debut || '', date_fin: initial.date_fin || '', class_days: initialClassDays(initial) };
   });
-  // Opened before the lists arrived: the new group takes the defaults once they are read.
+  // Opened before the lists arrived: the new group takes the defaults once they are read
+  // (no category until then; one the user chose is kept).
   useEffect(() => {
-    if (group || !lists.status || lists.status !== 'loaded') return;
-    setForm(f => (f.session_type ? f : { ...f, session_type: defaultProgramme(lists), niveau: levelsFor(lists, defaultProgramme(lists))[0] || '', terme: f.terme || currentTerm(lists) }));
+    if (group) return;
+    setForm(f => newGroupOnListsRead(f, lists));
   }, [group, lists]);
   // A teacher or a room booked twice (owner decision 2026-12-28): a warning naming each
   // group, shown on « Enregistrer »; the user changes the group or saves anyway.
@@ -185,9 +187,12 @@ function GroupModal({ group, groups = [], teachers, onSave, onClose, receptionis
                 {oneToOne ? ' Cours individuel : la date de fin est la fin prévue du forfait, repoussable tant que le cours est ouvert.' : ''}
               </p>
             </>}
-            <div><label className={labelClass}>Catégorie</label>
-              <select className={inputClass} value={form.categorie} onChange={e => set('categorie', e.target.value)}>
-                {['Enfants','Ados','Adultes','Business','Particulier','Préparation aux examens'].map(c => <option key={c}>{c}</option>)}
+            {/* Plan GCI-r1: the centre's offered age bands (shown by name, stored by code), then Business,
+                Particulier and Préparation aux examens; an old word or a retired band stays shown on its group. */}
+            <div><label htmlFor="group-categorie" className={labelClass}>Catégorie</label>
+              <select id="group-categorie" className={inputClass} value={form.categorie || ''} onChange={e => set('categorie', e.target.value)}>
+                {!form.categorie && !listsLoaded(lists) && <option value="" />}
+                {groupCategoryOptions(lists, group?.categorie || '').map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
             {online ? <p className="col-span-2 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
@@ -406,7 +411,7 @@ export default function Groups() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <ContextLink href={`/groups/${g.id}`} className="font-semibold text-sm text-primary hover:underline">{g.name}</ContextLink>
-                      <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Users size={11} /> {counts[g.id] || 0} apprenant{(counts[g.id] || 0) > 1 ? 's' : ''} · <ProgrammePill sessionType={g.session_type || defaultProgramme(lists)} /> · {g.categorie}</p>
+                      <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Users size={11} /> {counts[g.id] || 0} apprenant{(counts[g.id] || 0) > 1 ? 's' : ''} · <ProgrammePill sessionType={g.session_type || defaultProgramme(lists)} /> · {groupCategoryLabel(lists, g.categorie)}</p>
                       <PersonLink kind="teacher" id={g.teacher_id} className="text-xs">{teacherName(g.teacher_id)}</PersonLink>
                       <p className="text-xs text-muted-foreground">{g.jours} {g.horaire} {g.salle ? `· ${g.salle}` : ''}</p>
                       <p className="text-xs text-muted-foreground">{datesOf(g)}</p>
@@ -451,7 +456,7 @@ export default function Groups() {
                       <td className="px-4 py-3 text-muted-foreground"><ProgrammePill sessionType={g.session_type || defaultProgramme(lists)} /></td>
                       <td className="px-4 py-3"><span className="inline-block whitespace-nowrap rounded-full px-2 py-1 text-xs font-bold text-white bg-primary">{g.niveau}</span></td>
                       <td className="px-4 py-3 text-muted-foreground">{datesOf(g)}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{g.categorie}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{groupCategoryLabel(lists, g.categorie)}</td>
                       <td className="px-4 py-3 text-muted-foreground"><PersonLink kind="teacher" id={g.teacher_id}>{teacherName(g.teacher_id)}</PersonLink></td>
                       <td className="px-4 py-3 text-muted-foreground">{g.jours} {g.horaire}</td>
                       <td className="px-4 py-3 text-muted-foreground">{g.salle || '—'}</td>

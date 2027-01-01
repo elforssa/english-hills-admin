@@ -490,3 +490,74 @@ The eight [stop conditions](#stop-conditions).
 ### Docs and status reporting
 
 The implementation record in this plan (what was built, changed expected values, differences from the plan, local evidence); then the implementation handoff of [AGENTS](../../../AGENTS.md#implementation-handoff) with the exact head and the CI run. Release steps G2–G7 are asked for one by one and are not part of the implementation task.
+
+# Implementation record — PR 1 (migration 152)
+
+**IMPLEMENTED ON A PULL REQUEST, NOT APPLIED, NOT MERGED** (as of 2027-01-01). Pull request [#289](https://github.com/elforssa/english-hills-admin/pull/289), Tier 3, branch `claude/group-category-152-e41902`; the exact head and its Verify run are given in the pull request and the handoff, not here. Nothing of PR 2 (153). No Production or hosted database was read.
+
+## Prerequisites
+
+1. `origin/main` at `4a7d4e6…` (PR #286 merged, so `groups/page.jsx` was built on its version); latest migration 151; 152 free.
+2. The latest definition of `save_receptionist_group` is migration 149's (150 and 151 do not re-create it); 152 re-creates no function.
+3. Readers and writers of `groups.categorie`: the group form, card and table (`groups/page.jsx`), the group page (`groups/[id]/page.jsx`), `save_receptionist_group` (writes `p_changes->>'categorie'` as given), the direction's direct write (RLS), and the test fixtures that insert one of the six words. Two more readers, neither listed by the plan, were found and not changed (difference 8): the journal (`src/lib/ui/activityLog.mjs` labels the field « Catégorie » and shows every stored value as it is) and the help guide (`GuideContent.jsx` names the field only).
+4. Private local stack `gci152` and the suites' own stacks; invented data only.
+
+## What was built
+
+As the [module manifest](#module-manifest) lists for PR 1:
+
+- **Migration 152** (`supabase/migrations/152_group_category_age_bands.sql`): locks `groups` and `age_bands`; the four stops (55000); drops `groups_categorie_check`; adds `lists_security.group_category()` with the trigger `groups_category_guard` (before insert or update of `categorie`) and `lists_security.band_in_groups()` with the trigger `age_bands_groups_guard` (before delete); revokes both functions from every client role. **Restore** (`scripts/rollback/152_group_category_age_bands_restore.sql`): stops on a half-applied 152 and once a group carries a value outside the six words; otherwise removes the four objects and re-adds the 001 rule; keeps ledger row 152.
+- **Application:** `centreLists.mjs` gains `groupCategoryOptions`, `defaultGroupCategory`, `groupCategoryLabel`, the two word lists, and `proposedGroupCategory` now proposes the first active adult band from 18 years; the group form starts on the picker's first line, offers the bands by name then the three words, and keeps an old value first; the list, cards and group page show the band's name.
+- **Centres:** `releases/152_precheck.sql` (K1–K4 of the plan, read-only) and `releases/152_probes.sql` (after-checks of the wrapper); `proof.mjs` saves a group with the centre's first age band in a cancelled transaction of its own; README rows.
+- **Tests:** `scripts/test-group-category-152.sql`, `scripts/test-group-category-152-upgrade.mjs`, `scripts/test-group-category-client.mjs`; wired into `package.json` (`test:lists`, `test:group-category-upgrade-local`) and Verify (the 151 → 152 step in the upgrade shard, the SQL suite in `sql-and-concurrency`).
+- **Documents:** PRODUCT_RULES, SECURITY_RULES, ARCHITECTURE, FEATURE_INDEX, the D12 note in EDL-r2, this record.
+
+## Changed expected values of existing tests
+
+The list below was sent to the owner through the coordinator. **The owner answered « Accept all three »** (2027-01-01, as the coordinator relayed it): the value of `test-lists-client.mjs`, the two upgrade rehearsals below, and the ten differences. Each test keeps every check it had.
+
+| File and line | Before | After | Why |
+| --- | --- | --- | --- |
+| `scripts/test-lists-client.mjs` lines 222–224 | an adult programme (`Adults`) proposes « Adultes » | the adult band's code, `Adults (18+)` (changed, with its message) | D1: the category offers the centre's bands; the proposal follows. |
+| `scripts/record-lists-baseline.mjs` line 163 and `scripts/fixtures/lists-baseline.json` | a new group starts on `categorie: 'Enfants'` | — | Not needed: the script runs only at base commit `0430f79` and the baseline holds no category for a new group. |
+| `scripts/fixtures/receptionist-function-classification.json` | — | — | Not needed: it lists `public` functions only; 152 adds two in `lists_security` (Verify `sql-and-concurrency` green). |
+
+**Upgrade tests bounded at their own ceiling (separate group, accepted):** 152 stops unless the ledger's ceiling is 151. Two existing rehearsals applied every later migration file with `psql` without writing the ledger, so 152's first stop refused them: `scripts/test-online-room-reliability-upgrade.mjs` (the loop at line 151, files above 129) and `scripts/test-online-session-evidence-upgrade.mjs` (line 154, files above 130). Each loop now records the ledger row of every file it applies, as a real release does; no assertion or other line changed, and no online application code, migration or other online test. No other upgrade test applies 152 outside the CLI.
+
+## Differences from the plan, accepted by the owner
+
+Covered by the owner's « Accept all three » (2027-01-01). The journal showing a band's name instead of its code is a possible later piece, not approved.
+
+1. « An empty value » is read as no value (NULL); an empty text stays refused, as under the 001 rule.
+2. The group trigger reads the band under a key share lock (the precedent of 149's `guard_teacher_levels`), and a two-connection test proves a band deletion and a group save cannot both succeed, both orders.
+3. The deletion refusal uses the lists' existing in-use sentence, « Cette tranche d’âge est utilisé ; retirez-le au lieu de le supprimer. », with detail `{"groups": n}`.
+4. The proof's check is a second cancelled transaction in `proof.mjs`, because `scripts/centres/steps/sql.mjs` is outside the manifest.
+5. Stop 4 cannot be reached behind stop 2 (a group outside the six words cannot exist while the 001 rule stands); the pre-check K3 covers it.
+6. « The usual fixture » was read as synthetic business rows written by the rehearsal (the repository has no seed fixture).
+7. The category select gained `id`/`htmlFor` for its label.
+8. The journal and the help guide read the category and are not listed by the plan (stop condition 1 names « a reader … that this plan does not list »). Neither was changed (accepted): the journal shows the stored code, for example `Teens (13-17)`, as it shows other codes.
+9. No multi-centre case in `test-centres-update-local.mjs` (outside the manifest); the release files are tested in the upgrade rehearsal instead.
+10. The probes also check that no `groups` or `age_bands` row has a new `updated_at`.
+
+## Local evidence (synthetic data, private stacks, 2027-01-01)
+
+| Acceptance | Evidence |
+| --- | --- |
+| 1 (new suites) | `test-group-category-152.sql` PASS at 152; `test-group-category-152-upgrade.mjs` PASS on stack `gci152` (pre-check, the stops, probes, `supabase migration up`, catalogue difference = the rule removed and four objects added, nine digests, second apply refused, restore and its two stops, business rows, every value saved again both ways, the race both orders, clean reset equal); `test-group-category-client.mjs` PASS. |
+| 1 (touched suites) | `test-lists-calls`, `test-lists-ratchet`, `test-list-cards`, `test-centre-own-levels` PASS; `test-lists-client` PASS with the accepted value; `test-online-room-reliability-upgrade` (from 128) and `test-online-session-evidence-upgrade` (from 129) PASS on stack `gci152` with the ledger rows, followed by the 151 → 152 rehearsal PASS again; `test-centres-new-local` PASS (135 checks, with the proof's new check); `test:middleware` PASS (18606); `test-rendering-rule` PASS; lint (warnings only, none in the changed files) and production build pass. |
+| Browser | Built app on stack `gci152`, invented director: English Hills' picker (four bands then three words, starts on « Enfants (6-12 ans) »); proposals (Adults → « Adultes (18 ans et plus) », One-to-One → Particulier); a group saved with « Adolescents (13-17 ans) »; an old « Adultes » group opened on its word and saved unchanged; list and group page show the names. Invented second centre (bands « Petits (4-10) », « Grands (11-99) », English Hills' retired): picker shows its bands only; a group saved with « Grands (11-99) »; a group on a retired band opens on it and saves unchanged. |
+| 4 | Digests of every object 152 does not name are equal before and after (the upgrade rehearsal). |
+| Not run locally | The suites wired to the shared stack's container (`test-receptionist-function-classification`, `test-receptionist-online-pinned`, `test-capability-parity`): Verify `sql-and-concurrency` is the reference, green. |
+
+## Review finding 1 — a new group opened before the lists load (owner « Fix it first », 2027-01-01)
+
+- **Finding.** In `src/app/(admin)/groups/page.jsx` a new group form opened before the centre's lists were loaded started on « Business » (`groupCategoryOptions` offers the three words while no band is loaded), and the « lists read » effect kept it (`f.categorie || defaultGroupCategory(lists)`). The plan says a new group starts on the first line of the picker.
+- **Fix.** Two helpers in `src/lib/lists/centreLists.mjs`. `newGroupCategory(lists, current)` keeps a value already chosen; otherwise it gives no value while the lists are not loaded and the first line of the loaded picker once they are. `newGroupOnListsRead(form, lists)` is the effect's former body, returning the form unchanged for an existing group (`id`), a form already on a programme, or lists not loaded. The form takes its first category from `newGroupCategory`, and its effect calls `newGroupOnListsRead`. While the lists are not loaded and no category is set, the picker draws a blank first line, so no value shows as chosen. Saving stays refused by `listsRefusal`, as before. No expected value of an existing test changed, and migration 152, its restore, the release files, `scripts/centres` and the online module are untouched (MD5 still `ead48efb2b9b6145cc45dc9e003755d0`).
+- **Test.** `scripts/test-group-category-client.mjs` gains behaviour cases that run the helpers:
+  - lists loading or unreadable, then loaded: no category, then « Young Learners (6-12) » (an invented centre: its own first band);
+  - loaded from the start: the first line, and a second read changes nothing;
+  - a category chosen before or after the lists arrive is kept;
+  - an existing group (an old word, a retired band, none) is kept under loading, unreadable and loaded lists;
+  - unreadable or loading lists refuse saving.
+
+  The two source-text checks that matched the old expressions (`categorie: defaultGroupCategory(lists)` and `categorie: f.categorie || defaultGroupCategory(lists)`), which hid the defect, are replaced by these cases. Three source checks remain, proving that the form calls the two helpers and draws the blank line. Run against b9044a4's page logic, copied verbatim, the « loading, then loaded » case fails: the form opens on « Business » and keeps it. The other cases pass there too and guard the rest of the behaviour.
