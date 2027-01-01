@@ -36,11 +36,13 @@ const eq = (a, b, message) => { assert.deepEqual(a, b, message); checks++; };
   for (const m of sql.matchAll(/(?:portal_security|lists_security)\.log\('[A-Z]+',\s*'([a-z_]+)'/g)) written.add(m[1]);
   for (const m of sql.matchAll(/insert into public\.activity_log[^;]*?values\s*\([^;]*?'(?:INSERT|UPDATE|DELETE)'[^,]*,\s*'([a-z_]+)'/g)) written.add(m[1]);
   for (const t of ['age_bands', 'receipt_settings', 'center_modules', 'centre_identity', 'pending_roles', 'family_links', 'students']) ok(written.has(t), 'scan found ' + t);
-  for (const t of written) ok(L.hasFrenchLabel('table', t), 'French label for ' + t);
+  // Retired features (144/145): no label (the retirement ratchet), still shown readable.
+  const RETIRED = new Set(['payroll', 'leave_requests', 'learning_assessments']);
+  for (const t of written) ok(RETIRED.has(t) ? L.tableLabel(t) === t.charAt(0).toUpperCase() + t.slice(1).replace(/_/g, ' ') : L.hasFrenchLabel('table', t), 'label for ' + t);
   eq(L.tableLabel('age_bands'), 'Tranches d’âge', 'age_bands');
   eq(L.tableLabel('receipt_settings'), 'Réglages des reçus', 'receipt_settings');
   // No French name: readable, never hidden.
-  eq(L.tableLabel('leave_requests_v2'), 'Leave requests v2', 'unknown table made readable');
+  eq(L.tableLabel('some_new_table_v2'), 'Some new table v2', 'unknown table made readable');
   eq(L.fieldLabel('some_new_column'), 'Some new column', 'unknown field made readable');
   eq(L.fieldLabel(''), '—', 'an empty name still shows a mark');
   eq(L.tableLabel('__proto__'), 'Proto', 'no prototype lookup');

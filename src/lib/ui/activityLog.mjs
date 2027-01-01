@@ -7,7 +7,9 @@ export const ACTIONS = Object.freeze(['INSERT', 'UPDATE', 'DELETE']);
 
 const ACTION_LABELS = Object.freeze({ INSERT: 'Création', UPDATE: 'Modification', DELETE: 'Suppression' });
 
-// Every target_table written by the migrations (triggers of 012/123 and the logging RPCs).
+// Every target_table written by the migrations (triggers of 012/123 and the logging RPCs), except
+// the tables of retired features (migrations 144/145): their old rows show through readableName,
+// as the retirement ratchet keeps those names out of src.
 const TABLE_LABELS = Object.freeze({
   age_bands: 'Tranches d’âge',
   assessments: 'Notes',
@@ -19,10 +21,7 @@ const TABLE_LABELS = Object.freeze({
   enrollments: 'Inscriptions',
   family_links: 'Comptes familles',
   groups: 'Groupes',
-  leave_requests: 'Demandes de congé',
-  learning_assessments: 'Évaluations',
   payments: 'Paiements',
-  payroll: 'Paie',
   pending_roles: 'Invitations',
   placement_tests: 'Tests de niveau',
   portfolios: 'Portfolios',
@@ -49,7 +48,7 @@ const FIELD_LABELS = Object.freeze({
   deleted_at: 'Supprimé le', directeur: 'Directeur', documents_urls: 'Documents', duree_cours: 'Durée du cours',
   email: 'E-mail', enabled: 'Activé', enrollable: 'Inscription possible', examinateur: 'Examinateur',
   expires_at: 'Expire le', facebook: 'Facebook', full_name: 'Nom complet', group_id: 'Groupe', groupe_affecte_id: 'Groupe attribué',
-  groupe_id: 'Groupe', heure: 'Heure', height: 'Hauteur', horaire: 'Horaire', hours_text: 'Horaires', iban: 'IBAN', id: 'Identifiant',
+  groupe_id: 'Groupe', heure: 'Heure', height: 'Hauteur', horaire: 'Horaire', hours_text: 'Horaires', id: 'Identifiant',
   individual: 'Cours individuel', instagram: 'Instagram', invite_email: 'E-mail invité', invited_by: 'Invité par',
   is_child: 'Enfant', is_current: 'Période en cours', is_default: 'Par défaut', issued: 'Délivré', jours: 'Jours',
   kind: 'Type d’opération', label_fr: 'Libellé', langue: 'Langue', level: 'Niveau', linked_student_id: 'Apprenant lié',
@@ -64,16 +63,16 @@ const FIELD_LABELS = Object.freeze({
   photo_url: 'Photo', plage_horaire: 'Plage horaire', poids_devoirs: 'Poids des devoirs', poids_ecrit: 'Poids de l’écrit',
   poids_oral: 'Poids de l’oral', profile_id: 'Compte', programme_code: 'Programme', project_type: 'Type de projet',
   receipt_id: 'Reçu', receipt_number: 'Numéro de reçu', relation: 'Lien', revoke_reason: 'Motif du retrait',
-  revoked_at: 'Retiré le', revoked_by: 'Retiré par', role: 'Rôle', salaire_mensuel: 'Salaire mensuel', salle: 'Salle',
+  revoked_at: 'Retiré le', revoked_by: 'Retiré par', role: 'Rôle', salle: 'Salle',
   score: 'Score', session_date: 'Date de la séance', short_name: 'Nom court', sort_order: 'Ordre', staff_email_domain: 'Domaine e-mail du personnel',
   state: 'État', status: 'Statut', statut: 'Statut', statut_paiement: 'Statut du paiement', student_id: 'Apprenant',
   student_name: 'Nom de l’apprenant', system_line: 'Ligne système', tagline: 'Slogan', target_user_id: 'Compte visé',
-  taux_horaire: 'Taux horaire', teacher_id: 'Enseignant', telephone: 'Téléphone', terme: 'Période', type_cours: 'Type de cours',
+  teacher_id: 'Enseignant', telephone: 'Téléphone', terme: 'Période', type_cours: 'Type de cours',
   updated_at: 'Modifié le', updated_by: 'Modifié par', version: 'Version', visible_to_parent: 'Visible par le parent',
   visible_to_student: 'Visible par l’apprenant', website: 'Site web', whatsapp: 'WhatsApp', width: 'Largeur',
 });
 
-/** A stored name with no French label, made readable: « leave_requests » → « Leave requests ». */
+/** A stored name with no French label, made readable: « some_new_table » → « Some new table ». */
 export function readableName(raw) {
   const text = String(raw ?? '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : '—';

@@ -121,8 +121,10 @@ console.log('Sidebar Aide entry: operations roles only');
       // Open the Communication group (its active child) to see what it keeps.
       globalThis.__navFixture = { path: '/activity-log', search: '', role, modules: Object.fromEntries(MODULE_KEYS.map(k => [k, false])) };
       const comm = renderToStaticMarkup(React.createElement(Sidebar));
-      assert.ok(comm.includes('Communication') && comm.includes('href="/activity-log"') && !comm.includes('href="/communications"'), 'Communication keeps the activity log');
-      assert.ok(html.includes('Admissions') && html.includes('href="/settings"') && html.includes('Finance') && html.includes('href="/dashboard"'), 'the core stays');
+      // Finding 7 (owner « Allow both », 2027-01-01): with messages off the activity log is a direct entry, no « Communication » heading.
+      assert.ok(!comm.includes('Communication') && comm.includes('href="/activity-log"') && comm.includes('Journal d&#x27;activité') && !comm.includes('href="/communications"'), 'the activity log is a direct entry');
+      // With the CRM off the placement tests are direct entries, no « Admissions » heading.
+      assert.ok(!html.includes('Admissions') && html.includes('href="/placement-tests"') && html.includes('>Tests de niveau<') && html.includes('href="/settings"') && html.includes('Finance') && html.includes('href="/dashboard"'), 'the core stays');
       n++;
     }
   }
