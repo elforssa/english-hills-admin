@@ -156,14 +156,37 @@ export function hasOwnLevels(lists, code) {
   const key = offeredLevels(p).join('\u0000');
   return !(lists?.programmes || []).some(o => o.code !== code && offered(o) && offeredLevels(o).join('\u0000') === key);
 }
-/** The group category a new programme choice proposes (groups.categorie keeps migration 001's check: the six
- *  words Enfants, Ados, Adultes, Business, Particulier, Préparation aux examens): « Particulier »
- *  for an individual course, « Adultes » for an adult programme with its own levels, else unchanged. */
+/** The group category a new programme choice proposes (plan GCI-r1): « Particulier » for an individual
+ *  course; for an adult programme with its own levels, the first offered band that is not « enfant » and
+ *  starts at 18 or more (stored by its code); else null (the category is left as it is). */
 export function proposedGroupCategory(lists, code) {
   if (isIndividualProgramme(lists, code)) return 'Particulier';
-  if (programmeAudience(lists, code) === 'adultes' && hasOwnLevels(lists, code)) return 'Adultes';
+  if (programmeAudience(lists, code) === 'adultes' && hasOwnLevels(lists, code)) {
+    return (lists?.ageBands || []).find(b => b.active && !b.is_child && b.min_age >= 18)?.code || null;
+  }
   return null;
 }
+
+// ── Group category (plan GCI-r1, migration 152) ─────────────────────────────
+// groups.categorie holds no value, one of the six historic words, or the code of one of the centre's age
+// bands (the database checks it). The picker offers the offered bands, shown by name and stored by code,
+// then the three kinds of course; the three age words (Enfants, Ados, Adultes) are no longer offered and
+// stay shown on the groups that carry them.
+export const GROUP_COURSE_KINDS = Object.freeze(['Business', 'Particulier', 'Préparation aux examens']);
+export const HISTORIC_GROUP_CATEGORIES = Object.freeze(['Enfants', 'Ados', 'Adultes', ...GROUP_COURSE_KINDS]);
+/** The name on screen of a stored category: a band's name for a band's code, any other value as stored. */
+export const groupCategoryLabel = (lists, value) => ageBand(lists, value)?.label || value || '';
+/** The picker's options [{ value, label }]: the offered bands in their order, then the three kinds of
+ *  course (a word that is also a band's code is listed once, as the band); a current value no longer
+ *  offered (an old word, a retired band) stays shown first, so an edit never drops it. */
+export function groupCategoryOptions(lists, current = '') {
+  const bands = (lists?.ageBands || []).filter(b => b.active).map(b => ({ value: b.code, label: b.label }));
+  const codes = new Set(bands.map(b => b.value));
+  const options = [...bands, ...GROUP_COURSE_KINDS.filter(k => !codes.has(k)).map(k => ({ value: k, label: k }))];
+  return current && !options.some(o => o.value === current) ? [{ value: current, label: groupCategoryLabel(lists, current) }, ...options] : options;
+}
+/** A new group's category: the first line of the picker. */
+export const defaultGroupCategory = lists => groupCategoryOptions(lists)[0]?.value || '';
 
 // ── Age bands ───────────────────────────────────────────────────────────────
 export const ageBand = (lists, code) => (lists?.ageBands || []).find(b => b.code === code) || null;
