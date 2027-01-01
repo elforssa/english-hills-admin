@@ -22,6 +22,7 @@ import ContextLink from '@/components/ContextLink';
 import ReadState from '@/components/operational/ReadState';
 import { queryReadState } from '@/lib/ui/presentation.mjs';
 import { Button } from '@/components/ui/button';
+import { ACTIONS, actionLabel, changedColumnsText, hasFrenchLabel, snapshotRows, tableLabel, tableOptions } from '@/lib/ui/activityLog.mjs';
 
 const PAGE_SIZE = 50;
 
@@ -59,14 +60,29 @@ function Snapshot({ id }) {
       return data || {};
     },
   });
-  const show = value => value == null ? '—' : JSON.stringify(value, null, 2);
+  // Every logged key is listed, in French, with the stored name on hover (finding 8).
+  const show = value => {
+    const rows = snapshotRows(value);
+    if (!rows) return <p className="text-xs bg-muted/50 rounded p-2">—</p>;
+    if (rows.length === 0) return <p className="text-xs bg-muted/50 rounded p-2">Aucun champ.</p>;
+    return (
+      <dl className="text-xs bg-muted/50 rounded p-2 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1">
+        {rows.map(row => (
+          <div key={row.key} className="contents">
+            <dt className="font-medium" title={row.key || undefined}>{row.label}</dt>
+            <dd className="break-all whitespace-pre-wrap">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  };
   return (
     <ReadState state={queryReadState(detail)} onRetry={() => detail.refetch()}>
       <div className="grid gap-3 md:grid-cols-2">
         {[['Avant', detail.data?.before], ['Après', detail.data?.after]].map(([label, value]) => (
           <div key={label} className="min-w-0">
             <p className="text-xs font-semibold text-muted-foreground mb-1">{label}</p>
-            <pre className="text-xs bg-muted/50 rounded p-2 overflow-x-auto whitespace-pre-wrap break-all">{show(value)}</pre>
+            {show(value)}
           </div>
         ))}
       </div>
@@ -124,20 +140,20 @@ export default function ActivityLog() {
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             className="w-full pl-9 pr-3 py-2 text-sm border border-border rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-primary"
-            placeholder="Rechercher (acteur, table, id)…"
+            placeholder="Rechercher (e-mail de l’acteur, identifiant)…"
             aria-label="Rechercher"
             maxLength={120}
             value={searchInput}
             onChange={e => setSearchInput(e.target.value)}
           />
         </div>
-        <select aria-label="Table" className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={table} onChange={e => setTable(e.target.value)}>
-          <option value="">Toutes les tables</option>
-          {(tables.data || []).map(t => <option key={t} value={t}>{t}</option>)}
+        <select aria-label="Données" className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={table} onChange={e => setTable(e.target.value)}>
+          <option value="">Toutes les données</option>
+          {tableOptions(tables.data).map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
         <select aria-label="Action" className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={action} onChange={e => setAction(e.target.value)}>
           <option value="">Toutes les actions</option>
-          {['INSERT', 'UPDATE', 'DELETE'].map(a => <option key={a} value={a}>{a}</option>)}
+          {ACTIONS.map(a => <option key={a} value={a}>{actionLabel(a)}</option>)}
         </select>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">Du
           <input type="date" className="border border-border rounded-md px-3 py-2 text-sm bg-white" value={from} onChange={e => setFrom(e.target.value)} />
@@ -161,7 +177,7 @@ export default function ActivityLog() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-muted border-b border-border text-xs font-semibold text-muted-foreground">
-                    {['Date', 'Acteur', 'Action', 'Table', 'Colonnes modifiées', 'Cible', ''].map(h => (
+                    {['Date', 'Acteur', 'Action', 'Données', 'Champs modifiés', 'Cible', ''].map(h => (
                       <th key={h || 'detail'} className="text-left px-4 py-3 whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
@@ -197,15 +213,13 @@ function ActivityRow({ row: r, open, onToggle }) {
         <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{fmt(r.created_at)}</td>
         <td className="px-4 py-3">{r.actor_email || <span className="text-muted-foreground italic">système</span>}</td>
         <td className="px-4 py-3">
-          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ACTION_COLORS[r.action] || 'bg-gray-100 text-gray-600'}`}>{r.action}</span>
+          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ACTION_COLORS[r.action] || 'bg-gray-100 text-gray-600'}`} title={hasFrenchLabel('action', r.action) ? r.action : undefined}>{actionLabel(r.action)}</span>
         </td>
-        <td className="px-4 py-3 text-muted-foreground">{r.target_table}</td>
-        <td className="px-4 py-3 text-muted-foreground">
-          {Array.isArray(r.changed_columns) && r.changed_columns.length > 0
-            ? r.changed_columns.join(', ')
-            : '—'}
+        <td className="px-4 py-3 text-muted-foreground" title={hasFrenchLabel('table', r.target_table) ? r.target_table : undefined}>{tableLabel(r.target_table)}</td>
+        <td className="px-4 py-3 text-muted-foreground" title={Array.isArray(r.changed_columns) && r.changed_columns.length > 0 ? r.changed_columns.join(', ') : undefined}>
+          {changedColumnsText(r.changed_columns)}
         </td>
-        <td className="px-4 py-3 text-muted-foreground font-mono text-xs">{targetHref(r) ? <ContextLink href={targetHref(r)} className="inline-flex min-h-10 items-center text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded" aria-label={`Ouvrir ${r.target_table} ${r.target_id}`}>{r.target_id.slice(0, 8)}</ContextLink> : r.target_id ? r.target_id.slice(0, 8) : '—'}</td>
+        <td className="px-4 py-3 text-muted-foreground font-mono text-xs">{targetHref(r) ? <ContextLink href={targetHref(r)} className="inline-flex min-h-10 items-center text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded" aria-label={`Ouvrir ${tableLabel(r.target_table)} ${r.target_id}`}>{r.target_id.slice(0, 8)}</ContextLink> : r.target_id ? r.target_id.slice(0, 8) : '—'}</td>
         <td className="px-4 py-3">
           <Button variant="ghost" size="sm" aria-expanded={open} onClick={onToggle}>{open ? 'Masquer' : 'Détails'}</Button>
         </td>

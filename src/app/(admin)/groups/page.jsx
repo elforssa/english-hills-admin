@@ -3,7 +3,7 @@
 import { currentSchoolYear, groupMemberIds, groupYear, isSchoolYear } from '@/lib/enrollmentWorkflow.mjs';
 import { EGC_REASON_TEXT, groupDeleteErrorMessage, membershipErrorMessage } from '@/lib/academic/membershipActions.mjs';
 import {
-  GROUP_VIEWS, capacityAfterProgrammeChange, courseDatesError, courseDatesLabel, courseDatesRequired, courseEndedSuffix, fetchClosedOnlineGroupIds,
+  GROUP_VIEWS, capacityAfterProgrammeChange, courseDatesError, courseDatesHint, courseDatesLabel, courseDatesRequired, courseEndedSuffix, fetchClosedOnlineGroupIds,
   formatCourseDate, isClosedCourse, listCoursesToClose, oneToOneGroupName,
 } from '@/lib/academic/courseClose.mjs';
 import CloseCourseDialog from '@/components/groups/CloseCourseDialog';
@@ -181,9 +181,7 @@ function GroupModal({ group, groups = [], teachers, onSave, onClose, receptionis
                 <input id="group-date-fin" type="date" className={inputClass} value={form.date_fin} disabled={closed}
                   required={courseDatesRequired(form.session_type, lists)} onChange={e => set('date_fin', e.target.value)} /></div>
               <p className="col-span-2 -mt-2 text-xs text-muted-foreground">
-                {courseDatesRequired(form.session_type, lists)
-                  ? 'Obligatoires pour ce programme. Entre le 1er juin et le 31 août de l’année scolaire du groupe. Le cours apparaît « à clôturer » après sa date de fin.'
-                  : 'Facultatives (Annuel : « Clôturer l’année » le termine). Entre le 1er juin et le 31 août de l’année scolaire du groupe.'}
+                {courseDatesHint({ required: courseDatesRequired(form.session_type, lists), schoolYear: form.school_year })}
                 {oneToOne ? ' Cours individuel : la date de fin est la fin prévue du forfait, repoussable tant que le cours est ouvert.' : ''}
               </p>
             </>}
