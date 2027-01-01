@@ -1,4 +1,6 @@
-> **Status: PROPOSED — not approved.** Revision **GCI-r1** (2027-01-01). Owner: Maroine. Risk tier: **3** (two migrations on Production and on every centre; a rule on existing Production rows; invitations, roles and the removal of sign-in accounts; release tooling). Baseline: `origin/main` `6e69cdbc49072d7e01b094c29ab61860cba53248` (PR #285), latest migration **151**; next free numbers **152** and **153** (re-verify at implementation). Written on the owner's « Yes, start both » of 2027-01-01, which approved **the writing of this plan only**. Architecture only: no application file, no migration file, no script and no test is changed by this document; nothing was read from or written to Production. Decisions **D1–D11** are open.
+> **Status: APPROVED, PLAN ONLY — not implemented** (Maroine, 2027-01-01, revision **GCI-r1** at the reviewed head `198babbd93b1fe3b501d0243863c353f260c5427`, in the owner's words « Ready, approve plan », D1–D11 = A; see the [approval record](#approval-record)). *(Not approved: any start of implementation, any pre-check, backup, release or merge; each is asked for separately.)*
+>
+> **Status before approval: PROPOSED — not approved.** Revision **GCI-r1** (2027-01-01). Owner: Maroine. Risk tier: **3** (two migrations on Production and on every centre; a rule on existing Production rows; invitations, roles and the removal of sign-in accounts; release tooling). Baseline: `origin/main` `6e69cdbc49072d7e01b094c29ab61860cba53248` (PR #285), latest migration **151**; next free numbers **152** and **153** (re-verify at implementation). Written on the owner's « Yes, start both » of 2027-01-01, which approved **the writing of this plan only**. Architecture only: no application file, no migration file, no script and no test is changed by this document; nothing was read from or written to Production. Decisions **D1–D11** are open.
 
 # Owner summary
 
@@ -403,6 +405,8 @@ At implementation: [PRODUCT_RULES](../../ai/PRODUCT_RULES.md) (the group categor
 
 # Owner decisions required
 
+**Answered on 2027-01-01: D1–D11 = A** ([approval record](#approval-record)). The table below is kept as it was put to the owner.
+
 Each line blocks implementation unless it says otherwise. « A » is the recommended answer everywhere.
 
 | # | Question | A (recommended) | B | Blocks |
@@ -429,9 +433,20 @@ Each line blocks implementation unless it says otherwise. « A » is the recomme
 6. The screens, in a browser.
 7. Whether the second point of pull request #140 still exists after plan ELW-r3.
 
+# Approval record
+
+**APPROVED, PLAN ONLY.** Written by the plan's author on the coordinator's instruction; the owner's words, the offer they answer and the reviewed head are as the coordinator recorded and relayed them.
+
+- **Approver and date:** Maroine (owner), 2027-01-01.
+- **Revision and exact head:** GCI-r1 at `198babbd93b1fe3b501d0243863c353f260c5427` (Verify run 53139935391 green, documents lane).
+- **Independent review:** of that head, launched by the owner. The owner's approval answers an offer that was conditional on the verdict READY FOR FINAL REVIEW; the review's text was not given to the author and is not reproduced here.
+- **Owner's words:** « Ready, approve plan », in answer to the offer « if the review says READY FOR FINAL REVIEW and you accept option A for all 11 decisions ».
+- **Answers: D1–D11 = A**, each the recommended option: **D1** the group « Catégorie » offers the centre's own age bands, then Business, Particulier and Préparation aux examens; **D2** the database accepts only the six historic words or one of the centre's age bands; **D3** English Hills' existing groups are untouched; **D4** deleting an age band that a group uses is refused; **D5** a cancellation removes the sign-in account that never received a role; **D6** whoever may send an invitation may cancel it; **D7** the director and the admin can remove a waiting account with no invitation left; **D8** a new invitation clears an old sign-in account without a profile when nothing refers to it; **D9** the journal keeps who, when, which role and what was removed, not the e-mail address; **D10** two migrations and two pull requests, the category first; **D11** the small export before each release.
+- **Scope of the approval:** this plan only. **Not approved:** the start of either implementation, which is asked for separately; every pre-check (G2), backup (G3), release (G4) and merge (G5, and the merge of this pull request), each of which keeps its own gate and needs the owner's own explicit yes.
+
 ## IMPLEMENTATION CONTRACT
 
-*Binding only after the owner's approval of a named revision of this plan. Until then nothing below may be started.*
+*Written for D1–D11 = A, the answers of the [approval record](#approval-record). The plan is approved; each implementation still starts only on the owner's separate yes.*
 
 ### Scope
 
@@ -439,7 +454,7 @@ Two pull requests, in this order, each Tier 3 with its own independent review an
 
 ### Prerequisites
 
-- Owner approval recorded in this plan with the exact answers to D1–D11.
+- Owner approval recorded in this plan with the exact answers to D1–D11 (done: revision GCI-r1, 2027-01-01, D1–D11 = A, reviewed head `198babbd93b1fe3b501d0243863c353f260c5427`; see the [approval record](#approval-record)). The owner's separate yes to start the implementation.
 - `origin/main` re-read: the next free migration numbers, the latest definitions of `save_receptionist_group` and `portal_security.queue_role_invitation`, and the state of PR #286 (it edits `groups/page.jsx` and the journal screen).
 - A private local stack; no Production access.
 
