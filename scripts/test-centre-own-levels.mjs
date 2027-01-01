@@ -67,11 +67,17 @@ const saved = ['Étape 2', 'A1', 'Vieux niveau', 'Étape retirée', '', 'Vieux n
 const shown = teacherLevelSections(ATLAS).flatMap(([, levels]) => levels);
 assert.deepEqual(savedLevelsOutsideSections(ATLAS, saved), ['Vieux niveau', 'Étape retirée'], 'saved levels no section offers are kept, once each, in order');
 for (const level of saved.filter(Boolean)) assert.ok(shown.includes(level) || savedLevelsOutsideSections(ATLAS, saved).includes(level), `« ${level} » stays visible`);
+// Section titles: the programme's readable name, never its code (owner « Allow it », 2027-01-01).
+assert.deepEqual(teacherLevelSections(EH).map(([title]) => title), ['Programme annuel', 'Adultes', 'Autres programmes'], 'English Hills: section titles are the programmes\' names');
+assert.deepEqual(teacherLevelSections(EH), BASE.pickers['teacherForm.levelSections'], 'English Hills: titles and levels equal the pinned value');
+assert.deepEqual(teacherLevelSections(ATLAS).map(([title]) => title), ['Anglais général Atlas', 'Atlas Enfants', 'Cours en ligne', 'Autre programme'],
+  'another centre: each section is named by its programme; the free line with its own levels shows « Autre programme »');
+assert.ok(!teacherLevelSections(ATLAS).some(([title]) => ['ATL-GEN', 'ATL-KIDS', 'Online', FREE_LINE].includes(title)), 'no section is titled by a code (« Other » included)');
 const form = read('src/components/teachers/TeacherForm.jsx');
 assert.match(form, /savedLevelsOutsideSections\(lists, \[\.\.\.loadedLevels, \.\.\.form\.niveaux_autorises\]\)/, 'the form shows the levels saved when it opened, even once unticked');
 assert.match(form, /niveaux_autorises: form\.niveaux_autorises/, 'the form saves every ticked level, kept ones included');
 assert.ok(form.includes("const CERTS = ['CELTA','DELTA','TKT','Licence','Master','Autre'];"), 'certifications are unchanged');
-console.log('PASS saved teacher levels: a level outside the lists stays shown and is saved as ticked; certifications untouched');
+console.log('PASS teacher levels: sections named by the programme (never a code); a saved level outside the lists stays shown and is saved as ticked; certifications untouched');
 
 // ── The screens use these helpers ──
 for (const file of ['src/app/(admin)/groups/page.jsx', 'src/app/(admin)/students/page.jsx']) {

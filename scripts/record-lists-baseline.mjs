@@ -149,7 +149,8 @@ const pickers = {
   'levels.withCurrent': levelsWithCurrent,
   'levels.all': ALL_LEVELS,
   'placement.levels.noProspect': ALL_LEVELS,
-  'teacherForm.levelSections': [['Yearly', YEARLY_LEVELS], ['Adults', ADULT_LEVELS], ['Autres programmes', LEGACY_LEVELS]],
+  // Section titles: the programmes' readable names since PR #285 (owner « Allow it », 2027-01-01); the base code showed the codes Yearly and Adults.
+  'teacherForm.levelSections': [['Programme annuel', YEARLY_LEVELS], ['Adultes', ADULT_LEVELS], ['Autres programmes', LEGACY_LEVELS]],
   // Terms (one list in every screen) and the default term of a new group, note, portfolio, certificate.
   'terms': TERMS,
   'terms.screens': termScreens,

@@ -136,7 +136,7 @@ export function savedLevelsOutsideSections(lists, saved = []) {
   return [...new Set((saved || []).filter(level => level && !shown.has(level)))];
 }
 /** A teacher's allowed levels, in sections: a programme whose levels are its own is a section named by its
- *  code; programmes sharing the same levels are one section, « Autres programmes ». */
+ *  readable name (programmeName); programmes sharing the same levels are one section, « Autres programmes ». */
 export function teacherLevelSections(lists) {
   const groups = [];
   for (const p of (lists?.programmes || []).filter(offered)) {
@@ -146,7 +146,7 @@ export function teacherLevelSections(lists) {
     const same = groups.find(g => g.key === key);
     if (same) same.codes.push(p.code); else groups.push({ key, codes: [p.code], levels });
   }
-  return groups.map(g => [g.codes.length === 1 ? g.codes[0] : 'Autres programmes', g.levels]);
+  return groups.map(g => [g.codes.length === 1 ? programmeName(lists, g.codes[0]) : 'Autres programmes', g.levels]);
 }
 
 /** True when no other offered programme has the same levels (the teacher form's own sections). */
