@@ -514,17 +514,19 @@ As the [module manifest](#module-manifest) lists for PR 1:
 
 ## Changed expected values of existing tests
 
-**None changed.** The list below was sent to the owner through the coordinator; each waits for the owner's answer. Until then the suites named fail in Verify.
+The list below was sent to the owner through the coordinator. **The owner answered « Accept all three »** (2027-01-01, as the coordinator relayed it): the value of `test-lists-client.mjs`, the two upgrade rehearsals below, and the ten differences. Each test keeps every check it had.
 
-| File and line | Today | Proposed | Why |
+| File and line | Before | After | Why |
 | --- | --- | --- | --- |
-| `scripts/test-lists-client.mjs` lines 222–224 | an adult programme (`Adults`) proposes « Adultes » | the adult band's code, `Adults (18+)` | D1: the category offers the centre's bands; the proposal follows. Fails today (Verify lane `app`, `npm run test:lists`). |
+| `scripts/test-lists-client.mjs` lines 222–224 | an adult programme (`Adults`) proposes « Adultes » | the adult band's code, `Adults (18+)` (changed, with its message) | D1: the category offers the centre's bands; the proposal follows. |
 | `scripts/record-lists-baseline.mjs` line 163 and `scripts/fixtures/lists-baseline.json` | a new group starts on `categorie: 'Enfants'` | — | Not needed: the script runs only at base commit `0430f79` and the baseline holds no category for a new group. |
 | `scripts/fixtures/receptionist-function-classification.json` | — | — | Not needed: it lists `public` functions only; 152 adds two in `lists_security` (Verify `sql-and-concurrency` green). |
 
-**Upgrade tests bounded at their own ceiling (separate group):** 152 stops unless the ledger's ceiling is 151. Two existing rehearsals apply every later migration file with `psql` without writing the ledger, so 152's first stop refuses them: `scripts/test-online-room-reliability-upgrade.mjs` line 151 (files above 129) and `scripts/test-online-session-evidence-upgrade.mjs` line 154 (files above 130). They fail today (Verify shards `upgrades-from-122-to-128` and `upgrades-from-129-to-141`); because the shard stops there, the new 151 → 152 step of this pull request does not run in Verify until they are answered. No other upgrade test applies 152 outside the CLI.
+**Upgrade tests bounded at their own ceiling (separate group, accepted):** 152 stops unless the ledger's ceiling is 151. Two existing rehearsals applied every later migration file with `psql` without writing the ledger, so 152's first stop refused them: `scripts/test-online-room-reliability-upgrade.mjs` (the loop at line 151, files above 129) and `scripts/test-online-session-evidence-upgrade.mjs` (line 154, files above 130). Each loop now records the ledger row of every file it applies, as a real release does; no assertion or other line changed, and no online application code, migration or other online test. No other upgrade test applies 152 outside the CLI.
 
-## Differences from the plan
+## Differences from the plan, accepted by the owner
+
+Covered by the owner's « Accept all three » (2027-01-01). The journal showing a band's name instead of its code is a possible later piece, not approved.
 
 1. « An empty value » is read as no value (NULL); an empty text stays refused, as under the 001 rule.
 2. The group trigger reads the band under a key share lock (the precedent of 149's `guard_teacher_levels`), and a two-connection test proves a band deletion and a group save cannot both succeed, both orders.
@@ -533,7 +535,7 @@ As the [module manifest](#module-manifest) lists for PR 1:
 5. Stop 4 cannot be reached behind stop 2 (a group outside the six words cannot exist while the 001 rule stands); the pre-check K3 covers it.
 6. « The usual fixture » was read as synthetic business rows written by the rehearsal (the repository has no seed fixture).
 7. The category select gained `id`/`htmlFor` for its label.
-8. The journal and the help guide read the category and are not listed by the plan (stop condition 1 names « a reader … that this plan does not list »). Neither was changed: the journal shows the stored code, for example `Teens (13-17)`, as it shows other codes.
+8. The journal and the help guide read the category and are not listed by the plan (stop condition 1 names « a reader … that this plan does not list »). Neither was changed (accepted): the journal shows the stored code, for example `Teens (13-17)`, as it shows other codes.
 9. No multi-centre case in `test-centres-update-local.mjs` (outside the manifest); the release files are tested in the upgrade rehearsal instead.
 10. The probes also check that no `groups` or `age_bands` row has a new `updated_at`.
 
@@ -542,7 +544,7 @@ As the [module manifest](#module-manifest) lists for PR 1:
 | Acceptance | Evidence |
 | --- | --- |
 | 1 (new suites) | `test-group-category-152.sql` PASS at 152; `test-group-category-152-upgrade.mjs` PASS on stack `gci152` (pre-check, the stops, probes, `supabase migration up`, catalogue difference = the rule removed and four objects added, nine digests, second apply refused, restore and its two stops, business rows, every value saved again both ways, the race both orders, clean reset equal); `test-group-category-client.mjs` PASS. |
-| 1 (touched suites) | `test-lists-calls`, `test-lists-ratchet`, `test-list-cards`, `test-centre-own-levels` PASS; `test-lists-client` FAILS on the one value above; `test-centres-new-local` PASS (135 checks, with the proof's new check); `test:middleware` PASS (18606); `test-rendering-rule` PASS; lint (warnings only, none in the changed files) and production build pass. |
+| 1 (touched suites) | `test-lists-calls`, `test-lists-ratchet`, `test-list-cards`, `test-centre-own-levels` PASS; `test-lists-client` PASS with the accepted value; `test-online-room-reliability-upgrade` (from 128) and `test-online-session-evidence-upgrade` (from 129) PASS on stack `gci152` with the ledger rows, followed by the 151 → 152 rehearsal PASS again; `test-centres-new-local` PASS (135 checks, with the proof's new check); `test:middleware` PASS (18606); `test-rendering-rule` PASS; lint (warnings only, none in the changed files) and production build pass. |
 | Browser | Built app on stack `gci152`, invented director: English Hills' picker (four bands then three words, starts on « Enfants (6-12 ans) »); proposals (Adults → « Adultes (18 ans et plus) », One-to-One → Particulier); a group saved with « Adolescents (13-17 ans) »; an old « Adultes » group opened on its word and saved unchanged; list and group page show the names. Invented second centre (bands « Petits (4-10) », « Grands (11-99) », English Hills' retired): picker shows its bands only; a group saved with « Grands (11-99) »; a group on a retired band opens on it and saves unchanged. |
 | 4 | Digests of every object 152 does not name are equal before and after (the upgrade rehearsal). |
 | Not run locally | The suites wired to the shared stack's container (`test-receptionist-function-classification`, `test-receptionist-online-pinned`, `test-capability-parity`): Verify `sql-and-concurrency` is the reference, green. |
