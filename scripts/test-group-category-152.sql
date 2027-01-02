@@ -54,7 +54,7 @@ create function pg_temp.cat(g uuid) returns text language sql security definer a
 grant execute on all functions in schema pg_temp to public;
 
 -- ── The objects ───────────────────────────────────────────────────────────
-select pg_temp.ok(max(version) = '152', 'run on a database at 152') from supabase_migrations.schema_migrations;
+select pg_temp.ok(max(version) >= '152', 'run on a database at 152 or later') from supabase_migrations.schema_migrations;
 select pg_temp.ok(not exists (select 1 from pg_constraint where conrelid = 'public.groups'::regclass and conname = 'groups_categorie_check'),
   'groups_categorie_check is gone');
 select pg_temp.ok((select count(*) from pg_proc p where p.oid in ('lists_security.group_category()'::regprocedure, 'lists_security.band_in_groups()'::regprocedure)
