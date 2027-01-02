@@ -22,7 +22,7 @@ import ContextLink from '@/components/ContextLink';
 import ReadState from '@/components/operational/ReadState';
 import { queryReadState } from '@/lib/ui/presentation.mjs';
 import { Button } from '@/components/ui/button';
-import { ACTIONS, actionLabel, changedColumnsText, hasFrenchLabel, snapshotRows, tableLabel, tableOptions } from '@/lib/ui/activityLog.mjs';
+import { ACTIONS, actionLabel, changedColumnsText, hasFrenchLabel, rowActionLabel, snapshotRows, tableLabel, tableOptions } from '@/lib/ui/activityLog.mjs';
 
 const PAGE_SIZE = 50;
 
@@ -213,7 +213,7 @@ function ActivityRow({ row: r, open, onToggle }) {
         <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{fmt(r.created_at)}</td>
         <td className="px-4 py-3">{r.actor_email || <span className="text-muted-foreground italic">système</span>}</td>
         <td className="px-4 py-3">
-          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ACTION_COLORS[r.action] || 'bg-gray-100 text-gray-600'}`} title={hasFrenchLabel('action', r.action) ? r.action : undefined}>{actionLabel(r.action)}</span>
+          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ACTION_COLORS[r.action] || 'bg-gray-100 text-gray-600'}`} title={hasFrenchLabel('action', r.action) ? r.action : undefined}>{rowActionLabel(r)}</span>
         </td>
         <td className="px-4 py-3 text-muted-foreground" title={hasFrenchLabel('table', r.target_table) ? r.target_table : undefined}>{tableLabel(r.target_table)}</td>
         <td className="px-4 py-3 text-muted-foreground" title={Array.isArray(r.changed_columns) && r.changed_columns.length > 0 ? r.changed_columns.join(', ') : undefined}>

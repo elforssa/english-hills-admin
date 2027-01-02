@@ -359,6 +359,11 @@ for (const role of Object.keys(ROLE_HOME)) {
   const { status, json } = await runInvite('invite fails', { result: { ...confirmedPending, needsDelivery: true }, inviteError: { message: 'x' } });
   assert.equal(status, 502); assert.match(json.error, /^Envoi non confirmé/); checks += 2;
 }
+{
+  // GCI-r1 (migration 153): Auth refusing an address it already knows has its own sentence.
+  const { status, json } = await runInvite('address known to Auth', { result: { ...confirmedPending, needsDelivery: true }, inviteError: { code: 'email_exists', message: 'A user with this email address has already been registered' } });
+  assert.equal(status, 409); assert.deepEqual(json, { error: 'Un compte existe déjà pour cette adresse. Contactez le support.' }); checks += 2;
+}
 // RPW-r2 review N2: reception's family invitation of a confirmed pending account sends the
 // same sign-in e-mail; the role is read server-side only for her, and only the role.
 {
