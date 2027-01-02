@@ -70,9 +70,12 @@ begin
     raise exception 'Migration 153: an object with one of the new names already exists' using errcode = '55000';
   end if;
   -- 4. The role running the migration (the owner of the new functions) may delete a sign-in account.
+  if not has_schema_privilege(current_user, 'auth', 'usage') then
+    raise exception 'Migration 153: the role % may not delete from auth.users', current_user using errcode = '55000';
+  end if;
   if to_regclass('auth.users') is null
-     or not has_table_privilege(current_user, 'auth.users', 'delete')
-     or exists (select 1 from pg_class c, pg_roles r where c.oid = 'auth.users'::regclass and r.rolname = current_user
+     or not coalesce(has_table_privilege(current_user, to_regclass('auth.users'), 'delete'), false)
+     or exists (select 1 from pg_class c, pg_roles r where c.oid = to_regclass('auth.users') and r.rolname = current_user
                 and c.relrowsecurity and not r.rolbypassrls and not r.rolsuper) then
     raise exception 'Migration 153: the role % may not delete from auth.users', current_user using errcode = '55000';
   end if;
