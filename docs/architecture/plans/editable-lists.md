@@ -625,7 +625,7 @@ Each: the question, the options, what follows, the recommendation, what it block
 - Blocks the third pull request only.
 
 **D12 — The group form's « Catégorie » (finding 9).**
-*Settled later by [plan GCI-r1](group-category-invitation-cancel.md) (approved 2027-01-01, D1–D4 = A): the category offers the centre's age bands, then Business, Particulier and Préparation aux examens; implemented in its PR 1 (migration 152, not applied). The answer below is kept as the record of 2026-12.*
+*Settled later by [plan GCI-r1](group-category-invitation-cancel.md) (approved 2027-01-01, D1–D4 = A): the category offers the centre's age bands, then Business, Particulier and Préparation aux examens; implemented in its PR 1 (migration 152, released 2027-01-01). The answer below is kept as the record of 2026-12.*
 - **A (recommended): left as it is:** six plain French words that no rule reads. On the pilot checklist.
 - **B: a fifth editable list in this item** (one more table, link and card).
 - Does not block.
