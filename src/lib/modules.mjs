@@ -98,8 +98,9 @@ export const NOT_ACTIVATED_QUERY = '?espace=inactif';
 
 // A page of a module that is off still goes to the role's home (walk-through finding 17,
 // 2026-12-28); only this fixed marker is added to the address, so the home page can say why.
-// Added by the middleware (a page opened by its address); the client guard ProtectedRoute is
-// unchanged, as its tests pin its redirect, so an in-app move to such a page shows no message.
+// Added by the middleware (a page opened by its address). The client guard ProtectedRoute is
+// unchanged, as its tests pin its redirect; after an in-app move ModuleOffNotice shows the same
+// sentence without any marker (roleAccess closedByModule).
 // The page compares the whole query with this constant and shows a fixed sentence: nothing from
 // the address is ever displayed.
 export const MODULE_OFF_QUERY = '?module=inactif';

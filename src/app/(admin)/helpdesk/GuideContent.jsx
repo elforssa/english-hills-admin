@@ -1195,7 +1195,7 @@ export default function GuideContent() {
 </li>
 <li><p>Vérifiez l’<span className="ui">Année scolaire</span>&nbsp;: elle est obligatoire et proposée automatiquement (l’année en cours, du 1<sup>er</sup> septembre au 31 août). Pour un groupe de la rentrée suivante, changez-la. Format&nbsp;: deux années qui se suivent, avec une barre, par exemple <b>2026/2027</b>.</p>
 </li>
-<li><p>Renseignez la <span className="ui">Date de début</span> et la <span className="ui">Date de fin</span> du cours. Elles sont <DatesRule />. Un cours en ligne n’en a pas ici&nbsp;: ses dates se modifient sur sa page Cours en ligne. Les dates restent dans l’année scolaire du groupe, du 1<sup>er</sup> juin au 31 août suivant (pour 2026/2027&nbsp;: du 1<sup>er</sup> juin 2026 au 31 août 2027).<IfIndividual> Un cours individuel<IndividualBracket /> a une capacité de 1.</IfIndividual></p>
+<li><p>Renseignez la <span className="ui">Date de début</span> et la <span className="ui">Date de fin</span> du cours. Elles sont <DatesRule />.<On m="online"> Un cours en ligne n’en a pas ici&nbsp;: ses dates se modifient sur sa page Cours en ligne.</On> Les dates restent dans l’année scolaire du groupe, du 1<sup>er</sup> juin au 31 août suivant (pour 2026/2027&nbsp;: du 1<sup>er</sup> juin 2026 au 31 août 2027).<IfIndividual> Un cours individuel<IndividualBracket /> a une capacité de 1.</IfIndividual></p>
 </li>
 <li><p>Cliquez sur <span className="ui">Enregistrer</span>&nbsp;: le message «&nbsp;Groupe créé&nbsp;» s’affiche.</p>
 </li>
@@ -1791,7 +1791,7 @@ export default function GuideContent() {
 </ol>
 <p>Une inscription n’existe qu’une fois payée&nbsp;: tout paiement supérieur à zéro la confirme, une remise de 100&nbsp;% avec un motif aussi (inscription gratuite). Le reste à payer est suivi comme avant («&nbsp;Acompte versé&nbsp;», «&nbsp;En retard&nbsp;»).</p>
 <p>Anciens statuts retirés, encore visibles sur d’anciennes fiches&nbsp;: «&nbsp;Soumise&nbsp;», «&nbsp;En cours d’examen&nbsp;», «&nbsp;Essai&nbsp;» et «&nbsp;Refusée&nbsp;». Ils restent dans l’historique&nbsp;; plus personne ne peut en créer.</p>
-<p><b>Terminée</b>&nbsp;: une inscription finie (fin de parcours, départ, clôture de l’année, d’un cours terminé ou d’un cours en ligne). Elle garde son motif, sa date de fin et le groupe qu’elle a quitté, et reste dans l’historique de la fiche. L’apprenant sort du groupe&nbsp;; ses présences d’avant la date de fin restent. Vous ne la modifiez pas&nbsp;; <span className="ui">Rouvrir l’inscription</span> la rouvre si elle a été terminée par erreur. Si la personne revient&nbsp;: sa fiche › <span className="ui">Inscrire et encaisser</span> (<a href="#q7">Q7</a>).</p>
+<p><b>Terminée</b>&nbsp;: une inscription finie (fin de parcours, départ, clôture de l’année<On m="online">, d’un cours terminé ou d’un cours en ligne</On><Off m="online"> ou d’un cours terminé</Off>). Elle garde son motif, sa date de fin et le groupe qu’elle a quitté, et reste dans l’historique de la fiche. L’apprenant sort du groupe&nbsp;; ses présences d’avant la date de fin restent. Vous ne la modifiez pas&nbsp;; <span className="ui">Rouvrir l’inscription</span> la rouvre si elle a été terminée par erreur. Si la personne revient&nbsp;: sa fiche › <span className="ui">Inscrire et encaisser</span> (<a href="#q7">Q7</a>).</p>
 <h3>Le statut du dossier d’un apprenant</h3>
 <p>Il est calculé par la plateforme à partir des inscriptions&nbsp;: vous ne le choisissez pas.</p>
 <div className="scroll">
@@ -1822,7 +1822,7 @@ export default function GuideContent() {
 </tbody>
 </table>
 </div>
-<p>La clôture de l’année scolaire, d’un cours terminé ou d’un cours en ligne, faite par la direction, termine aussi des inscriptions et peut donner ces deux derniers statuts.</p>
+<p>La clôture de l’année scolaire<On m="online">, d’un cours terminé ou d’un cours en ligne</On><Off m="online"> ou d’un cours terminé</Off>, faite par la direction, termine aussi des inscriptions et peut donner ces deux derniers statuts.</p>
 <p>Un Ancien apprenant ou un Inactif n’apparaît pas dans la liste par défaut (choisissez <span className="ui">Tous les statuts</span>) et sa colonne Groupe affiche «&nbsp;—&nbsp;». Pour une réinscription&nbsp;: sa fiche › <span className="ui">Inscrire et encaisser</span> (<a href="#q7">Q7</a>).</p>
 <h3>Glossaire des mots anglais</h3>
 <p>Quelques mots restent en anglais dans la plateforme. Voici leur sens.</p>
