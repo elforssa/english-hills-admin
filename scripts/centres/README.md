@@ -327,6 +327,35 @@ column); the postconditions (`R2_POST_LEDGER`, `R2_POST_MD5`, `R2_POST_CREATED_B
 `R2_POST_DIGEST`); the release's probes; then `raise exception 'DRYRUN_OK …'` and `rollback` (dry run) or
 `commit` (apply). The key is the only difference between two centres' files.
 
+## Set-up notes for a new centre
+
+Three facts found while a new centre was set up (checked in the code on 2027-01-02). They describe the
+application and the tools as they are; they add no step to, and remove none from, the procedures above.
+
+- **The centre's address on its receipts.** No code and no release: the director types it in
+  Paramètres › « Reçus », in « Ligne 1 sous le logo » and « Ligne 2 sous le logo ». Each line holds up to
+  80 characters (the form stops there, and the database refuses longer: `finance_security.receipt_line_ok`,
+  migration 148). Only the characters the receipt PDF can print are accepted (Latin letters with their
+  accents, digits, ordinary punctuation; no Arabic script). Both lines are printed under the logo of every
+  receipt, reprints and e-mailed receipts included (`src/lib/receiptTemplate.mjs` and its copy in
+  `supabase/functions/sendReceiptEmail/`).
+- **A centre run on the operator's own computer, with its database on another port.** The application's
+  security policy (the browser's list of addresses the page may reach) names the local database's port
+  54321 in one place: [`next.config.mjs`](../../next.config.mjs) line 8, the four addresses
+  `http://127.0.0.1:54321`, `ws://127.0.0.1:54321`, `http://localhost:54321` and `ws://localhost:54321`
+  (the lesson room's policy is built from the same list). A private stack whose API answers on another port
+  (its `supabase/config.toml`, `[api] port`) needs that port in those four addresses, as a local change that
+  is never committed, then a new `npm run build` before `npm start`, or a restart of `npm run dev` (the
+  policy is read from that file when the application is built or started). Without it the browser refuses
+  every request to the database. Nothing else in
+  `src/` names the port; the application reads the database's address from `NEXT_PUBLIC_SUPABASE_URL`.
+- **`centres new` needs a live centre with a state record.** Before any step it works out the fleet's
+  ceiling (`fleetCeiling` in `new.mjs`): the register must hold at least one centre in the state `live`
+  (refusal `fleet-empty`), every live centre must have a state record in the private state folder
+  (`fleet-state-missing`), they must all name one ceiling (`fleet-ceiling-split`), and that ceiling must be
+  the last migration of the checkout it runs from (`repo-ceiling`). The first state record of a centre is
+  written by `node scripts/centres/status.mjs baseline --centre <key>` (« `centres status` » above).
+
 ## Tests
 
 ```bash

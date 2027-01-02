@@ -122,6 +122,12 @@ export function linkProblems(html) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // HELPDESK_GUIDE_DIR=<folder with an older GuideContent.jsx and HelpdeskNav.jsx> runs these checks on that guide.
   const render = await guideRenderer(process.env.HELPDESK_GUIDE_DIR || undefined);
+  // The three passages about online courses, shown only while the online module is on.
+  const ONLINE_PASSAGES = [
+    'Un cours en ligne n’en a pas ici : ses dates se modifient sur sa page Cours en ligne.',
+    'clôture de l’année, d’un cours terminé ou d’un cours en ligne)',
+    'La clôture de l’année scolaire, d’un cours terminé ou d’un cours en ligne, faite par la direction',
+  ];
   const seedCodes = SEED.programmes.filter(p => !p.system_line).map(p => p.code);
   const seedLabels = SEED.programmes.filter(p => !p.system_line).map(p => p.label);
   const seedLevels = [...new Set(SEED.programmes.flatMap(p => p.levels))].filter(l => !/^[ABC][12]$/.test(l));
@@ -164,8 +170,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     assert(flat.includes('pas de catégorie « Grands (16 ans et plus) » dans un programme pour enfants'), 'age rule from the centre\'s bands');
     assert(flat.includes('Intensif, Annee, Solo, Other\nStage intensif, Parcours de l’année, Leçon particulière, Autre programme'), 'glossary of the centre\'s codes');
     assert(flat.includes('Palier 1–3, Graine, Pousse, Tige, Feuille, Fleur, Fruit, Arbre\nNoms des niveaux'), 'glossary of the centre\'s level names');
-    // « Cours en ligne » stays as it is (its switch is planned elsewhere).
-    assert(flat.includes('ses dates se modifient sur sa page Cours en ligne'), 'online text untouched');
+    // Online off: the guide describes no online course (the three passages follow the switch).
+    assert(!/en ligne/i.test(flat), 'online off: no online course is described');
+  }
+
+  // 1b. The same centre with only the online module on: the three online passages are shown.
+  {
+    const { flat } = render({ ...secondCentre(), modules: { ...secondCentre().modules, online: true } });
+    for (const passage of ONLINE_PASSAGES) assert(flat.includes(passage), `second centre with online on shows « ${passage} »`);
   }
 
   // 2. English Hills: every switch on, the seed lists, prefix EH. The whole guide stays.
@@ -181,6 +193,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       'Un compte famille utilise cet e-mail', 'Messages & Annonces', 'Portfolios', 'Les certificats sont en lecture seule.']) {
       assert(flat.includes(kept), `English Hills keeps « ${kept} »`);
     }
+    for (const passage of ONLINE_PASSAGES) assert(flat.includes(passage), `English Hills keeps « ${passage} »`);
     assert(lines.filter(l => l === 'Partie 2 · Au quotidien').length >= 3, 'part 2 is named in the contents, the title and the screens');
   }
 

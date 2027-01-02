@@ -1,6 +1,6 @@
 // Presentation and route policy. SQL and handlers independently authorize actions.
 // Roles always come from the stored profile, never request or user metadata.
-import { ALL_ON, isModuleOn, isPathClosed } from './modules.mjs';
+import { ALL_ON, isModuleOn, isPathClosed, isRoleClosed } from './modules.mjs';
 export const ROLE_HOME = {
   director: '/dashboard', admin: '/dashboard', receptionist: '/crm/leads',
   teacher: '/teacher-portal', parent: '/parent-portal', student: '/student-portal',
@@ -154,6 +154,29 @@ export function isDirectorLifecyclePath(path) {
 export function homeFor(role, modules = ALL_ON) {
   if (role === 'receptionist' && !isModuleOn(modules, 'crm')) return '/dashboard';
   return ROLE_HOME[role] || '/unauthorized';
+}
+
+// The teacher's pages, as the middleware and ProtectedRoute list them (each keeps its own copy;
+// scripts/test-module-off-notice.mjs fails when the three differ).
+export const TEACHER_PAGES = Object.freeze([
+  '/teacher-portal', '/attendance', '/assessments', '/portfolios',
+  '/groups', '/timetable', '/dashboard', '/', '/settings',
+]);
+
+/**
+ * Walk-through finding 17, in-app moves: the role rules let this role open the path, but a module
+ * that is off closes it. This is exactly when the middleware sends the person home with
+ * MODULE_OFF_QUERY, and when ProtectedRoute sends them home after an in-app move, so the home can
+ * say why in both cases. Director-only pages, pages outside the role's space and a role whose
+ * whole space is off are not this case: they go elsewhere without the message, as in the middleware.
+ */
+export function closedByModule(role, path, modules) {
+  if (!Object.hasOwn(ROLE_HOME, role) || isRoleClosed(role, modules) || !isPathClosed(path, modules)) return false;
+  if (role !== 'director' && (isDirectorAnalyticsPath(path) || isDirectorLifecyclePath(path))) return false;
+  if (role === 'director' || role === 'admin') return true;
+  if (role === 'receptionist') return receptionistCanAccess(path);
+  if (role === 'teacher') return TEACHER_PAGES.some(r => path === r || path.startsWith(`${r}/`)) || isOnlineRoomPath(path);
+  return familyCanAccess(role, path);
 }
 
 export function loginDestination(role, requested, modules = ALL_ON) {

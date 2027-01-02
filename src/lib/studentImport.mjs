@@ -93,16 +93,25 @@ export function importListValue(lists, field, value) {
 // The example file, built from the centre's lists: a learner of the default programme (its tenth
 // level, or its last, and the first band that fits it apart from the « enfant » ones), then an adult
 // learner of the first adult programme (its second level, the first band that fits it).
+// A band fits when it fits the programme (categoryFits) and the chosen level's ages when the centre
+// gave them (the database rule student.category_level), so no example row is refused. With no such
+// band apart from the « enfant » ones, the first learner takes an « enfant » band that fits.
 export function importSampleCsv(lists) {
   const programmes = (lists?.programmes || []).filter(p => p.active && p.system_line == null);
-  const def = defaultProgramme(lists);
+  const listed = defaultProgramme(lists);
+  const def = programmes.some(p => p.code === listed) ? listed : '';
   const adult = programmes.find(p => p.audience === 'adultes' && p.code !== def)?.code || def;
-  const levels = code => (programmes.find(p => p.code === code)?.levels || []).filter(l => l.active).map(l => l.level);
-  const band = (code, childToo) => (lists?.ageBands || []).filter(b => b.active && (childToo || !b.is_child)).find(b => categoryFits(b.code, code, lists))?.code || '';
-  const first = levels(def), second = levels(adult);
+  const offered = code => (programmes.find(p => p.code === code)?.levels || []).filter(l => l.active);
+  const fitsLevel = (b, level) => !level || ((b.min_age ?? 0) <= (level.max_age ?? 120) && (level.min_age ?? 0) <= (b.max_age ?? 120));
+  const band = (code, level, childToo) => {
+    const fitting = (lists?.ageBands || []).filter(b => b.active && categoryFits(b.code, code, lists) && fitsLevel(b, level));
+    return (fitting.find(b => childToo || !b.is_child) || fitting[0])?.code || '';
+  };
+  const first = offered(def), second = offered(adult);
+  const firstLevel = first[Math.min(9, first.length - 1)], secondLevel = second[Math.min(1, second.length - 1)];
   return 'full_name,email,parent_email,telephone,session_type,niveau_cefr,age_category,status\n'
-    + `Amal El Idrissi,amal@example.com,parent@example.com,+212612345670,${def},${first[Math.min(9, first.length - 1)] || ''},${band(def, false)},Enrolled\n`
-    + `Yassine Bennani,,parent2@example.com,+212612345671,${adult},${second[Math.min(1, second.length - 1)] || ''},${band(adult, true)},Trial\n`;
+    + `Amal El Idrissi,amal@example.com,parent@example.com,+212612345670,${def},${firstLevel?.level || ''},${band(def, firstLevel, false)},Enrolled\n`
+    + `Yassine Bennani,,parent2@example.com,+212612345671,${adult},${secondLevel?.level || ''},${band(adult, secondLevel, true)},Trial\n`;
 }
 
 // Walk-through finding 18 (2026-12-28): the screen names the columns and the statuses in French.
