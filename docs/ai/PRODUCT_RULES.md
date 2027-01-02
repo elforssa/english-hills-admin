@@ -211,7 +211,7 @@ Final owner approval on 2026-09-30 for [revision 4](../architecture/plans/crm-me
 
 ## A new client's first days (walk-through of 2026-12-28; PR #282, not merged)
 
-- **Invitations.** In Paramètres › Utilisateurs an account waiting for its first sign-in reads « En attente d’activation », with the role it was invited for (or « invitation expirée »). « Inviter » lists every invitation still waiting, with its role, its state (« En attente » or « Expirée ») and its date, read under the existing rule (admin and director). Cancelling a waiting invitation arrives with GCI-r1 PR 2 (migration 153, not applied; see [cancelling an invitation](#cancelling-an-invitation-gci-r1-pr-2-migration-153-not-applied)); until then a waiting invitation is replaced by inviting the same address again.
+- **Invitations.** In Paramètres › Utilisateurs an account waiting for its first sign-in reads « En attente d’activation », with the role it was invited for (or « invitation expirée »). « Inviter » lists every invitation still waiting, with its role, its state (« En attente » or « Expirée ») and its date, read under the existing rule (admin and director). A waiting invitation can be cancelled since GCI-r1 PR 2 (migration 153, released 2027-01-02; see [cancelling an invitation](#cancelling-an-invitation-gci-r1-pr-2-migration-153-released-2027-01-02)).
 - **Student import.** The screen names the columns and the statuses in French. A file may use the headers accepted before or the French names; a status may be written as its stored value or its French name. Which status a learner really gets is unchanged: « Inscrit » and « Essai (dossier) » are imported « Sans inscription ».
 - **A learner just added** by management returns to the list, which says where the learner is (« Sans inscription » files are not in « Dossiers actifs ») with a link to the file.
 - **A payment above what is due** is announced on the receipt form as soon as it is typed; saving is still refused, and the amounts are unchanged.
@@ -238,9 +238,9 @@ Final owner approval on 2026-09-30 for [revision 4](../architecture/plans/crm-me
 - **Deleting an age band that a group uses is refused (D4)** with the lists' usual in-use sentence (detail `{"groups": n}`); retiring it, or changing its ages, stays possible. No rule reads the category beyond this.
 - **On screen** the group list, its cards and the group page show the band's name; an old word is shown as it is. The journal shows the stored value, as for other codes (the band's code, for example `Teens (13-17)`).
 
-## Cancelling an invitation (GCI-r1 PR 2, migration 153; not applied)
+## Cancelling an invitation (GCI-r1 PR 2, migration 153; released 2027-01-02)
 
-[Plan GCI-r1](../architecture/plans/group-category-invitation-cancel.md), D5–D9 = A. Nothing below is live until 153 is applied and its pull request merged, in that order (« Annuler » calls commands that do not exist before 153).
+[Plan GCI-r1](../architecture/plans/group-category-invitation-cancel.md), D5–D9 = A. Released on English Hills on 2027-01-02 (153 applied, then #290 merged as `5572c40…` and deployed, in that order; [release record](../architecture/plans/group-category-invitation-cancel.md#release-record--migration-153-2027-01-02)).
 
 - **Who may cancel (D6: whoever may send it):** the director cancels any waiting invitation; the admin cancels a parent, learner or teacher invitation; accueil cancels a parent or learner invitation from the learner's file (« Comptes famille »), the only place she sees it, and learns only that it is cancelled. A staff invitation (director, admin, accueil) is cancelled by the director only.
 - **Where:** Paramètres › Inviter › « Invitations en attente », « Annuler » on each line the role may cancel; Paramètres › Utilisateurs, on an account « En attente d’activation », « Annuler l’invitation », or « Supprimer ce compte » when no invitation is left (D7, director and admin); the learner's file › « Comptes famille », « Annuler l’invitation » on a line « Invitation en attente ». Each asks first: « Annuler l’invitation de {adresse} ? Le lien déjà envoyé ne fonctionnera plus. »
