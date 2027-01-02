@@ -41,7 +41,7 @@ const FIELD_LABELS = Object.freeze({
   activated_at: 'Date d’activation', active: 'Actif', address: 'Adresse', age_category: 'Catégorie d’âge',
   annee: 'Année', audience: 'Public', author_role: 'Rôle de l’auteur', authorized_by: 'Autorisé par',
   activated_role: 'Rôle activé', available: 'Disponible', bytes: 'Taille', capacite_max: 'Capacité maximale',
-  categorie: 'Catégorie', certifications: 'Certifications', city: 'Ville', code: 'Code', contract_type: 'Type de contrat',
+  account: 'Compte de connexion', cancelled: 'Annulée', categorie: 'Catégorie', certifications: 'Certifications', city: 'Ville', code: 'Code', contract_type: 'Type de contrat',
   created_at: 'Créé le', created_by: 'Créé par', crm_lead_id: 'Prospect', crm_selectable: 'Proposé dans le CRM',
   date: 'Date', date_emission: 'Date d’émission', date_inscription: 'Date d’inscription', date_naissance: 'Date de naissance',
   date_paiement: 'Date de paiement', date_test: 'Date du test', dates_required: 'Dates obligatoires',
@@ -51,7 +51,7 @@ const FIELD_LABELS = Object.freeze({
   groupe_id: 'Groupe', heure: 'Heure', height: 'Hauteur', horaire: 'Horaire', hours_text: 'Horaires', id: 'Identifiant',
   individual: 'Cours individuel', instagram: 'Instagram', invite_email: 'E-mail invité', invited_by: 'Invité par',
   is_child: 'Enfant', is_current: 'Période en cours', is_default: 'Par défaut', issued: 'Délivré', jours: 'Jours',
-  kind: 'Type d’opération', label_fr: 'Libellé', langue: 'Langue', level: 'Niveau', linked_student_id: 'Apprenant lié',
+  kind: 'Type d’opération', links_removed: 'Liens retirés', label_fr: 'Libellé', langue: 'Langue', level: 'Niveau', linked_student_id: 'Apprenant lié',
   linked_teacher_id: 'Enseignant lié', max_age: 'Âge maximum', merged_at: 'Fusionné le',
   merged_into_student_id: 'Fusionné dans', mime: 'Type de fichier', min_age: 'Âge minimum', mode_paiement: 'Mode de paiement',
   module_key: 'Module', montant_paye: 'Montant payé', montant_restant: 'Montant restant', montant_total: 'Montant total',
@@ -64,9 +64,9 @@ const FIELD_LABELS = Object.freeze({
   poids_oral: 'Poids de l’oral', profile_id: 'Compte', programme_code: 'Programme', project_type: 'Type de projet',
   receipt_id: 'Reçu', receipt_number: 'Numéro de reçu', relation: 'Lien', revoke_reason: 'Motif du retrait',
   revoked_at: 'Retiré le', revoked_by: 'Retiré par', role: 'Rôle', salle: 'Salle',
-  score: 'Score', session_date: 'Date de la séance', short_name: 'Nom court', sort_order: 'Ordre', staff_email_domain: 'Domaine e-mail du personnel',
+  score: 'Score', sent_at: 'Envoyée le', session_date: 'Date de la séance', short_name: 'Nom court', sort_order: 'Ordre', staff_email_domain: 'Domaine e-mail du personnel',
   state: 'État', status: 'Statut', statut: 'Statut', statut_paiement: 'Statut du paiement', student_id: 'Apprenant',
-  student_name: 'Nom de l’apprenant', system_line: 'Ligne système', tagline: 'Slogan', target_user_id: 'Compte visé',
+  student_ids: 'Apprenants', student_name: 'Nom de l’apprenant', system_line: 'Ligne système', tagline: 'Slogan', target_user_id: 'Compte visé',
   teacher_id: 'Enseignant', telephone: 'Téléphone', terme: 'Période', type_cours: 'Type de cours',
   updated_at: 'Modifié le', updated_by: 'Modifié par', version: 'Version', visible_to_parent: 'Visible par le parent',
   visible_to_student: 'Visible par l’apprenant', website: 'Site web', whatsapp: 'WhatsApp', width: 'Largeur',
@@ -81,6 +81,18 @@ export function readableName(raw) {
 const own = (map, key) => (typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null);
 
 export function actionLabel(action) { return own(ACTION_LABELS, action) ?? readableName(action); }
+
+// A cancelled invitation (migration 153, plan GCI-r1) is a DELETE on pending_roles whose written
+// keys include « cancelled »: the journal names it rather than « Suppression ».
+export const CANCELLED_INVITATION_LABEL = 'Invitation annulée';
+export function isCancelledInvitation(row) {
+  return row?.action === 'DELETE' && row?.target_table === 'pending_roles'
+    && Array.isArray(row?.changed_columns) && row.changed_columns.includes('cancelled');
+}
+/** The action of one journal line in French. */
+export function rowActionLabel(row) {
+  return isCancelledInvitation(row) ? CANCELLED_INVITATION_LABEL : actionLabel(row?.action);
+}
 export function tableLabel(table) { return own(TABLE_LABELS, table) ?? readableName(table); }
 export function fieldLabel(field) { return own(FIELD_LABELS, field) ?? readableName(field); }
 

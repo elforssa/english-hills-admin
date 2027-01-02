@@ -92,6 +92,22 @@ export async function revokeFamilyLink(linkId, reason) {
   return rpc('revoke_family_link', { p_link_id: linkId, p_reason: reason });
 }
 
+// Cancelling an invitation (plan GCI-r1, migration 153): direct database calls with the caller's own
+// session, like « Retirer l’accès ». Refusals carry closed portal.* hints with a French message
+// (portal.invitation_gone, portal.forbidden, portal.account_active, portal.invitation_pending,
+// portal.account_gone); portalErrorMessage shows it.
+export async function cancelInvitation(invitationId) {
+  return rpc('cancel_invitation', { p_invitation_id: invitationId });
+}
+
+export async function cancelFamilyInvitation(linkId) {
+  return rpc('cancel_family_invitation', { p_link_id: linkId });
+}
+
+export async function removePendingAccount(userId) {
+  return rpc('remove_pending_account', { p_user_id: userId });
+}
+
 // D8: a notice about a learner goes to the linked accounts — the parents of a
 // child, the learner's own account for an adult or teen — one row per account.
 // Without a linked account it goes to the dossier address as e-mail only; that

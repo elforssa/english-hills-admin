@@ -5,11 +5,13 @@
 // canInviteFamily (director, admin, reception) invites the parent or the learner at the
 // dossier's address and revokes a link. A dossier e-mail edit never changes these links.
 // Resending a pending invitation stays with canManageUsers (Paramètres); reception sees who
-// resends it (RPW-r2 review N2, follow-up).
+// resends it (RPW-r2 review N2, follow-up). GCI-r1 (migration 153): the same roles cancel a
+// waiting invitation from its line; reception learns only that it is cancelled.
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { listFamilyLinks, portalErrorMessage, revokeFamilyLink } from '@/lib/portal';
+import { cancelFamilyInvitation, listFamilyLinks, portalErrorMessage, revokeFamilyLink } from '@/lib/portal';
+import { CANCEL_INVITATION_LABEL, cancelInvitationConfirm, cancelInvitationDone } from '@/lib/invitations.mjs';
 import { users } from '@/lib/auth';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
 import { isChildBand } from '@/lib/lists/centreLists.mjs';
@@ -47,6 +49,19 @@ export default function FamilyLinksPanel({ studentId, canRevoke, canInvite = fal
       toast.success('Accès retiré.');
     } catch (error) {
       toast.error(portalErrorMessage(error, 'Retrait impossible. Réessayez.'));
+    } finally {
+      setBusyId(null);
+      load();
+    }
+  };
+
+  const cancelInvite = async (link) => {
+    if (!window.confirm(cancelInvitationConfirm(link.account_email))) return;
+    setBusyId(link.id);
+    try {
+      toast.success(cancelInvitationDone(await cancelFamilyInvitation(link.id)));
+    } catch (error) {
+      toast.error(portalErrorMessage(error, 'Annulation impossible. Rechargez la page et réessayez.'));
     } finally {
       setBusyId(null);
       load();
@@ -105,6 +120,12 @@ export default function FamilyLinksPanel({ studentId, canRevoke, canInvite = fal
               <button type="button" onClick={() => revoke(link)} disabled={busyId === link.id}
                 className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50">
                 Retirer l’accès
+              </button>
+            )}
+            {canInvite && link.status === 'pending' && (
+              <button type="button" onClick={() => cancelInvite(link)} disabled={busyId === link.id} data-testid="cancel-family-invitation"
+                className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50">
+                {CANCEL_INVITATION_LABEL}
               </button>
             )}
           </div>

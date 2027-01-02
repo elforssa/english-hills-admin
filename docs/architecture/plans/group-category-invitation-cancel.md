@@ -1,4 +1,4 @@
-> **Status: APPROVED, PLAN ONLY — not implemented** (Maroine, 2027-01-01, revision **GCI-r1** at the reviewed head `198babbd93b1fe3b501d0243863c353f260c5427`, in the owner's words « Ready, approve plan », D1–D11 = A; see the [approval record](#approval-record)). *(Not approved: any start of implementation, any pre-check, backup, release or merge; each is asked for separately.)*
+> **Status: PR 1 RELEASED (2027-01-01, [release record](#release-record--migration-152-2027-01-01)); PR 2 IMPLEMENTED ON A PULL REQUEST, NOT APPLIED, NOT MERGED ([implementation record](#implementation-record--pr-2-migration-153)).** Approval: (Maroine, 2027-01-01, revision **GCI-r1** at the reviewed head `198babbd93b1fe3b501d0243863c353f260c5427`, in the owner's words « Ready, approve plan », D1–D11 = A; see the [approval record](#approval-record)). *(Not approved: any start of implementation, any pre-check, backup, release or merge; each is asked for separately.)*
 >
 > **Status before approval: PROPOSED — not approved.** Revision **GCI-r1** (2027-01-01). Owner: Maroine. Risk tier: **3** (two migrations on Production and on every centre; a rule on existing Production rows; invitations, roles and the removal of sign-in accounts; release tooling). Baseline: `origin/main` `6e69cdbc49072d7e01b094c29ab61860cba53248` (PR #285), latest migration **151**; next free numbers **152** and **153** (re-verify at implementation). Written on the owner's « Yes, start both » of 2027-01-01, which approved **the writing of this plan only**. Architecture only: no application file, no migration file, no script and no test is changed by this document; nothing was read from or written to Production. Decisions **D1–D11** are open.
 
@@ -561,3 +561,73 @@ Covered by the owner's « Accept all three » (2027-01-01). The journal showing 
   - unreadable or loading lists refuse saving.
 
   The two source-text checks that matched the old expressions (`categorie: defaultGroupCategory(lists)` and `categorie: f.categorie || defaultGroupCategory(lists)`), which hid the defect, are replaced by these cases. Three source checks remain, proving that the form calls the two helpers and draws the blank line. Run against b9044a4's page logic, copied verbatim, the « loading, then loaded » case fails: the form opens on « Business » and keeps it. The other cases pass there too and guard the rest of the behaviour.
+
+# Release record — migration 152 (2027-01-01)
+
+**RELEASED on English Hills (centre `home`).** Step G7, folded into PR 2. Source: the coordinator's record in the [SaaS ledger](../../ai/SAAS_LEDGER.md) and the [CURRENT_STATE closeout](../../ai/CURRENT_STATE.md#group-category-gci-r1-pr-1-migration-152--released-2027-01-01); the private kit `2027-01-01-pre-152` holds the reports.
+
+| Step | Record |
+| --- | --- |
+| G2 | Read-only pre-check passed at 23:42:38 UTC, result 0: `home` at 151, equal to the clean build and its state record (only the known storage TRUNCATE guards difference); no row 152; the historic rule as expected and the new names free; no group outside the six words; no age band coded as one of them. |
+| G3 | Small backup `export-151` (D11): the rule 152 removes, from a clean build at 151, with the reviewed restore script; rehearsed on a private stack (dry run, apply, second apply refused, restore back to the 151 digests). |
+| G4 | Approved with migration MD5 `ead48efb2b9b6145cc45dc9e003755d0`, centre `home` only, window 2027-01-01T23:50:13Z – 2027-01-02T02:50:13Z. Run by the owner: checks and dry run passed, applied, `verify` clean, both exit 0, finished by 23:52 UTC; nine digests equal the clean build at 152 except the known storage guards difference; state record at 152. |
+| G5 | #289 squash-merged as `3922e65011f62c0b7673da7340c97bcc8dea8f7a` at 23:55:43 UTC from reviewed head `9bd8fb6ed646fc379dc10c9b34d71f89e72d2dd1`; GitHub `Production` deployment `9014496049` `success` at 23:58:38 UTC; anonymous checks as expected; the file of 152 has the same MD5 on `main` and on Production. |
+| G6 | The owner's look at the group screens: « All looks right ». |
+| Open | No restore run on Production; the deletion of the two temporary keys is not confirmed in the record. |
+
+# Implementation record — PR 2 (migration 153)
+
+**IMPLEMENTED ON A PULL REQUEST, NOT APPLIED, NOT MERGED** (as of 2027-01-02). Pull request [#290](https://github.com/elforssa/english-hills-admin/pull/290), Tier 3, branch `claude/cancel-invitation-153-a77338`; the exact head and its Verify run are given in the pull request and the handoff, not here. Started on the owner's « Yes, start it » (2027-01-02). No Production or hosted database was read by the implementation.
+
+## Prerequisites
+
+1. `origin/main` at `3922e65…` (PR 1 merged); latest migration 152 on `main` and on Production; 153 free.
+2. **Pre-check V3, answered on Production before the start** (the coordinator, one read-only query through the linked CLI, 2027-01-02): the database's own role may delete from `auth.users` (yes, with row security bypassed); Auth tables that point to an account and would refuse its deletion: **0** (all cascade, one sets null); no delete trigger on that table. The plan's one assumption about the hosted database holds. V1, V2, V4–V9 are left for the full pre-check (G2).
+3. The latest definition of `portal_security.queue_role_invitation` is migration 135's (verified: no later migration re-creates it); 153 re-creates it from that text with one added step. No other existing function is re-created (stop condition 2).
+4. Private local stack `gci153` (its own project id and ports), invented data only.
+
+## What was built
+
+As the [module manifest](#module-manifest) lists for PR 2:
+
+- **Migration 153** (`supabase/migrations/153_cancel_invitation.sql`, one transaction, `lock_timeout` 5 s): four stops (`55000`) before any change — the ledger's ceiling is 152 and no row 153; `queue_role_invitation` is 135's definition (MD5 of its body, `security definer`, pinned search path); none of the four new names exists; the database's own role has usage on `auth`, may delete from `auth.users` and is not held back by row security. Then the four functions of the [design](#migration-153--cancelling-an-invitation), revoked from PUBLIC, `anon`, `authenticated` and `service_role`, and execute granted to `authenticated` on the three commands only; `queue_role_invitation` re-created with the D8 step. **Restore** (`scripts/rollback/153_cancel_invitation_restore.sql`): stops on a half-applied 153 (parts 1–4 of 5); on an unapplied one it says so and changes nothing; otherwise drops the four functions and re-creates 135's invitation command; keeps ledger row 153.
+- **Application:** `portal.js` (three calls); `invitations.mjs` (`canCancelInvitation`, `pendingAccountAction`, the labels, confirmations and result sentences, `isAddressKnownToAuth`); Paramètres (« Annuler » on each cancellable line of « Invitations en attente »; « Annuler l’invitation » or « Supprimer ce compte » on a waiting account in « Utilisateurs »; both reload after); « Comptes famille » (« Annuler l’invitation » on a waiting line, for `canInvite`); the invite route (409 with « Un compte existe déjà pour cette adresse. Contactez le support. » when Auth refuses an address it knows; no new use of the service key); the journal (`rowActionLabel`: « Invitation annulée » for a `pending_roles` deletion whose written keys include `cancelled`; French labels for the new keys).
+- **Centres:** `releases/153_precheck.sql` (V1–V9, read-only, one JSON line; `ok` needs V1, V2 and V3; V4–V9 counts for information) and `releases/153_probes.sql`; README row. No step of `scripts/centres` changes; a new centre's build applies 153 with the other migrations.
+- **Tests:** `scripts/test-cancel-invitation-153.sql`, `scripts/test-cancel-invitation-concurrency.py`, `scripts/test-cancel-invitation-153-upgrade.mjs`, `scripts/test-cancel-invitation-client.mjs`; wired into Verify (the 152 → 153 step in the upgrade shard, the SQL suite and the races in `sql-and-concurrency`) and `package.json` (`npm test`, `test:cancel-invitation-upgrade-local`). The function-classification fixture gains the three commands (plan-listed).
+- **Documents:** PRODUCT_RULES, SECURITY_RULES, ARCHITECTURE, FEATURE_INDEX, WORKFLOWS, the `scripts/centres` README, [ADR-026](../decisions/ADR-026-role-less-sign-in-accounts-removed-in-the-database.md) (proposed) and its index, the plans index, this record, the release record of 152 with CURRENT_STATE and the SaaS ledger (copied unchanged from `docs/saas-ledger-catch-up`). The help guide does not describe invitations, so it is unchanged. OWNER_DECISIONS (the deferred line of #140) is left for the closeout of 153.
+
+## Changed expected values of existing tests
+
+| File and line | Before | After | Why |
+| --- | --- | --- | --- |
+| `scripts/test-client-first-days.mjs` line 56 and its PASS line | the settings page has no « Annuler l’invitation » | « Annuler » present, on the lines `canCancelInvitation` allows | Plan-listed (« The invitations list has no action » → « Annuler » present). |
+| `scripts/fixtures/receptionist-function-classification.json` | — | three entries: `cancel_family_invitation` (capability `invite_family`, open to accueil), `cancel_invitation` and `remove_pending_account` (`portal_manager`, closed to accueil) | Plan-listed fixture; regenerated by the script's own `--write`. |
+| `scripts/test-group-category-152.sql` line 57 | `max(version) = '152'` (« run on a database at 152 ») | `max(version) >= '152'` (« run on a database at 152 or later ») | Not listed by the plan (stop condition 8); it failed once 153 is in the migrations, as Verify `sql-and-concurrency` runs it on a full reset. Put to the coordinator; accepted by the owner (point 1 below). Nothing else in that file changed. |
+
+**An addition to a file the plan lists as passing unchanged:** `scripts/test-email-links.mjs` gains one route case (Auth's `email_exists` → 409 and the new sentence). No existing check in it changed; the existing « invite fails » case still answers « Envoi non confirmé ». Accepted by the owner (point 2 below).
+
+**Owner acceptance (2027-01-02).** The coordinator asked the owner « Accept all three points for #290? » and the owner answered, verbatim: « Accept all three ». The three points: (1) the 152 suite's ceiling above; (2) the added `test-email-links.mjs` case above; (3) the eleven differences below. The acceptance covers only these three points, not a merge, a Production read, a backup or a release.
+
+## Differences from the plan, accepted by the owner
+
+Covered by the owner's « Accept all three » (2027-01-02), point 3.
+
+1. **Answers.** Director and admin receive `{ cancelled, role, accountRemoved, linksRemoved }` from both cancel commands; accueil `{ cancelled }` only; `remove_pending_account` answers `{ removed }`.
+2. **Journal keys.** `cancelled`, `role`, `invited_by`, `sent_at` (the line's `updated_at`, the time of its latest sending), `expires_at`, `links_removed`, `student_ids`, `teacher_id`, `account` (`removed`, `kept`, `has_role` or `none`). No line is written when an invitation clears an orphan account (D8); the profile-less account has no profile line to write.
+3. **Locks.** The cancel commands wait for the address lock (as `queue_role_invitation` does), rather than trying it and refusing.
+4. **D8's place.** The orphan step runs after the role lock, which itself follows the address lock, so no other invitation or acceptance for the address can run between the check and the line.
+5. **The two cancel commands repeat the same steps** in their own bodies rather than sharing a fifth function, so the migration adds exactly the four objects the plan names.
+6. **`remove_pending_account`** reaches only an account whose profile is `pending`; an account without a profile is cleared by D8 alone. It refuses the caller's own account, an account with a role and an account with a line (matched by account or by address), with French sentences of its own.
+7. **Stop 4** also checks that the role has usage on schema `auth` and is not held back by row security (otherwise the check itself could fail with a raw permission error).
+8. **Pre-check V6** counts every account without a profile that any refusing row refers to; V7 the same for role-less profiles.
+9. **Sentences the plan did not give:** the removal confirmation and its two result sentences, the two « impossible » fallbacks, and the refusals of `remove_pending_account` (`portal.account_gone`, `portal.account_active`, `portal.invitation_pending`) and of a family link on a staff invitation.
+10. **Auth's « already registered » refusal** is recognised by its codes `email_exists` and `user_already_exists` or its message.
+11. **The probes** also check that the release wrote no invitation, profile or journal row.
+
+## Local evidence (synthetic data, private stack `gci153`, 2027-01-02)
+
+| Acceptance | Evidence |
+| --- | --- |
+| 1 (new suites) | `test-cancel-invitation-153.sql` PASS at 153 (clean and seeded reset): privileges and the helper as the only function deleting from `auth.users`; 48 cases (six line roles × anonymous, signed-out and the six roles); the family path for accueil, admin and director; gone, replaced, expired and other-role lines; **stop condition 4**: a line at the address of an account of each role, cancelled by director and admin, leaves the account byte-identical and journals `has_role`; a role at another address through `target_user_id`; the helper refuses role accounts, the caller and unknown ids, and no caller can call it; a refusing row keeps the account; the teacher record and its address lock; D7; D8 (cleared, refused by a refusing row, rolled back with a refused accueil invitation). A mutation that drops the helper's role check makes the suite fail. `test-cancel-invitation-concurrency.py` PASS: cancel against accept, invite and role change, and two cancels, both orders, each waiter seen waiting on the lock, no deadlock. `test-cancel-invitation-153-upgrade.mjs` PASS (pre-check ok and not ok, the four stops, probes, `supabase migration up`, catalogue difference = four added, one changed, digests, second apply refused, restore and its stops, synthetic invitation rows unchanged by apply and restore, clean reset equal). `test-cancel-invitation-client.mjs` PASS. |
+| 1 (touched suites) | `test-client-first-days` PASS with the listed value; `test-email-links`, `test-display-fixes`, `test-lists-ratchet`, `test-sqlstate-src-scan`, `test-portal-readiness-unit` PASS; at 153: `test-client-fixes-151.sql`, `test-portal-readiness.sql`, `test-invitation-activation-equivalence.sql`, `test-receptionist-family-invitations.sql`, `test-receptionist-security.sql`, `test-anon-privileges.sql`, `test-module-switches.sql`, `test-capability-parity`, `test-receptionist-function-classification` PASS; `test-group-category-152.sql` PASS at 153 after the accepted ceiling change (before it, it failed on its ceiling only). |
+| Not run | A browser on the three screens; Auth's e-mail delivery and its answer to a second invitation (no Auth service on the stack); the hosted database's deletion beyond V3. |

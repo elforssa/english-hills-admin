@@ -25,6 +25,14 @@
     "receptionist": "open",
     "md5": "0c249394517684153e41d89a1b78643a"
   },
+  "cancel_family_invitation(p_link_id uuid)": {
+    "gate": "capability:invite_family",
+    "receptionist": "open"
+  },
+  "cancel_invitation(p_invitation_id uuid)": {
+    "gate": "portal_manager",
+    "receptionist": "locked"
+  },
   "catalogue_add_age_band(p_data jsonb)": {
     "gate": "manual",
     "receptionist": "locked",
@@ -801,6 +809,10 @@
   "remove_learner_from_group(p_student uuid, p_group uuid, p_student_updated_at timestamp with time zone, p_enrollment uuid, p_enrollment_updated_at timestamp with time zone)": {
     "gate": "capability:assign_group",
     "receptionist": "open"
+  },
+  "remove_pending_account(p_user_id uuid)": {
+    "gate": "portal_manager",
+    "receptionist": "locked"
   },
   "remove_student_group(p_student uuid, p_group uuid)": {
     "gate": "capability:assign_group",

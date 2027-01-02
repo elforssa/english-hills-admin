@@ -53,10 +53,12 @@ const NOW = new Date('2026-12-30T10:00:00Z');
   assert.match(page, /Invitations en attente/);
   assert.match(page, /if \(role === 'pending'\) return PENDING_ACCOUNT_LABEL;/, 'a pending account reads in French');
   assert.match(page, /usePendingInvitations\(isAdmin\)/, 'read only where the tab is already shown (admin and director)');
-  assert.doesNotMatch(page, /Annuler l’invitation|cancel_.*invitation/i, 'no cancel action: no reviewed command exists for it');
+  // GCI-r1 (migration 153) adds the reviewed command: « Annuler » is now present (plan-listed change).
+  assert.match(page, /canCancelInvitation\(currentUser\?\.role, inv\)/, '« Annuler » on each line this role may cancel');
+  assert.match(page, />\s*Annuler\s*</, '« Annuler » present in « Invitations en attente »');
   // The route and every database rule are untouched by this change.
   assert.doesNotMatch(read('src/app/api/admin/invite/route.js'), /pending_roles/);
-  console.log('PASS invitations: French status, invited role, waiting list read under the existing rule, no cancel action');
+  console.log('PASS invitations: French status, invited role, waiting list read under the existing rule, « Annuler » present');
 }
 
 // ── 2. Student import (finding 18) ────────────────────────────────────────────────

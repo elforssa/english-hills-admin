@@ -17,9 +17,9 @@ import { entities, users } from '@/lib/entities';
 import { Users, UserPlus, Edit2, Check, X, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { getTeacherDirectory } from '@/lib/teacher-directory';
-import { portalErrorMessage, previewFamilyInvitation } from '@/lib/portal';
+import { cancelInvitation, portalErrorMessage, previewFamilyInvitation, removePendingAccount } from '@/lib/portal';
 import { useCentreLists } from '@/lib/lists/CentreListsProvider';
-import { INVITATIONS_UNAVAILABLE, INVITATION_STATUS_LABELS, PENDING_ACCOUNT_LABEL, invitationDate, invitationState, pendingAccountDetail, roleLabel, sortInvitations } from '@/lib/invitations.mjs';
+import { CANCEL_INVITATION_LABEL, INVITATIONS_UNAVAILABLE, INVITATION_STATUS_LABELS, PENDING_ACCOUNT_LABEL, REMOVE_PENDING_ACCOUNT_LABEL, canCancelInvitation, cancelInvitationConfirm, cancelInvitationDone, invitationDate, invitationState, pendingAccountAction, pendingAccountDetail, removePendingAccountConfirm, removePendingAccountDone, roleLabel, sortInvitations } from '@/lib/invitations.mjs';
 
 const inputClass = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary";
 const inputReadOnly = "w-full border border-border rounded-md px-3 py-2 text-sm bg-muted text-muted-foreground focus:outline-none";
@@ -62,6 +62,20 @@ function usePendingInvitations(enabled) {
   return { ...state, reload };
 }
 
+const CANCEL_FAILED = 'Annulation impossible. Rechargez la page et réessayez.';
+
+// Cancel a waiting invitation (migration 153, plan GCI-r1): the database decides who may; the
+// confirmation names the address, because a removed account cannot be brought back.
+async function confirmCancelInvitation(invitation, after) {
+  if (!window.confirm(cancelInvitationConfirm(invitation.email))) return;
+  try {
+    toast.success(cancelInvitationDone(await cancelInvitation(invitation.id)));
+  } catch (err) {
+    toast.error(portalErrorMessage(err, CANCEL_FAILED));
+  }
+  after();
+}
+
 function UserManagement({ currentUser }) {
   const [usersList, setUsersList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -101,6 +115,20 @@ function UserManagement({ currentUser }) {
     } catch (err) {
       toast.error(err?.message || 'Échec de la mise à jour du rôle.');
     }
+  };
+
+  // A waiting account (decision D7): cancel its invitation, or remove it when none is left.
+  const runPendingAction = async (user, action) => {
+    const reloadBoth = () => { invitations.reload(); load(); };
+    if (action.kind === 'cancel') return confirmCancelInvitation(action.invitation, reloadBoth);
+    if (!window.confirm(removePendingAccountConfirm(user.email))) return;
+    try {
+      const result = await removePendingAccount(user.id);
+      (result?.removed ? toast.success : toast.warning)(removePendingAccountDone(result));
+    } catch (err) {
+      toast.error(portalErrorMessage(err, 'Suppression impossible. Rechargez la page et réessayez.'));
+    }
+    reloadBoth();
   };
 
   // Module switches (plan MSW-r2, layer 7): a role whose module is off is not offered.
@@ -160,6 +188,15 @@ function UserManagement({ currentUser }) {
                     {(isDirector || (isAdmin && !['director', 'admin', 'receptionist'].includes(u.role))) && (
                       <button onClick={() => startEdit(u)} className="p-1 rounded hover:bg-muted text-muted-foreground"><Edit2 size={13} /></button>
                     )}
+                    {(() => {
+                      const action = !invitations.loading && !invitations.error ? pendingAccountAction(currentUser?.role, u, invitations.rows) : null;
+                      return action && (
+                        <button type="button" onClick={() => runPendingAction(u, action)} data-testid="pending-account-action"
+                          className="text-xs font-medium px-2 py-1 rounded-md border border-border text-rose-700 hover:bg-rose-50">
+                          {action.kind === 'cancel' ? CANCEL_INVITATION_LABEL : REMOVE_PENDING_ACCOUNT_LABEL}
+                        </button>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -437,6 +474,13 @@ function InviteUserForm({ currentUser }) {
                     <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-medium">{roleLabel(inv.role)}</span>
                     <span className={`px-2 py-0.5 rounded-full font-medium ${state === 'expired' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'}`}>{INVITATION_STATUS_LABELS[state]}</span>
                     {invitationDate(inv.created_at) && <span className="text-muted-foreground">envoyée le {invitationDate(inv.created_at)}</span>}
+                    {canCancelInvitation(currentUser?.role, inv) && (
+                      <button type="button" onClick={() => confirmCancelInvitation(inv, invitations.reload)} data-testid="cancel-invitation"
+                        aria-label={`${CANCEL_INVITATION_LABEL} : ${inv.email}`}
+                        className="px-2 py-0.5 rounded-md border border-border font-medium text-rose-700 hover:bg-rose-50">
+                        Annuler
+                      </button>
+                    )}
                   </span>
                 </div>
               );

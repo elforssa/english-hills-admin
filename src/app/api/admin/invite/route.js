@@ -6,6 +6,7 @@ import { getServiceRoleClient } from '@/lib/supabase-admin';
 import { rejectCrossOrigin } from '@/lib/http/requestOrigin.mjs';
 import { hasCapability } from '@/lib/roleAccess.mjs';
 import { effectiveModules, isModuleOn, moduleForRole } from '@/lib/modules.mjs';
+import { ADDRESS_KNOWN_TO_AUTH, isAddressKnownToAuth } from '@/lib/invitations.mjs';
 
 // Module switches (plan MSW-r2, layer 7): a role that exists only for a module that is off
 // is neither invited nor given. Read with the caller's own session; a failed read refuses.
@@ -174,6 +175,9 @@ export async function POST(request) {
   const redirectTo = new URL('/inscription-compte', request.url).toString();
   const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
   if (inviteError) {
+    // An address Auth already knows (an account left without a profile, #140): migration 153 clears
+    // such an account before the line is written, so this answer means one is still there.
+    if (isAddressKnownToAuth(inviteError)) return NextResponse.json({ error: ADDRESS_KNOWN_TO_AUTH }, { status: 409 });
     return NextResponse.json({ error: NOT_CONFIRMED }, { status: 502 });
   }
   return NextResponse.json(answer(data));
